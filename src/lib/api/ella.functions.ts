@@ -2,7 +2,11 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { generateText, tool, stepCountIs } from "ai";
 import { z } from "zod";
-import { createGeminiProvider, createLovableGateway, createNvidiaProvider } from "@/lib/ai-gateway.server";
+import {
+  createGeminiProvider,
+  createLovableGateway,
+  createNvidiaProvider,
+} from "@/lib/ai-gateway.server";
 import {
   ADMIN_SYSTEM_PROMPT,
   STATUS_ENUM,
@@ -53,17 +57,26 @@ function toNumber(value: unknown) {
 function buildServiceDescription(name: string, category: string, custom?: string) {
   if (custom?.trim()) return custom.trim();
   const descriptions: Record<string, string> = {
-    Cartões: "Material impresso para apresentação profissional da marca, com acabamento de qualidade e produção sob demanda.",
-    Panfletos: "Impresso promocional para divulgar ofertas, eventos e serviços com boa leitura e impacto visual.",
-    Adesivos: "Adesivo personalizado para identificação, embalagem, decoração ou campanhas promocionais.",
-    Banners: "Comunicação visual em lona ou material similar para loja, evento, fachada ou ação promocional.",
+    Cartões:
+      "Material impresso para apresentação profissional da marca, com acabamento de qualidade e produção sob demanda.",
+    Panfletos:
+      "Impresso promocional para divulgar ofertas, eventos e serviços com boa leitura e impacto visual.",
+    Adesivos:
+      "Adesivo personalizado para identificação, embalagem, decoração ou campanhas promocionais.",
+    Banners:
+      "Comunicação visual em lona ou material similar para loja, evento, fachada ou ação promocional.",
     Canecas: "Produto personalizado para presente, brinde corporativo ou venda com arte aplicada.",
     Camisetas: "Vestuário personalizado para equipe, evento, uniforme ou ação de marca.",
-    Embalagens: "Solução de embalagem personalizada para valorizar o produto e reforçar a identidade visual.",
+    Embalagens:
+      "Solução de embalagem personalizada para valorizar o produto e reforçar a identidade visual.",
     Plotagem: "Impressão técnica ou visual em grande formato para projetos, plantas e comunicação.",
-    Brindes: "Item personalizado para ações promocionais, relacionamento com clientes e lembranças de marca.",
+    Brindes:
+      "Item personalizado para ações promocionais, relacionamento com clientes e lembranças de marca.",
   };
-  return descriptions[category] || `${name} personalizado produzido pela Decode Analytics — Design & Soluções.`;
+  return (
+    descriptions[category] ||
+    `${name} personalizado produzido pela Decode Analytics — Design & Soluções.`
+  );
 }
 
 async function ellaLocalFallback({
@@ -92,8 +105,13 @@ async function ellaLocalFallback({
         .not("production_status", "in", "(entregue,cancelado)"),
       supabase.from("receivables").select("amount,status").eq("status", "pendente"),
     ]);
-    if (ordersRes.error) return { response: `Não consegui consultar OS: ${ordersRes.error.message}`, toolActivity };
-    if (recRes.error) return { response: `Não consegui consultar cobranças: ${recRes.error.message}`, toolActivity };
+    if (ordersRes.error)
+      return { response: `Não consegui consultar OS: ${ordersRes.error.message}`, toolActivity };
+    if (recRes.error)
+      return {
+        response: `Não consegui consultar cobranças: ${recRes.error.message}`,
+        toolActivity,
+      };
     const activeOrders = ordersRes.data?.length ?? 0;
     const pendingReceivables =
       recRes.data?.reduce((sum: number, row: any) => sum + Number(row.amount || 0), 0) ?? 0;
@@ -104,14 +122,21 @@ async function ellaLocalFallback({
     };
   }
 
-  if (/os|ordem|pedido/.test(normalized) && /listar|liste|producao|produção|ativas/.test(normalized)) {
+  if (
+    /os|ordem|pedido/.test(normalized) &&
+    /listar|liste|producao|produção|ativas/.test(normalized)
+  ) {
     const { data, error } = await supabase
       .from("orders")
       .select("number,title,total,production_status,deadline,clients(name)")
       .not("production_status", "in", "(entregue,cancelado)")
       .order("created_at", { ascending: false })
       .limit(10);
-    pushTool("list_orders", { limit: 10 }, error ? { error: error.message } : { orders: data ?? [] });
+    pushTool(
+      "list_orders",
+      { limit: 10 },
+      error ? { error: error.message } : { orders: data ?? [] },
+    );
     if (error) return { response: `Não consegui listar as OS: ${error.message}`, toolActivity };
     const lines = (data ?? [])
       .map((order: any) => `#${order.number} - ${order.title || "OS"} (${order.production_status})`)
@@ -119,7 +144,9 @@ async function ellaLocalFallback({
     return { response: lines ? `OS ativas:\n${lines}` : "Não encontrei OS ativas.", toolActivity };
   }
 
-  const priceMatch = text.match(/(?:preco|preço|valor).+?(?:de|do|da)\s+(.+?)\s+(?:para|por)\s+r?\$?\s*([\d.,]+)/i);
+  const priceMatch = text.match(
+    /(?:preco|preço|valor).+?(?:de|do|da)\s+(.+?)\s+(?:para|por)\s+r?\$?\s*([\d.,]+)/i,
+  );
   if (priceMatch) {
     const name = priceMatch[1].trim();
     const newPrice = toNumber(priceMatch[2]);
@@ -130,8 +157,15 @@ async function ellaLocalFallback({
       .limit(1)
       .maybeSingle();
     if (!found) return { response: `Não encontrei "${name}" no catálogo.`, toolActivity };
-    const { error } = await supabase.from("services").update({ base_price: newPrice }).eq("id", found.id);
-    pushTool("update_service_price", { name, newPrice }, error ? { error: error.message } : { success: true });
+    const { error } = await supabase
+      .from("services")
+      .update({ base_price: newPrice })
+      .eq("id", found.id);
+    pushTool(
+      "update_service_price",
+      { name, newPrice },
+      error ? { error: error.message } : { success: true },
+    );
     return {
       response: error
         ? `Não consegui atualizar o preço: ${error.message}`
@@ -174,7 +208,10 @@ async function ellaLocalFallback({
   const quantityMatch = normalized.match(
     /(?:adicione|adicionar|dar entrada|entrada|coloque|ajuste|ajustar|atualize|atualizar)\s+(\d+(?:[,.]\d+)?)\s+(?:unidades?\s+de\s+|un\s+de\s+|de\s+)?(.+?)(?:\s+(?:no|na|em)\s+estoque)?$/i,
   );
-  if (quantityMatch && /estoque|entrada|adicione|adicionar|ajuste|atualize|atualizar|coloque/.test(normalized)) {
+  if (
+    quantityMatch &&
+    /estoque|entrada|adicione|adicionar|ajuste|atualize|atualizar|coloque/.test(normalized)
+  ) {
     const quantity = toNumber(quantityMatch[1]);
     const name = quantityMatch[2].replace(/\s+(no|na|em)\s+estoque$/i, "").trim();
     const operation = /ajuste|ajustar|atualize|atualizar/.test(normalized) ? "ajuste" : "entrada";
@@ -184,7 +221,8 @@ async function ellaLocalFallback({
       .ilike("name", `%${escapeIlikePattern(name)}%`)
       .limit(1)
       .maybeSingle();
-    if (found.error) return { response: `Não consegui consultar o estoque: ${found.error.message}`, toolActivity };
+    if (found.error)
+      return { response: `Não consegui consultar o estoque: ${found.error.message}`, toolActivity };
     if (!found.data) {
       const inserted = await supabase
         .from("inventory_items" as any)
@@ -200,7 +238,11 @@ async function ellaLocalFallback({
         })
         .select("id,name,current_quantity")
         .single();
-      pushTool("create_inventory_item", { name, quantity }, inserted.error ? { error: inserted.error.message } : inserted.data);
+      pushTool(
+        "create_inventory_item",
+        { name, quantity },
+        inserted.error ? { error: inserted.error.message } : inserted.data,
+      );
       return {
         response: inserted.error
           ? `Não consegui criar o item no estoque: ${inserted.error.message}`
@@ -227,7 +269,11 @@ async function ellaLocalFallback({
         created_by: userId,
       });
     }
-    pushTool("update_inventory_quantity", { name, quantity, operation }, updated.error ? { error: updated.error.message } : { previous, next });
+    pushTool(
+      "update_inventory_quantity",
+      { name, quantity, operation },
+      updated.error ? { error: updated.error.message } : { previous, next },
+    );
     return {
       response: updated.error
         ? `Não consegui atualizar o estoque: ${updated.error.message}`
@@ -247,9 +293,9 @@ export const ellaChat = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((v: unknown) => InputSchema.parse(v))
   .handler(async ({ data, context }) => {
-    const nvidiaKey = process.env['NVIDIA_API_KEY'];
-    const geminiKey = process.env['GEMINI_API_KEY'];
-    const lovableKey = process.env['LOVABLE_API_KEY'];
+    const nvidiaKey = process.env["NVIDIA_API_KEY"];
+    const geminiKey = process.env["GEMINI_API_KEY"];
+    const lovableKey = process.env["LOVABLE_API_KEY"];
     const supabase = context.supabase;
     const userId = context.userId;
 
@@ -276,20 +322,23 @@ export const ellaChat = createServerFn({ method: "POST" })
       };
     }
 
-    const nvidiaModel = process.env['NVIDIA_MODEL'] || "mistralai/mistral-large-4-1t-a52b";
-    const nvidiaBaseUrl = process.env['NVIDIA_BASE_URL'] || "https://integrate.api.nvidia.com/v1";
+    const nvidiaModel = process.env["NVIDIA_MODEL"] || "mistralai/mistral-large-4-1t-a52b";
+    const nvidiaBaseUrl = process.env["NVIDIA_BASE_URL"] || "https://integrate.api.nvidia.com/v1";
     const model = nvidiaKey
       ? createNvidiaProvider(nvidiaKey, nvidiaBaseUrl)(nvidiaModel)
       : geminiKey
-      ? createGeminiProvider(geminiKey)("gemini-2.5-flash")
-      : createLovableGateway(lovableKey!)("google/gemini-2.5-flash");
+        ? createGeminiProvider(geminiKey)("gemini-2.5-flash")
+        : createLovableGateway(lovableKey!)("google/gemini-2.5-flash");
     const traceId = newTraceId();
     const startedAt = Date.now();
 
     const tools = {
       list_clients: tool({
         description: "Lista clientes, opcionalmente filtrando por trecho do nome.",
-        inputSchema: z.object({ search: z.string().max(100).optional(), limit: z.number().int().min(1).max(30).optional() }),
+        inputSchema: z.object({
+          search: z.string().max(100).optional(),
+          limit: z.number().int().min(1).max(30).optional(),
+        }),
         execute: async ({ search, limit }) => {
           let q = supabase.from("clients").select("id,name,whatsapp,email,city").order("name");
           if (search) q = q.ilike("name", `%${escapeIlikePattern(search)}%`);
@@ -327,7 +376,11 @@ export const ellaChat = createServerFn({ method: "POST" })
             .select("id,name,category,base_price,unit,active")
             .eq("active", true)
             .order("name");
-          const safeSearch = (search ?? "").normalize("NFKC").replace(/[^\p{L}\p{N}\s-]/gu, "").trim().slice(0, 80);
+          const safeSearch = (search ?? "")
+            .normalize("NFKC")
+            .replace(/[^\p{L}\p{N}\s-]/gu, "")
+            .trim()
+            .slice(0, 80);
           if (safeSearch) q = q.or(`name.ilike.%${safeSearch}%,category.ilike.%${safeSearch}%`);
           const { data, error } = await q.limit(30);
           if (error) return { error: error.message };
@@ -362,7 +415,9 @@ export const ellaChat = createServerFn({ method: "POST" })
         execute: async ({ status, limit }) => {
           let q = supabase
             .from("orders")
-            .select("id,number,title,total,paid,production_status,payment_status,deadline,clients(name)")
+            .select(
+              "id,number,title,total,paid,production_status,payment_status,deadline,clients(name)",
+            )
             .order("created_at", { ascending: false });
           if (status) q = q.eq("production_status", status);
           const { data, error } = await q.limit(limit ?? 20);
@@ -376,7 +431,9 @@ export const ellaChat = createServerFn({ method: "POST" })
         execute: async ({ number }) => {
           const { data, error } = await supabase
             .from("orders")
-            .select("*,clients(name,whatsapp,email),order_items(description,quantity,unit_price,subtotal)")
+            .select(
+              "*,clients(name,whatsapp,email),order_items(description,quantity,unit_price,subtotal)",
+            )
             .eq("number", number)
             .maybeSingle();
           if (error) return { error: error.message };
@@ -422,7 +479,9 @@ export const ellaChat = createServerFn({ method: "POST" })
         execute: async (input) => {
           const clientId = await resolveClientId(supabase, input.clientId, input.clientName);
           if (!clientId)
-            return { error: `Cliente "${input.clientName ?? ""}" não encontrado. Crie primeiro com create_client.` };
+            return {
+              error: `Cliente "${input.clientName ?? ""}" não encontrado. Crie primeiro com create_client.`,
+            };
           const total = input.items.reduce((s, i) => s + i.quantity * i.unit_price, 0);
           const { data: order, error } = await supabase
             .from("orders")
@@ -936,7 +995,17 @@ export const ellaChat = createServerFn({ method: "POST" })
           clientName: z.string().optional(),
           notes: z.string().optional(),
         }),
-        execute: async ({ type, amount, description, category, payment_method, entry_date, orderNumber, clientName, notes }) => {
+        execute: async ({
+          type,
+          amount,
+          description,
+          category,
+          payment_method,
+          entry_date,
+          orderNumber,
+          clientName,
+          notes,
+        }) => {
           let order_id: string | null = null;
           let client_id: string | null = null;
           if (orderNumber) {
@@ -999,7 +1068,9 @@ export const ellaChat = createServerFn({ method: "POST" })
       cash_status: tool({
         description:
           "Panorama do caixa do dia: total de entradas, saídas, saldo, e se o dia já foi fechado.",
-        inputSchema: z.object({ date: z.string().optional().describe("YYYY-MM-DD — padrão: hoje") }),
+        inputSchema: z.object({
+          date: z.string().optional().describe("YYYY-MM-DD — padrão: hoje"),
+        }),
         execute: async ({ date }) => {
           const day = date ?? new Date().toISOString().slice(0, 10);
           const [entriesRes, closureRes] = await Promise.all([
@@ -1069,10 +1140,14 @@ export const ellaChat = createServerFn({ method: "POST" })
             by_method[k] = (by_method[k] ?? 0) + sign * Number(e.amount);
           }
           const cashIn = rows
-            .filter((e: any) => e.type === "entrada" && (e.payment_method ?? "dinheiro") === "dinheiro")
+            .filter(
+              (e: any) => e.type === "entrada" && (e.payment_method ?? "dinheiro") === "dinheiro",
+            )
             .reduce((s: number, e: any) => s + Number(e.amount), 0);
           const cashOut = rows
-            .filter((e: any) => e.type === "saida" && (e.payment_method ?? "dinheiro") === "dinheiro")
+            .filter(
+              (e: any) => e.type === "saida" && (e.payment_method ?? "dinheiro") === "dinheiro",
+            )
             .reduce((s: number, e: any) => s + Number(e.amount), 0);
           const expected_cash = initial_amount + cashIn - cashOut;
           const difference = counted_cash - expected_cash;
@@ -1162,17 +1237,18 @@ export const ellaChat = createServerFn({ method: "POST" })
               created_by: userId,
             });
           }
-          return { success: true, sale: { order_number: order.number, total, paid, payment_method } };
+          return {
+            success: true,
+            sale: { order_number: order.number, total, paid, payment_method },
+          };
         },
       }),
     };
 
-    const history = (data.conversationHistory ?? [])
-      .slice(-12)
-      .map((m) => ({
-        role: m.role as "user" | "assistant",
-        content: m.content.slice(-2000),
-      }));
+    const history = (data.conversationHistory ?? []).slice(-12).map((m) => ({
+      role: m.role as "user" | "assistant",
+      content: m.content.slice(-2000),
+    }));
 
     const today = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" });
 
@@ -1185,7 +1261,9 @@ export const ellaChat = createServerFn({ method: "POST" })
       .limit(40);
     const kbBlock =
       kb && kb.length
-        ? `\n\nBase de conhecimento (aprendizados salvos — priorize sobre suposições):\n${(kb as any[])
+        ? `\n\nBase de conhecimento (aprendizados salvos — priorize sobre suposições):\n${(
+            kb as any[]
+          )
             .map((k) => `• [${k.scope}] ${k.title}: ${k.content}`)
             .join("\n")}`
         : "";

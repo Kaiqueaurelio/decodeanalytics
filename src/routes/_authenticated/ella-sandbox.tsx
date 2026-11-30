@@ -20,7 +20,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Beaker, Send, Zap, BookOpen, Cpu, Clock, Loader2, Copy, Link2, AlertTriangle, ListChecks, CheckCircle2, XCircle } from "lucide-react";
+import {
+  Beaker,
+  Send,
+  Zap,
+  BookOpen,
+  Cpu,
+  Clock,
+  Loader2,
+  Copy,
+  Link2,
+  AlertTriangle,
+  ListChecks,
+  CheckCircle2,
+  XCircle,
+} from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { EllaAvatar } from "@/components/EllaAvatar";
@@ -36,7 +50,14 @@ type FailureCtx = {
   message: string;
   error_type?: string;
   stack_trace?: string | null;
-  steps?: Array<{ name: string; status: "ok" | "error"; at_ms: number; duration_ms?: number; detail?: any; error?: string }>;
+  steps?: Array<{
+    name: string;
+    status: "ok" | "error";
+    at_ms: number;
+    duration_ms?: number;
+    detail?: any;
+    error?: string;
+  }>;
 };
 
 function EllaSandboxPage() {
@@ -48,10 +69,15 @@ function EllaSandboxPage() {
 
   const mutation = useMutation({
     mutationFn: async () => call({ data: { message: message.trim(), scope } }),
-    onSuccess: (data) => { setResult(data); setFailure(null); },
+    onSuccess: (data) => {
+      setResult(data);
+      setFailure(null);
+    },
     onError: (err: any) => {
       const rawMessage = String(err?.message ?? "");
-      const isAuthError = /unauthorized|invalid token|invalid api key|api key not valid/i.test(rawMessage);
+      const isAuthError = /unauthorized|invalid token|invalid api key|api key not valid/i.test(
+        rawMessage,
+      );
       const safeMessage = isAuthError
         ? "A autenticação da sessão ou a credencial do serviço de IA foi recusada. Entre novamente no aplicativo; se persistir, o administrador deve conferir GEMINI_API_KEY nas variáveis de ambiente do servidor."
         : rawMessage && !/deserialize|stack trace|\.js:\d+:\d+/i.test(rawMessage)
@@ -78,15 +104,12 @@ function EllaSandboxPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-6 p-4 md:p-6">
       <header className="flex items-start gap-3">
-        <EllaAvatar
-          size={48}
-          alt="Assistente"
-          ringClassName="ring-2 ring-primary/30"
-        />
+        <EllaAvatar size={48} alt="Assistente" ringClassName="ring-2 ring-primary/30" />
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Testar assistente</h1>
           <p className="text-sm text-muted-foreground">
-            Teste as respostas da assistente de IA com os treinamentos atuais antes de disponibilizá-los.
+            Teste as respostas da assistente de IA com os treinamentos atuais antes de
+            disponibilizá-los.
           </p>
         </div>
       </header>
@@ -140,20 +163,42 @@ function EllaSandboxPage() {
             <AlertTriangle className="h-5 w-5 text-destructive" />
             <h2 className="text-lg font-semibold text-destructive">Falha no teste</h2>
             {failure.error_type && (
-              <Badge variant="destructive" className="ml-auto">{failure.error_type}</Badge>
+              <Badge variant="destructive" className="ml-auto">
+                {failure.error_type}
+              </Badge>
             )}
           </div>
           <p className="text-sm text-destructive">{failure.message}</p>
           {failure.run_id && (
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="outline" onClick={() => { navigator.clipboard.writeText(failure.run_id!); toast.success("ID copiado"); }}>
-                <Copy className="mr-2 h-4 w-4" />Copiar ID ({failure.run_id.slice(0, 8)}…)
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  navigator.clipboard.writeText(failure.run_id!);
+                  toast.success("ID copiado");
+                }}
+              >
+                <Copy className="mr-2 h-4 w-4" />
+                Copiar ID ({failure.run_id.slice(0, 8)}…)
               </Button>
-              <Button size="sm" variant="outline" onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/sandbox-run/${failure.run_id}`); toast.success("Link copiado"); }}>
-                <Link2 className="mr-2 h-4 w-4" />Copiar link
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  navigator.clipboard.writeText(
+                    `${window.location.origin}/sandbox-run/${failure.run_id}`,
+                  );
+                  toast.success("Link copiado");
+                }}
+              >
+                <Link2 className="mr-2 h-4 w-4" />
+                Copiar link
               </Button>
               <Button size="sm" variant="ghost" asChild>
-                <Link to="/sandbox-run/$id" params={{ id: failure.run_id }}>Abrir evidência</Link>
+                <Link to="/sandbox-run/$id" params={{ id: failure.run_id }}>
+                  Abrir evidência
+                </Link>
               </Button>
             </div>
           )}
@@ -161,20 +206,32 @@ function EllaSandboxPage() {
             {failure.steps && failure.steps.length > 0 && (
               <AccordionItem value="steps">
                 <AccordionTrigger>
-                  <span className="flex items-center gap-2"><ListChecks className="h-4 w-4" />Passos executados ({failure.steps.length})</span>
+                  <span className="flex items-center gap-2">
+                    <ListChecks className="h-4 w-4" />
+                    Passos executados ({failure.steps.length})
+                  </span>
                 </AccordionTrigger>
                 <AccordionContent>
                   <ol className="space-y-2 text-sm">
                     {failure.steps.map((s, i) => (
                       <li key={i} className="rounded border p-2">
                         <div className="flex items-center gap-2">
-                          {s.status === "ok" ? <CheckCircle2 className="h-4 w-4 text-emerald-500" /> : <XCircle className="h-4 w-4 text-destructive" />}
+                          {s.status === "ok" ? (
+                            <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                          ) : (
+                            <XCircle className="h-4 w-4 text-destructive" />
+                          )}
                           <span className="font-mono text-xs">{s.name}</span>
-                          <span className="ml-auto text-[11px] text-muted-foreground">+{s.at_ms}ms{typeof s.duration_ms === "number" ? ` · ${s.duration_ms}ms` : ""}</span>
+                          <span className="ml-auto text-[11px] text-muted-foreground">
+                            +{s.at_ms}ms
+                            {typeof s.duration_ms === "number" ? ` · ${s.duration_ms}ms` : ""}
+                          </span>
                         </div>
                         {s.error && <div className="mt-1 text-xs text-destructive">{s.error}</div>}
                         {s.detail && (
-                          <pre className="mt-1 overflow-auto rounded bg-muted/50 p-2 text-[11px]">{JSON.stringify(s.detail, null, 2)}</pre>
+                          <pre className="mt-1 overflow-auto rounded bg-muted/50 p-2 text-[11px]">
+                            {JSON.stringify(s.detail, null, 2)}
+                          </pre>
                         )}
                       </li>
                     ))}
@@ -186,7 +243,9 @@ function EllaSandboxPage() {
               <AccordionItem value="stack">
                 <AccordionTrigger>Stack trace</AccordionTrigger>
                 <AccordionContent>
-                  <pre className="max-h-[420px] overflow-auto whitespace-pre-wrap rounded-lg border bg-muted/30 p-3 text-xs">{failure.stack_trace}</pre>
+                  <pre className="max-h-[420px] overflow-auto whitespace-pre-wrap rounded-lg border bg-muted/30 p-3 text-xs">
+                    {failure.stack_trace}
+                  </pre>
                 </AccordionContent>
               </AccordionItem>
             )}
@@ -211,7 +270,8 @@ function EllaSandboxPage() {
                     toast.success("ID copiado");
                   }}
                 >
-                  <Copy className="mr-2 h-4 w-4" />Copiar ID
+                  <Copy className="mr-2 h-4 w-4" />
+                  Copiar ID
                 </Button>
                 <Button
                   size="sm"
@@ -221,7 +281,8 @@ function EllaSandboxPage() {
                     toast.success("Link copiado");
                   }}
                 >
-                  <Link2 className="mr-2 h-4 w-4" />Copiar link
+                  <Link2 className="mr-2 h-4 w-4" />
+                  Copiar link
                 </Button>
                 <Button size="sm" variant="ghost" asChild>
                   <Link to="/sandbox-run/$id" params={{ id: result.run_id }}>
@@ -256,19 +317,31 @@ function EllaSandboxPage() {
             {result.steps && result.steps.length > 0 && (
               <AccordionItem value="steps">
                 <AccordionTrigger>
-                  <span className="flex items-center gap-2"><ListChecks className="h-4 w-4" />Passos executados ({result.steps.length})</span>
+                  <span className="flex items-center gap-2">
+                    <ListChecks className="h-4 w-4" />
+                    Passos executados ({result.steps.length})
+                  </span>
                 </AccordionTrigger>
                 <AccordionContent>
                   <ol className="space-y-2 text-sm">
                     {result.steps.map((s: any, i: number) => (
                       <li key={i} className="rounded border p-2">
                         <div className="flex items-center gap-2">
-                          {s.status === "ok" ? <CheckCircle2 className="h-4 w-4 text-emerald-500" /> : <XCircle className="h-4 w-4 text-destructive" />}
+                          {s.status === "ok" ? (
+                            <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                          ) : (
+                            <XCircle className="h-4 w-4 text-destructive" />
+                          )}
                           <span className="font-mono text-xs">{s.name}</span>
-                          <span className="ml-auto text-[11px] text-muted-foreground">+{s.at_ms}ms{typeof s.duration_ms === "number" ? ` · ${s.duration_ms}ms` : ""}</span>
+                          <span className="ml-auto text-[11px] text-muted-foreground">
+                            +{s.at_ms}ms
+                            {typeof s.duration_ms === "number" ? ` · ${s.duration_ms}ms` : ""}
+                          </span>
                         </div>
                         {s.detail && (
-                          <pre className="mt-1 overflow-auto rounded bg-muted/50 p-2 text-[11px]">{JSON.stringify(s.detail, null, 2)}</pre>
+                          <pre className="mt-1 overflow-auto rounded bg-muted/50 p-2 text-[11px]">
+                            {JSON.stringify(s.detail, null, 2)}
+                          </pre>
                         )}
                       </li>
                     ))}
@@ -279,7 +352,9 @@ function EllaSandboxPage() {
             <AccordionItem value="inputs">
               <AccordionTrigger>Inputs do teste</AccordionTrigger>
               <AccordionContent>
-                <pre className="max-h-[280px] overflow-auto rounded-lg border bg-muted/30 p-3 text-xs">{JSON.stringify(result.inputs, null, 2)}</pre>
+                <pre className="max-h-[280px] overflow-auto rounded-lg border bg-muted/30 p-3 text-xs">
+                  {JSON.stringify(result.inputs, null, 2)}
+                </pre>
               </AccordionContent>
             </AccordionItem>
             <AccordionItem value="kb">

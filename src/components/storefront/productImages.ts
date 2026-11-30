@@ -51,19 +51,110 @@ interface ThemeColors {
 }
 
 const THEMES: Record<string, ThemeColors> = {
-  tech: { bg1: "#0B1026", bg2: "#0D2352", accent: "#38BDF8", secondary: "#0284C7", glow: "#38BDF8", tag: "TI & HARDWARE" },
-  mobile: { bg1: "#091E2A", bg2: "#0F3C4C", accent: "#22D3EE", secondary: "#06B6D4", glow: "#22D3EE", tag: "MOBILE & SMARTPHONE" },
-  apple: { bg1: "#0D1117", bg2: "#1F2937", accent: "#F3F4F6", secondary: "#9CA3AF", glow: "#E5E7EB", tag: "APPLE ECOSYSTEM" },
-  ai: { bg1: "#130B2B", bg2: "#2A1261", accent: "#A855F7", secondary: "#C084FC", glow: "#9333EA", tag: "INTELIGÊNCIA ARTIFICIAL" },
-  code: { bg1: "#081226", bg2: "#142952", accent: "#60A5FA", secondary: "#3B82F6", glow: "#2563EB", tag: "DESENVOLVIMENTO" },
-  design: { bg1: "#1C0D2E", bg2: "#431464", accent: "#F472B6", secondary: "#EC4899", glow: "#DB2777", tag: "DESIGN & CRIAÇÃO" },
-  video: { bg1: "#1F0B18", bg2: "#4C102F", accent: "#FB7185", secondary: "#E11D48", glow: "#BE123C", tag: "AUDIOVISUAL & REELS" },
-  social: { bg1: "#09212B", bg2: "#0E4957", accent: "#2DD4BF", secondary: "#14B8A6", glow: "#0D9488", tag: "REDES SOCIAIS" },
-  ads: { bg1: "#1C1917", bg2: "#3E2510", accent: "#FBBF24", secondary: "#F59E0B", glow: "#D97706", tag: "TRÁFEGO & PERFORMANCE" },
-  academic: { bg1: "#0F172A", bg2: "#1E293B", accent: "#94A3B8", secondary: "#64748B", glow: "#38BDF8", tag: "ACADÊMICO & PESQUISA" },
-  print3d: { bg1: "#18181B", bg2: "#27272A", accent: "#F97316", secondary: "#EA580C", glow: "#C2410C", tag: "FABRICAÇÃO DIGITAL" },
-  productivity: { bg1: "#0C1C24", bg2: "#143642", accent: "#34D399", secondary: "#10B981", glow: "#059669", tag: "ORGANIZAÇÃO & TEMPLATES" },
-  utility: { bg1: "#0B132B", bg2: "#1C2541", accent: "#38BDF8", secondary: "#0284C7", glow: "#0284C7", tag: "SERVIÇOS RÁPIDOS" },
+  tech: {
+    bg1: "#0B1026",
+    bg2: "#0D2352",
+    accent: "#38BDF8",
+    secondary: "#0284C7",
+    glow: "#38BDF8",
+    tag: "TI & HARDWARE",
+  },
+  mobile: {
+    bg1: "#091E2A",
+    bg2: "#0F3C4C",
+    accent: "#22D3EE",
+    secondary: "#06B6D4",
+    glow: "#22D3EE",
+    tag: "MOBILE & SMARTPHONE",
+  },
+  apple: {
+    bg1: "#0D1117",
+    bg2: "#1F2937",
+    accent: "#F3F4F6",
+    secondary: "#9CA3AF",
+    glow: "#E5E7EB",
+    tag: "APPLE ECOSYSTEM",
+  },
+  ai: {
+    bg1: "#130B2B",
+    bg2: "#2A1261",
+    accent: "#A855F7",
+    secondary: "#C084FC",
+    glow: "#9333EA",
+    tag: "INTELIGÊNCIA ARTIFICIAL",
+  },
+  code: {
+    bg1: "#081226",
+    bg2: "#142952",
+    accent: "#60A5FA",
+    secondary: "#3B82F6",
+    glow: "#2563EB",
+    tag: "DESENVOLVIMENTO",
+  },
+  design: {
+    bg1: "#1C0D2E",
+    bg2: "#431464",
+    accent: "#F472B6",
+    secondary: "#EC4899",
+    glow: "#DB2777",
+    tag: "DESIGN & CRIAÇÃO",
+  },
+  video: {
+    bg1: "#1F0B18",
+    bg2: "#4C102F",
+    accent: "#FB7185",
+    secondary: "#E11D48",
+    glow: "#BE123C",
+    tag: "AUDIOVISUAL & REELS",
+  },
+  social: {
+    bg1: "#09212B",
+    bg2: "#0E4957",
+    accent: "#2DD4BF",
+    secondary: "#14B8A6",
+    glow: "#0D9488",
+    tag: "REDES SOCIAIS",
+  },
+  ads: {
+    bg1: "#1C1917",
+    bg2: "#3E2510",
+    accent: "#FBBF24",
+    secondary: "#F59E0B",
+    glow: "#D97706",
+    tag: "TRÁFEGO & PERFORMANCE",
+  },
+  academic: {
+    bg1: "#0F172A",
+    bg2: "#1E293B",
+    accent: "#94A3B8",
+    secondary: "#64748B",
+    glow: "#38BDF8",
+    tag: "ACADÊMICO & PESQUISA",
+  },
+  print3d: {
+    bg1: "#18181B",
+    bg2: "#27272A",
+    accent: "#F97316",
+    secondary: "#EA580C",
+    glow: "#C2410C",
+    tag: "FABRICAÇÃO DIGITAL",
+  },
+  productivity: {
+    bg1: "#0C1C24",
+    bg2: "#143642",
+    accent: "#34D399",
+    secondary: "#10B981",
+    glow: "#059669",
+    tag: "ORGANIZAÇÃO & TEMPLATES",
+  },
+  utility: {
+    bg1: "#0B132B",
+    bg2: "#1C2541",
+    accent: "#38BDF8",
+    secondary: "#0284C7",
+    glow: "#0284C7",
+    tag: "SERVIÇOS RÁPIDOS",
+  },
 };
 
 interface CoverConfig {
@@ -457,10 +548,18 @@ const PRODUCT_CUSTOM_COVERS: Record<string, CoverConfig> = {
 function renderProductSvg(config: CoverConfig): string {
   // Fallback fotográfico: não gerar capas SVG ou ícones para serviços.
   const themeImages: Record<keyof typeof THEMES, string> = {
-    tech: imgManutencao, mobile: imgManutencao, apple: imgManutencao,
-    ai: imgProgramacao, code: imgProgramacao, design: imgDesign,
-    video: imgSocialMedia, social: imgSocialMedia, ads: imgSocialMedia,
-    academic: imgNotebook, print3d: imgBrindes, productivity: imgNotebook,
+    tech: imgManutencao,
+    mobile: imgManutencao,
+    apple: imgManutencao,
+    ai: imgProgramacao,
+    code: imgProgramacao,
+    design: imgDesign,
+    video: imgSocialMedia,
+    social: imgSocialMedia,
+    ads: imgSocialMedia,
+    academic: imgNotebook,
+    print3d: imgBrindes,
+    productivity: imgNotebook,
     utility: imgDesign,
   };
   return themeImages[config.theme] || imgManutencao;
@@ -493,8 +592,8 @@ const PHYSICAL_PRODUCT_IMAGES: Record<string, string> = {
   "boné-personalizado": imgCap,
   "bone-personalizado": imgCap,
   "bonés-personalizados": imgCap,
-  "bone": imgCap,
-  "boné": imgCap,
+  bone: imgCap,
+  boné: imgCap,
   "impressao-3d": imgBrindes,
   "topo-de-bolo": imgBrindes,
   "topos-de-bolo": imgBrindes,
@@ -502,7 +601,7 @@ const PHYSICAL_PRODUCT_IMAGES: Record<string, string> = {
   "adesivo-dtf-uv": imgAdesivos,
   "plotagem-a3": imgPlotagem,
   "chaveiro-personalizado": imgKeychain,
-  "avental": imgEcobag,
+  avental: imgEcobag,
   "adesivo-holografico": imgHoloSticker,
   "manutencao-de-computadores": imgManutencao,
   "criacao-de-sites": imgProgramacao,
@@ -510,7 +609,7 @@ const PHYSICAL_PRODUCT_IMAGES: Record<string, string> = {
   "gestao-de-midias-sociais": imgSocialMedia,
   "design-para-midias-sociais-avulso": imgSocialMedia,
   "design-para-midias-sociais-mensal": imgSocialMedia,
-  "ecobag": imgEcobag,
+  ecobag: imgEcobag,
   "ima-geladeira": imgKeychain,
   "mouse-pad": imgMousepad,
   "squeeze-500ml": imgSqueeze,
@@ -538,7 +637,7 @@ const PHYSICAL_PRODUCT_IMAGES: Record<string, string> = {
   "cartao-pvc": imgIdBadge,
   "convite-casamento": imgWeddingInvite,
   "convites-personalizados": imgWeddingInvite,
-  "cracha": imgIdBadge,
+  cracha: imgIdBadge,
   "talao-pedido": imgNotebook,
 
   // Embalagens
@@ -917,7 +1016,6 @@ export function resolveProductImage(
     icon: "💎",
   });
 }
-
 
 /** Retorna uma imagem local de categoria para servir como segunda tentativa. */
 export function resolveProductFallbackImage(category: string | null | undefined): string {

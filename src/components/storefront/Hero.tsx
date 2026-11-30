@@ -32,8 +32,7 @@ export function Hero() {
             </span>
             <h1 className="font-display mt-4 text-[2.15rem] leading-[0.98] sm:mt-5 sm:text-6xl md:text-7xl lg:text-8xl">
               DESIGN, TECNOLOGIA
-              <br />
-              & PRODUÇÕES
+              <br />& PRODUÇÕES
             </h1>
             <p className="mt-5 max-w-md text-sm sm:text-base font-medium text-white/85">
               {heroSubtitle}

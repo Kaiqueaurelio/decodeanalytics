@@ -71,9 +71,7 @@ export function SubscriptionsPage() {
     queryFn: async () => {
       const { data, error } = await (supabase
         .from("service_contracts" as any)
-        .select(
-          "*, clients(id,name,document,email,whatsapp), services(name,category)",
-        )
+        .select("*, clients(id,name,document,email,whatsapp), services(name,category)")
         .order("updated_at", { ascending: false }) as any);
       if (error) throw error;
       return (data ?? []) as any[];
@@ -102,7 +100,9 @@ export function SubscriptionsPage() {
     return contracts.map((c) => {
       const contractRecs = receivables.filter((r) => r.service_contract_id === c.id);
       const pendingRecs = contractRecs.filter((r) => r.status === "pendente");
-      const nextPending = pendingRecs.sort((a, b) => (a.due_date || "").localeCompare(b.due_date || ""))[0];
+      const nextPending = pendingRecs.sort((a, b) =>
+        (a.due_date || "").localeCompare(b.due_date || ""),
+      )[0];
       const isOverdue = nextPending && nextPending.due_date && nextPending.due_date < todayStr;
 
       // Calcular próximo vencimento se não houver cobrança pendente lançada
@@ -158,7 +158,8 @@ export function SubscriptionsPage() {
       if (!matchesSearch) return false;
       if (statusFilter === "ativo") return c.activeStatus === "ativo" && !c.isOverdue;
       if (statusFilter === "vencido") return c.isOverdue;
-      if (statusFilter === "pendente") return c.activeStatus === "pendente" || c.activeStatus === "em_revisao";
+      if (statusFilter === "pendente")
+        return c.activeStatus === "pendente" || c.activeStatus === "em_revisao";
       return true;
     });
   }, [contractsWithBilling, search, statusFilter]);
@@ -213,10 +214,10 @@ export function SubscriptionsPage() {
 
     setGenerating(true);
     try {
-      const { data, error } = await (supabase.rpc as any)(
-        "generate_monthly_contract_receivables",
-        { p_year: year, p_month: month },
-      );
+      const { data, error } = await (supabase.rpc as any)("generate_monthly_contract_receivables", {
+        p_year: year,
+        p_month: month,
+      });
       if (error) throw error;
 
       toast.success(
@@ -262,7 +263,8 @@ export function SubscriptionsPage() {
                 Clientes Recorrentes & Cobranças Programadas
               </h1>
               <p className="text-xs text-muted-foreground sm:text-sm">
-                Acompanhamento mensal de assinaturas ativas, próximos vencimentos e envio automático de links de pagamento.
+                Acompanhamento mensal de assinaturas ativas, próximos vencimentos e envio automático
+                de links de pagamento.
               </p>
             </div>
           </div>
@@ -299,9 +301,7 @@ export function SubscriptionsPage() {
             </span>
             <DollarSign className="h-4 w-4 text-emerald-400" />
           </div>
-          <p className="mt-2 text-2xl font-black text-emerald-400 sm:text-3xl">
-            {brl(stats.mrr)}
-          </p>
+          <p className="mt-2 text-2xl font-black text-emerald-400 sm:text-3xl">{brl(stats.mrr)}</p>
           <p className="mt-1 text-[11px] text-slate-400">
             {stats.activeSubscriptionsCount} assinaturas ativas
           </p>
@@ -317,9 +317,7 @@ export function SubscriptionsPage() {
           <p className="mt-2 text-2xl font-black text-cyan-400 sm:text-3xl">
             {stats.activeClientsCount}
           </p>
-          <p className="mt-1 text-[11px] text-slate-400">
-            pagam mensalmente
-          </p>
+          <p className="mt-1 text-[11px] text-slate-400">pagam mensalmente</p>
         </Card>
 
         <Card className="border-white/10 bg-[#0B1026] p-4 text-white shadow-lg">
@@ -332,9 +330,7 @@ export function SubscriptionsPage() {
           <p className="mt-2 text-2xl font-black text-white sm:text-3xl">
             {brl(stats.pendingTotal)}
           </p>
-          <p className="mt-1 text-[11px] text-slate-400">
-            a receber este mês
-          </p>
+          <p className="mt-1 text-[11px] text-slate-400">a receber este mês</p>
         </Card>
 
         <Card className="border-white/10 bg-[#0B1026] p-4 text-white shadow-lg">
@@ -344,12 +340,8 @@ export function SubscriptionsPage() {
             </span>
             <AlertTriangle className="h-4 w-4 text-rose-400" />
           </div>
-          <p className="mt-2 text-2xl font-black text-rose-400 sm:text-3xl">
-            {stats.overdueCount}
-          </p>
-          <p className="mt-1 text-[11px] text-slate-400">
-            necessitam cobrança
-          </p>
+          <p className="mt-2 text-2xl font-black text-rose-400 sm:text-3xl">{stats.overdueCount}</p>
+          <p className="mt-1 text-[11px] text-slate-400">necessitam cobrança</p>
         </Card>
       </div>
 
@@ -389,7 +381,10 @@ export function SubscriptionsPage() {
             <p className="text-xs mt-1 max-w-sm mx-auto">
               Cadastre contratos de prestação recorrente em "Contratos" ou crie serviços mensais.
             </p>
-            <Link to="/contracts" className="mt-4 inline-flex items-center text-xs font-bold text-cyan-400 hover:underline">
+            <Link
+              to="/contracts"
+              className="mt-4 inline-flex items-center text-xs font-bold text-cyan-400 hover:underline"
+            >
               Ir para tela de Contratos →
             </Link>
           </Card>
@@ -431,7 +426,9 @@ export function SubscriptionsPage() {
                     </div>
 
                     <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-300">
-                      <span>Plano: <strong>{c.title}</strong></span>
+                      <span>
+                        Plano: <strong>{c.title}</strong>
+                      </span>
                       {c.services?.name && <span>Serviço: {c.services.name}</span>}
                       {c.clients?.whatsapp && (
                         <span className="text-cyan-300">📱 {c.clients.whatsapp}</span>
@@ -455,7 +452,9 @@ export function SubscriptionsPage() {
                       <p className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">
                         Próximo Vencimento
                       </p>
-                      <p className={`text-sm font-bold flex items-center sm:justify-end gap-1 ${hasOverdue ? "text-rose-400" : "text-white"}`}>
+                      <p
+                        className={`text-sm font-bold flex items-center sm:justify-end gap-1 ${hasOverdue ? "text-rose-400" : "text-white"}`}
+                      >
                         <CalendarClock className="h-3.5 w-3.5" />
                         {c.nextDueDate ? fmtDate(c.nextDueDate) : `Dia ${c.due_day || 10}`}
                       </p>
@@ -519,10 +518,16 @@ export function SubscriptionsPage() {
             </div>
 
             <div className="rounded-xl border border-white/10 bg-white/5 p-3 text-xs text-slate-300 space-y-1">
-              <p>• Contratos ativos elegíveis: <strong>{stats.activeSubscriptionsCount}</strong></p>
-              <p>• Previsão total a faturar: <strong className="text-emerald-400">{brl(stats.mrr)}</strong></p>
+              <p>
+                • Contratos ativos elegíveis: <strong>{stats.activeSubscriptionsCount}</strong>
+              </p>
+              <p>
+                • Previsão total a faturar:{" "}
+                <strong className="text-emerald-400">{brl(stats.mrr)}</strong>
+              </p>
               <p className="text-slate-400 text-[11px] pt-1">
-                Cobranças já lançadas anteriormente para o mesmo mês serão ignoradas automaticamente para evitar duplicidade.
+                Cobranças já lançadas anteriormente para o mesmo mês serão ignoradas automaticamente
+                para evitar duplicidade.
               </p>
             </div>
           </div>

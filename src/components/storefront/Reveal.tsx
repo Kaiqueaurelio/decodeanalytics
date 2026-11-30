@@ -1,4 +1,12 @@
-import { useEffect, useRef, useState, createElement, type CSSProperties, type ElementType, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  createElement,
+  type CSSProperties,
+  type ElementType,
+  type ReactNode,
+} from "react";
 
 type Variant = "up" | "fade" | "left" | "right" | "zoom";
 

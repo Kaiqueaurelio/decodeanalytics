@@ -70,7 +70,9 @@ function Dashboard() {
         supabase.from("cash_entries").select("type,amount,entry_date"),
         supabase
           .from("orders")
-          .select("*, clients(name), assignee:profiles!orders_assigned_to_fkey(id,name:full_name,email)")
+          .select(
+            "*, clients(name), assignee:profiles!orders_assigned_to_fkey(id,name:full_name,email)",
+          )
           .order("updated_at", { ascending: false }),
         supabase.from("receivables").select("amount,status,due_date"),
         supabase
@@ -142,28 +144,35 @@ function Dashboard() {
         updates: ((updatesResult.data ?? []) as any[]).filter((update) => {
           const authorEmail = String(update.author?.email ?? "").toLowerCase();
           const authorName = String(update.author?.name ?? "").toLowerCase();
-          return !authorEmail.includes("alcateias@admin.br") &&
+          return (
+            !authorEmail.includes("alcateias@admin.br") &&
             !authorEmail.includes("alcateia") &&
-            !authorName.includes("alcateia");
+            !authorName.includes("alcateia")
+          );
         }),
       };
     },
   });
 
   const visibleOrders = useMemo(
-    () => (data?.orders ?? []).filter((order) =>
-      segmentFilter === "all" || (order.service_segment || "grafica") === segmentFilter,
-    ),
+    () =>
+      (data?.orders ?? []).filter(
+        (order) =>
+          segmentFilter === "all" || (order.service_segment || "grafica") === segmentFilter,
+      ),
     [data?.orders, segmentFilter],
   );
 
   const activeOrders = useMemo(
-    () => visibleOrders.filter((order) => !["entregue", "cancelado"].includes(order.production_status)),
+    () =>
+      visibleOrders.filter((order) => !["entregue", "cancelado"].includes(order.production_status)),
     [visibleOrders],
   );
 
   const segmentCounts = useMemo(() => {
-    const active = (data?.orders ?? []).filter((order) => !["entregue", "cancelado"].includes(order.production_status));
+    const active = (data?.orders ?? []).filter(
+      (order) => !["entregue", "cancelado"].includes(order.production_status),
+    );
     return {
       grafica: active.filter((order) => (order.service_segment || "grafica") === "grafica").length,
       tecnologia: active.filter((order) => order.service_segment === "tecnologia").length,
@@ -171,30 +180,40 @@ function Dashboard() {
   }, [data?.orders]);
 
   const overdueOrders = useMemo(
-    () => activeOrders.filter((order) => order.deadline && new Date(`${order.deadline}T23:59:59`) < new Date()),
+    () =>
+      activeOrders.filter(
+        (order) => order.deadline && new Date(`${order.deadline}T23:59:59`) < new Date(),
+      ),
     [activeOrders],
   );
   const staleOrders = useMemo(
-    () => activeOrders.filter((order) => {
-      if (!order.assigned_to) return false;
-      const reference = order.last_progress_at || order.updated_at || order.created_at;
-      return Date.now() - new Date(reference).getTime() > 24 * 60 * 60 * 1000;
-    }),
+    () =>
+      activeOrders.filter((order) => {
+        if (!order.assigned_to) return false;
+        const reference = order.last_progress_at || order.updated_at || order.created_at;
+        return Date.now() - new Date(reference).getTime() > 24 * 60 * 60 * 1000;
+      }),
     [activeOrders],
   );
-  const unassignedOrders = useMemo(() => activeOrders.filter((order) => !order.assigned_to), [activeOrders]);
+  const unassignedOrders = useMemo(
+    () => activeOrders.filter((order) => !order.assigned_to),
+    [activeOrders],
+  );
   const readyOrders = useMemo(
     () => activeOrders.filter((order) => order.production_status === "pronto_para_retirada"),
     [activeOrders],
   );
 
   const workload = useMemo(() => {
-    const items = new Map<string, {
-      name: string;
-      count: number;
-      totalProgress: number;
-      tasks: (typeof activeOrders)[number][];
-    }>();
+    const items = new Map<
+      string,
+      {
+        name: string;
+        count: number;
+        totalProgress: number;
+        tasks: (typeof activeOrders)[number][];
+      }
+    >();
     activeOrders.forEach((order) => {
       const key = order.assigned_to || "unassigned";
       const name = order.assignee?.name || order.assignee?.email || "Sem responsável";
@@ -234,13 +253,12 @@ function Dashboard() {
       const created = visibleOrders.filter(
         (order) => order.created_at?.slice(0, 10) === day,
       ).length;
-      const moved = visibleOrders.filter(
-        (order) => order.updated_at?.slice(0, 10) === day,
-      ).length;
+      const moved = visibleOrders.filter((order) => order.updated_at?.slice(0, 10) === day).length;
       return {
-        day: periodDays === 7
-          ? date.toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "")
-          : date.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }),
+        day:
+          periodDays === 7
+            ? date.toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "")
+            : date.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }),
         abertas: created,
         movimentadas: moved,
       };
@@ -307,12 +325,48 @@ function Dashboard() {
   ] as const;
 
   const shortcuts = [
-    { label: "Ordens de serviço", description: "Separar gráfica e tecnologia", icon: Printer, to: "/orders", tone: "text-[#087CF0] bg-[#087CF0]/10" },
-    { label: "Quadro de produção", description: "Etapas e responsáveis", icon: KanbanSquare, to: "/production", tone: "text-[#087CF0] bg-[#087CF0]/10" },
-    { label: "Orçamentos", description: "Propostas em andamento", icon: FileText, to: "/quotes", tone: "text-[#7138F5] bg-[#7138F5]/10" },
-    { label: "Clientes", description: "Cadastro e relacionamento", icon: Users, to: "/clients", tone: "text-[#22D3EE] bg-[#22D3EE]/10" },
-    { label: "Financeiro", description: "Caixa e recebimentos", icon: Wallet, to: "/cash", tone: "text-[#087CF0] bg-[#087CF0]/10" },
-    { label: "Contas a receber", description: "Pendências e vencimentos", icon: Receipt, to: "/receivables", tone: "text-destructive bg-destructive/10" },
+    {
+      label: "Ordens de serviço",
+      description: "Separar gráfica e tecnologia",
+      icon: Printer,
+      to: "/orders",
+      tone: "text-[#087CF0] bg-[#087CF0]/10",
+    },
+    {
+      label: "Quadro de produção",
+      description: "Etapas e responsáveis",
+      icon: KanbanSquare,
+      to: "/production",
+      tone: "text-[#087CF0] bg-[#087CF0]/10",
+    },
+    {
+      label: "Orçamentos",
+      description: "Propostas em andamento",
+      icon: FileText,
+      to: "/quotes",
+      tone: "text-[#7138F5] bg-[#7138F5]/10",
+    },
+    {
+      label: "Clientes",
+      description: "Cadastro e relacionamento",
+      icon: Users,
+      to: "/clients",
+      tone: "text-[#22D3EE] bg-[#22D3EE]/10",
+    },
+    {
+      label: "Financeiro",
+      description: "Caixa e recebimentos",
+      icon: Wallet,
+      to: "/cash",
+      tone: "text-[#087CF0] bg-[#087CF0]/10",
+    },
+    {
+      label: "Contas a receber",
+      description: "Pendências e vencimentos",
+      icon: Receipt,
+      to: "/receivables",
+      tone: "text-destructive bg-destructive/10",
+    },
   ] as const;
 
   return (
@@ -332,17 +386,29 @@ function Dashboard() {
             </div>
             <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Painel de operações</h1>
             <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-              Acompanhe ordens, produção e financeiro em um só lugar, com os fluxos de gráfica e tecnologia separados.
+              Acompanhe ordens, produção e financeiro em um só lugar, com os fluxos de gráfica e
+              tecnologia separados.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" asChild>
               <Link to="/production">Abrir produção</Link>
             </Button>
-            <Button variant="outline" onClick={() => { setNewOrderSegment("grafica"); setNewOrderOpen(true); }}>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setNewOrderSegment("grafica");
+                setNewOrderOpen(true);
+              }}
+            >
               <Plus className="mr-2 h-4 w-4" /> Nova OS gráfica
             </Button>
-            <Button onClick={() => { setNewOrderSegment("tecnologia"); setNewOrderOpen(true); }}>
+            <Button
+              onClick={() => {
+                setNewOrderSegment("tecnologia");
+                setNewOrderOpen(true);
+              }}
+            >
               <Laptop className="mr-2 h-4 w-4" /> Nova OS tecnologia
             </Button>
           </div>
@@ -353,8 +419,14 @@ function Dashboard() {
         {metrics.map((metric) => {
           const Icon = metric.icon;
           return (
-            <Card key={metric.label} className="overflow-hidden p-0 transition-shadow hover:shadow-md">
-              <Link to={metric.to} className="block p-5 outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <Card
+              key={metric.label}
+              className="overflow-hidden p-0 transition-shadow hover:shadow-md"
+            >
+              <Link
+                to={metric.to}
+                className="block p-5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
                 <div className="flex items-start justify-between">
                   <p className="text-xs font-medium text-muted-foreground">{metric.label}</p>
                   <span className={`grid h-9 w-9 place-items-center rounded-xl ${metric.iconTone}`}>
@@ -362,7 +434,9 @@ function Dashboard() {
                   </span>
                 </div>
                 <div className="mt-3 flex items-end justify-between gap-2">
-                  <p className="text-2xl font-bold tracking-tight text-card-foreground">{metric.value}</p>
+                  <p className="text-2xl font-bold tracking-tight text-card-foreground">
+                    {metric.value}
+                  </p>
                   <ArrowUpRight className="h-4 w-4 text-muted-foreground" />
                 </div>
                 <p className="mt-1 text-[11px] text-muted-foreground">{metric.helper}</p>
@@ -376,24 +450,42 @@ function Dashboard() {
         <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="font-semibold">Visão por área</h2>
-            <p className="text-xs text-muted-foreground">Filtre indicadores operacionais e o gráfico abaixo.</p>
+            <p className="text-xs text-muted-foreground">
+              Filtre indicadores operacionais e o gráfico abaixo.
+            </p>
           </div>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar ordens por área">
-            {([
-              ["all", "Todas"],
-              ["grafica", "Gráfica / Design"],
-              ["tecnologia", "Tecnologia / Manutenção"],
-            ] as const).map(([key, label]) => (
-              <Button key={key} size="sm" variant={segmentFilter === key ? "default" : "outline"} aria-pressed={segmentFilter === key} onClick={() => setSegmentFilter(key)}>
+            {(
+              [
+                ["all", "Todas"],
+                ["grafica", "Gráfica / Design"],
+                ["tecnologia", "Tecnologia / Manutenção"],
+              ] as const
+            ).map(([key, label]) => (
+              <Button
+                key={key}
+                size="sm"
+                variant={segmentFilter === key ? "default" : "outline"}
+                aria-pressed={segmentFilter === key}
+                onClick={() => setSegmentFilter(key)}
+              >
                 {label}
               </Button>
             ))}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="mr-1 text-xs font-medium text-muted-foreground">Período do gráfico:</span>
+          <span className="mr-1 text-xs font-medium text-muted-foreground">
+            Período do gráfico:
+          </span>
           {([7, 30, 90] as const).map((days) => (
-            <Button key={days} size="sm" variant={periodDays === days ? "secondary" : "ghost"} aria-pressed={periodDays === days} onClick={() => setPeriodDays(days)}>
+            <Button
+              key={days}
+              size="sm"
+              variant={periodDays === days ? "secondary" : "ghost"}
+              aria-pressed={periodDays === days}
+              onClick={() => setPeriodDays(days)}
+            >
               {days} dias
             </Button>
           ))}
@@ -401,10 +493,24 @@ function Dashboard() {
       </section>
 
       <section aria-labelledby="segment-summary-title" className="grid gap-3 sm:grid-cols-2">
-        {([
-          { key: "grafica", title: "Gráfica & design", detail: "Impressos, criação e acabamento", color: "#087CF0", count: segmentCounts.grafica },
-          { key: "tecnologia", title: "Tecnologia & manutenção", detail: "Suporte, instalação e serviços técnicos", color: "#7138F5", count: segmentCounts.tecnologia },
-        ] as const).map((segment) => (
+        {(
+          [
+            {
+              key: "grafica",
+              title: "Gráfica & design",
+              detail: "Impressos, criação e acabamento",
+              color: "#087CF0",
+              count: segmentCounts.grafica,
+            },
+            {
+              key: "tecnologia",
+              title: "Tecnologia & manutenção",
+              detail: "Suporte, instalação e serviços técnicos",
+              color: "#7138F5",
+              count: segmentCounts.tecnologia,
+            },
+          ] as const
+        ).map((segment) => (
           <button
             key={segment.key}
             type="button"
@@ -412,17 +518,33 @@ function Dashboard() {
             onClick={() => setSegmentFilter(segmentFilter === segment.key ? "all" : segment.key)}
             className={`group flex min-h-24 items-center gap-4 rounded-2xl border bg-card p-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${segmentFilter === segment.key ? "border-[#087CF0]/40 ring-2 ring-[#087CF0]/10" : "border-border hover:border-[#087CF0]/25"}`}
           >
-            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl text-white shadow-sm" style={{ backgroundColor: segment.color }}>
-              {segment.key === "grafica" ? <Printer className="h-5 w-5" /> : <Laptop className="h-5 w-5" />}
+            <span
+              className="grid h-12 w-12 shrink-0 place-items-center rounded-xl text-white shadow-sm"
+              style={{ backgroundColor: segment.color }}
+            >
+              {segment.key === "grafica" ? (
+                <Printer className="h-5 w-5" />
+              ) : (
+                <Laptop className="h-5 w-5" />
+              )}
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-sm font-semibold text-card-foreground">{segment.title}</span>
+              <span className="block text-sm font-semibold text-card-foreground">
+                {segment.title}
+              </span>
               <span className="mt-0.5 block text-xs text-muted-foreground">{segment.detail}</span>
             </span>
-            <span className="shrink-0 text-2xl font-bold tabular-nums" style={{ color: segment.color }}>{segment.count}</span>
+            <span
+              className="shrink-0 text-2xl font-bold tabular-nums"
+              style={{ color: segment.color }}
+            >
+              {segment.count}
+            </span>
           </button>
         ))}
-        <h2 id="segment-summary-title" className="sr-only">Ordens abertas por segmento</h2>
+        <h2 id="segment-summary-title" className="sr-only">
+          Ordens abertas por segmento
+        </h2>
       </section>
 
       <section className="grid gap-4 xl:grid-cols-[1.45fr_.75fr]">
@@ -435,7 +557,11 @@ function Dashboard() {
               </p>
             </div>
             <Badge variant="outline" className="border-[#087CF0]/20 bg-[#087CF0]/5 text-[#087CF0]">
-              {segmentFilter === "all" ? "Todas as áreas" : segmentFilter === "grafica" ? "Gráfica / Design" : "Tecnologia / Manutenção"}
+              {segmentFilter === "all"
+                ? "Todas as áreas"
+                : segmentFilter === "grafica"
+                  ? "Gráfica / Design"
+                  : "Tecnologia / Manutenção"}
             </Badge>
           </div>
           <div className="h-[285px] px-2 pb-3 pt-5 md:px-4">
@@ -461,7 +587,13 @@ function Dashboard() {
                   tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
                 />
                 <Tooltip
-                  contentStyle={{ borderRadius: 12, border: "1px solid var(--border)", fontSize: 12, background: "var(--popover)", color: "var(--popover-foreground)" }}
+                  contentStyle={{
+                    borderRadius: 12,
+                    border: "1px solid var(--border)",
+                    fontSize: 12,
+                    background: "var(--popover)",
+                    color: "var(--popover-foreground)",
+                  }}
                   labelStyle={{ color: "var(--popover-foreground)", fontWeight: 600 }}
                 />
                 <Area
@@ -507,12 +639,18 @@ function Dashboard() {
                     ))}
                   </Pie>
                   <Tooltip
-                    contentStyle={{ borderRadius: 12, border: "1px solid var(--border)", fontSize: 12, background: "var(--popover)", color: "var(--popover-foreground)" }}
+                    contentStyle={{
+                      borderRadius: 12,
+                      border: "1px solid var(--border)",
+                      fontSize: 12,
+                      background: "var(--popover)",
+                      color: "var(--popover-foreground)",
+                    }}
                   />
                 </PieChart>
               </ResponsiveContainer>
               <div className="pointer-events-none absolute inset-0 grid place-content-center text-center">
-                  <strong className="text-2xl text-foreground">{activeOrders.length}</strong>
+                <strong className="text-2xl text-foreground">{activeOrders.length}</strong>
                 <span className="text-[10px] text-muted-foreground">OS ativas</span>
               </div>
             </div>
@@ -556,10 +694,7 @@ function Dashboard() {
             {workload.slice(0, 6).map((person) => {
               const average = person.count ? Math.round(person.totalProgress / person.count) : 0;
               return (
-                <div
-                  key={person.name}
-                  className="rounded-2xl border bg-muted/30 p-3.5"
-                >
+                <div key={person.name} className="rounded-2xl border bg-muted/30 p-3.5">
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">
                       <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#0B1026] font-bold text-white">
@@ -661,7 +796,9 @@ function Dashboard() {
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="font-semibold text-sm text-foreground">OS #{order.number}</p>
-                    <p className="text-xs text-muted-foreground">{order.clients?.name || order.title}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {order.clients?.name || order.title}
+                    </p>
                   </div>
                   <Badge variant="outline" className="font-normal text-xs shrink-0">
                     {PRODUCTION_STATUS_LABEL[order.production_status] || order.production_status}
@@ -669,7 +806,9 @@ function Dashboard() {
                 </div>
                 <div className="flex items-center justify-between text-xs text-muted-foreground pt-1.5 border-t">
                   <span>{order.assignee?.name || order.assignee?.email || "Não definido"}</span>
-                  <span className={`font-medium ${order.deadline && new Date(`${order.deadline}T23:59:59`) < new Date() ? "text-destructive" : ""}`}>
+                  <span
+                    className={`font-medium ${order.deadline && new Date(`${order.deadline}T23:59:59`) < new Date() ? "text-destructive" : ""}`}
+                  >
                     {order.deadline ? fmtDate(order.deadline) : "Sem prazo"}
                   </span>
                 </div>
@@ -711,7 +850,9 @@ function Dashboard() {
                           order.production_status}
                       </Badge>
                     </td>
-                    <td className={`px-5 py-3.5 text-right text-xs font-medium ${order.deadline && new Date(`${order.deadline}T23:59:59`) < new Date() ? "text-destructive" : "text-muted-foreground"}`}>
+                    <td
+                      className={`px-5 py-3.5 text-right text-xs font-medium ${order.deadline && new Date(`${order.deadline}T23:59:59`) < new Date() ? "text-destructive" : "text-muted-foreground"}`}
+                    >
                       {order.deadline ? fmtDate(order.deadline) : "Sem prazo"}
                     </td>
                   </tr>
@@ -774,17 +915,29 @@ function Dashboard() {
       <section>
         <div className="mb-3">
           <h2 className="font-semibold">Atalhos rápidos</h2>
-          <p className="text-xs text-muted-foreground">Acesse as áreas principais sem sair do painel.</p>
+          <p className="text-xs text-muted-foreground">
+            Acesse as áreas principais sem sair do painel.
+          </p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {shortcuts.map((shortcut) => {
             const Icon = shortcut.icon;
             return (
-              <Link key={shortcut.to} to={shortcut.to} className="group flex items-center gap-3 rounded-2xl border bg-card p-4 transition-all hover:-translate-y-0.5 hover:border-[#087CF0]/30 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${shortcut.tone}`}><Icon className="h-5 w-5" /></span>
+              <Link
+                key={shortcut.to}
+                to={shortcut.to}
+                className="group flex items-center gap-3 rounded-2xl border bg-card p-4 transition-all hover:-translate-y-0.5 hover:border-[#087CF0]/30 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span
+                  className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${shortcut.tone}`}
+                >
+                  <Icon className="h-5 w-5" />
+                </span>
                 <span className="min-w-0 flex-1">
                   <span className="block font-semibold text-card-foreground">{shortcut.label}</span>
-                  <span className="mt-0.5 block text-xs text-muted-foreground">{shortcut.description}</span>
+                  <span className="mt-0.5 block text-xs text-muted-foreground">
+                    {shortcut.description}
+                  </span>
                 </span>
                 <ArrowUpRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
               </Link>

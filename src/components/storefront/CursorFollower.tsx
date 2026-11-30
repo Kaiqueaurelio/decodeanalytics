@@ -50,8 +50,10 @@ export function CursorFollower() {
       pos.current.y += (target.current.y - pos.current.y) * 0.18;
       const d = dotRef.current;
       const r = ringRef.current;
-      if (d) d.style.transform = `translate3d(${target.current.x}px, ${target.current.y}px, 0) translate(-50%, -50%)`;
-      if (r) r.style.transform = `translate3d(${pos.current.x}px, ${pos.current.y}px, 0) translate(-50%, -50%)`;
+      if (d)
+        d.style.transform = `translate3d(${target.current.x}px, ${target.current.y}px, 0) translate(-50%, -50%)`;
+      if (r)
+        r.style.transform = `translate3d(${pos.current.x}px, ${pos.current.y}px, 0) translate(-50%, -50%)`;
       raf.current = requestAnimationFrame(tick);
     };
     raf.current = requestAnimationFrame(tick);

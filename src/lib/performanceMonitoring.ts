@@ -22,7 +22,6 @@ export function initPerformanceMonitoring() {
           };
 
           if (import.meta.env.DEV) {
-            // eslint-disable-next-line no-console
             console.debug("[Performance] Navigation Metrics:", metrics);
           }
 
@@ -45,7 +44,6 @@ export function initPerformanceMonitoring() {
           if (lastEntry) {
             const lcp = Math.round(lastEntry.startTime);
             if (import.meta.env.DEV) {
-              // eslint-disable-next-line no-console
               console.debug("[Performance] LCP:", lcp, "ms");
             }
           }

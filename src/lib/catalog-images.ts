@@ -1,13 +1,13 @@
 const CATEGORY_IMAGE_PATHS: Record<string, string> = {
-  "Cartões": "/products/cartoes.jpg",
-  "Panfletos": "/products/panfletos.jpg",
-  "Adesivos": "/products/adesivos.jpg",
-  "Banners": "/products/banners.jpg",
-  "Canecas": "/products/canecas.jpg",
-  "Camisetas": "/products/camisetas.jpg",
-  "Brindes": "/products/brindes.jpg",
-  "Embalagens": "/products/embalagens.jpg",
-  "Plotagem": "/products/plotagem.jpg",
+  Cartões: "/products/cartoes.jpg",
+  Panfletos: "/products/panfletos.jpg",
+  Adesivos: "/products/adesivos.jpg",
+  Banners: "/products/banners.jpg",
+  Canecas: "/products/canecas.jpg",
+  Camisetas: "/products/camisetas.jpg",
+  Brindes: "/products/brindes.jpg",
+  Embalagens: "/products/embalagens.jpg",
+  Plotagem: "/products/plotagem.jpg",
 };
 
 function normalizeCatalogText(value: unknown): string {

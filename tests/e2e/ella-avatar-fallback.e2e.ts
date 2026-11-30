@@ -66,9 +66,7 @@ test.describe("EllaAvatar fallback (falha de rede)", () => {
       return;
     }
 
-    const fallback = fab
-      .getByRole("img", { name: /Avatar de Ella/i })
-      .first();
+    const fallback = fab.getByRole("img", { name: /Avatar de Ella/i }).first();
     await expect(fallback).toBeVisible({ timeout: FALLBACK_TIMEOUT_MS });
     await expect(fallback).toContainText("ER");
   });

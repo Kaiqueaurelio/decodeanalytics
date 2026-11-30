@@ -40,7 +40,10 @@ export function createLovableGateway(apiKey: string) {
 
 // Provider direto da NVIDIA NIM (endpoint OpenAI-compatível).
 // Usa NVIDIA_API_KEY do usuário (nvapi-...)
-export function createNvidiaProvider(apiKey: string, baseURL = "https://integrate.api.nvidia.com/v1") {
+export function createNvidiaProvider(
+  apiKey: string,
+  baseURL = "https://integrate.api.nvidia.com/v1",
+) {
   return createOpenAICompatible({
     name: "nvidia",
     baseURL,

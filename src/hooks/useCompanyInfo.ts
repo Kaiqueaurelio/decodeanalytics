@@ -59,13 +59,15 @@ export function useCompanyInfo(): CompanyInfo {
     queryFn: async () => {
       const { data } = await supabase
         .from("company_settings")
-        .select(`
+        .select(
+          `
           name, logo_url, whatsapp, instagram, address, show_prices,
           brand_background, brand_primary, brand_secondary, brand_accent,
           hero_title, hero_subtitle, hero_cta_primary, hero_cta_secondary,
           bento_kicker, bento_title, bento_description,
           how_it_works_title, contact_title, contact_description
-        `)
+        `,
+        )
         .limit(1)
         .maybeSingle();
       return data;
@@ -95,15 +97,20 @@ export function useCompanyInfo(): CompanyInfo {
     hours: STORE_CONTACT.hours,
     showPrices: data?.show_prices !== false,
     heroTitle: data?.hero_title ?? "DESIGN, TECNOLOGIA<br />& IMPRESSÃO",
-    heroSubtitle: data?.hero_subtitle ?? "Design, manutenção de computadores, social media, programação e produtos gráficos com atendimento próximo e soluções sob medida.",
+    heroSubtitle:
+      data?.hero_subtitle ??
+      "Design, manutenção de computadores, social media, programação e produtos gráficos com atendimento próximo e soluções sob medida.",
     heroCtaPrimary: data?.hero_cta_primary ?? "Ver produtos",
     heroCtaSecondary: data?.hero_cta_secondary ?? "Enviar minha arte",
     bentoKicker: data?.bento_kicker ?? "Soluções Decode",
     bentoTitle: data?.bento_title ?? "PRODUTOS E SERVIÇOS",
-    bentoDescription: data?.bento_description ?? "Explore nossas soluções e peça um orçamento sob medida.",
+    bentoDescription:
+      data?.bento_description ?? "Explore nossas soluções e peça um orçamento sob medida.",
     howItWorksTitle: data?.how_it_works_title ?? "Do primeiro contato ao resultado",
     contactTitle: data?.contact_title ?? "Fale com a Decode Analytics",
-    contactDescription: data?.contact_description ?? "Tire dúvidas sobre prazos, materiais ou peça um orçamento personalizado pelo nosso canal oficial.",
+    contactDescription:
+      data?.contact_description ??
+      "Tire dúvidas sobre prazos, materiais ou peça um orçamento personalizado pelo nosso canal oficial.",
   };
 }
 

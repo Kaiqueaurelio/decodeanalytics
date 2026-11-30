@@ -13,43 +13,52 @@ export type AiLogInput = {
   duration_ms?: number;
   user_id?: string | null;
   ip?: string | null;
-  extra?: Record<string, unknown>;
+  extra?: import("@/integrations/supabase/types").Json;
 };
 
-export function classifyAiError(err: any): {
+function asRecord(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === "object" ? (value as Record<string, unknown>) : {};
+}
+
+export function classifyAiError(err: unknown): {
   http_status?: number;
   error_type: string;
   error_message: string;
 } {
+  const error = asRecord(err);
+  const cause = asRecord(error.cause);
+  const data = asRecord(error.data);
+  const dataError = asRecord(data.error);
+  const response = asRecord(error.response);
   const raw =
-    err?.responseBody ??
-    err?.cause?.responseBody ??
-    err?.data?.error?.message ??
-    err?.message ??
-    String(err);
+    error.responseBody ?? cause.responseBody ?? dataError.message ?? error.message ?? String(err);
   const message = typeof raw === "string" ? raw.slice(0, 1000) : JSON.stringify(raw).slice(0, 1000);
   const status: number | undefined =
-    err?.statusCode ??
-    err?.status ??
-    err?.response?.status ??
-    err?.cause?.statusCode ??
-    undefined;
+    (error.statusCode as number | undefined) ??
+    (error.status as number | undefined) ??
+    (response.status as number | undefined) ??
+    (cause.statusCode as number | undefined);
 
   let type = "unknown";
-  const name = String(err?.name ?? "").toLowerCase();
+  const name = String(error.name ?? "").toLowerCase();
   const msgLower = String(message).toLowerCase();
 
   if (name.includes("abort") || msgLower.includes("timeout") || msgLower.includes("timed out")) {
     type = "timeout";
   } else if (
-    err?.code === "ECONNRESET" ||
-    err?.code === "ENOTFOUND" ||
-    err?.code === "ECONNREFUSED" ||
+    error.code === "ECONNRESET" ||
+    error.code === "ENOTFOUND" ||
+    error.code === "ECONNREFUSED" ||
     msgLower.includes("network") ||
     msgLower.includes("fetch failed")
   ) {
     type = "network";
-  } else if (status === 401 || status === 403 || msgLower.includes("unauthorized") || msgLower.includes("api key")) {
+  } else if (
+    status === 401 ||
+    status === 403 ||
+    msgLower.includes("unauthorized") ||
+    msgLower.includes("api key")
+  ) {
     type = "auth";
   } else if (status === 429 || msgLower.includes("rate limit")) {
     type = "rate_limit";
@@ -67,7 +76,7 @@ export function classifyAiError(err: any): {
 export async function logAiEvent(input: AiLogInput): Promise<void> {
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    await supabaseAdmin.from("ai_provider_logs" as any).insert({
+    await supabaseAdmin.from("ai_provider_logs").insert({
       provider: input.provider,
       model: input.model ?? null,
       endpoint: input.endpoint,
@@ -79,7 +88,7 @@ export async function logAiEvent(input: AiLogInput): Promise<void> {
       duration_ms: input.duration_ms ?? null,
       user_id: input.user_id ?? null,
       ip: input.ip ?? null,
-      extra: (input.extra as any) ?? null,
+      extra: input.extra ?? null,
     });
   } catch (e) {
     // Nunca deixar log de erro quebrar a resposta principal.

@@ -72,7 +72,6 @@ function timeAgo(value?: string | null) {
   return `Há ${Math.floor(hours / 24)} dias`;
 }
 
-
 function ProductionBoard() {
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
@@ -304,9 +303,7 @@ function ProductionBoard() {
                       <DetailItem
                         icon={UserRound}
                         label="Responsável"
-                        value={
-                          order.assignee?.name || order.assignee?.email || "Não atribuído"
-                        }
+                        value={order.assignee?.name || order.assignee?.email || "Não atribuído"}
                         warning={!order.assigned_to}
                       />
                       <DetailItem

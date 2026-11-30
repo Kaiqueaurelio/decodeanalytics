@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button } from '@/components/ui/button';
+import { Button } from "@/components/ui/button";
 import { Link } from "@tanstack/react-router";
 import { Plus, Star } from "lucide-react";
 import { useStoreProducts } from "./useStoreProducts";
@@ -33,19 +33,26 @@ export function InfiniteProducts() {
   const hasMore = visibleCount < all.length;
 
   useEffect(() => {
-    if (!hasMore || !sentinel.current || !('IntersectionObserver' in window)) return;
-    const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) {
-        setVisibleCount(count => Math.min(count + PAGE, all.length));
-      }
-    }, { rootMargin: '0px 0px 300px 0px' });
+    if (!hasMore || !sentinel.current || !("IntersectionObserver" in window)) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisibleCount((count) => Math.min(count + PAGE, all.length));
+        }
+      },
+      { rootMargin: "0px 0px 300px 0px" },
+    );
     observer.observe(sentinel.current);
     return () => observer.disconnect();
   }, [hasMore, visibleCount, all.length]);
 
   // Registra o catálogo inteiro disponível na landing page.
   useEffect(() => {
-    if (all.length) trackInfinitePage(Math.ceil(Math.min(visibleCount, all.length) / PAGE), Math.min(visibleCount, all.length));
+    if (all.length)
+      trackInfinitePage(
+        Math.ceil(Math.min(visibleCount, all.length) / PAGE),
+        Math.min(visibleCount, all.length),
+      );
   }, [all.length, visibleCount]);
 
   if (isLoading) {
@@ -66,11 +73,21 @@ export function InfiniteProducts() {
 
   if (isError) {
     return (
-      <section className="mx-auto w-full max-w-[1280px] px-4 py-12" aria-labelledby="all-products-title">
+      <section
+        className="mx-auto w-full max-w-[1280px] px-4 py-12"
+        aria-labelledby="all-products-title"
+      >
         <div className="rounded-2xl border border-white/10 bg-[#0B1026] p-6 text-sm text-slate-300">
-          <h2 id="all-products-title" className="font-display text-2xl font-bold text-white">Todos os produtos</h2>
+          <h2 id="all-products-title" className="font-display text-2xl font-bold text-white">
+            Todos os produtos
+          </h2>
           <p className="mt-2">Não foi possível carregar o catálogo agora.</p>
-          <Link to="/produtos" className="mt-3 inline-flex min-h-10 items-center font-bold text-[#22D3EE]">Abrir catálogo completo →</Link>
+          <Link
+            to="/produtos"
+            className="mt-3 inline-flex min-h-10 items-center font-bold text-[#22D3EE]"
+          >
+            Abrir catálogo completo →
+          </Link>
         </div>
       </section>
     );
@@ -83,13 +100,17 @@ export function InfiniteProducts() {
           <div className="rounded-2xl border border-white/10 bg-[#0B1026] p-6 text-center text-slate-300 sm:p-10">
             <h2 className="font-display text-3xl font-bold text-white">Nossos produtos</h2>
             <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-slate-400">
-              Não conseguimos exibir o catálogo neste momento. Tente atualizar a lista; seus produtos não foram apagados.
+              Não conseguimos exibir o catálogo neste momento. Tente atualizar a lista; seus
+              produtos não foram apagados.
             </p>
             <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
               <Button variant="outline" onClick={() => void refetch()} disabled={isFetching}>
                 {isFetching ? "Atualizando..." : "Tentar novamente"}
               </Button>
-              <Link to="/produtos" className="inline-flex min-h-10 items-center font-bold text-[#22D3EE]">
+              <Link
+                to="/produtos"
+                className="inline-flex min-h-10 items-center font-bold text-[#22D3EE]"
+              >
                 Abrir catálogo completo →
               </Link>
             </div>
@@ -111,7 +132,8 @@ export function InfiniteProducts() {
               TODOS OS PRODUTOS
             </h2>
             <p className="mt-2 max-w-2xl text-sm text-slate-400">
-              {all.length} {all.length === 1 ? "produto ativo" : "produtos ativos"} no catálogo — role para explorar todos.
+              {all.length} {all.length === 1 ? "produto ativo" : "produtos ativos"} no catálogo —
+              role para explorar todos.
             </p>
           </div>
           <Link
@@ -143,7 +165,14 @@ export function InfiniteProducts() {
         </div>
 
         <div ref={sentinel} className="mt-10 flex min-h-12 flex-col items-center gap-3">
-          {hasMore && <Button variant="outline" onClick={() => setVisibleCount(count => Math.min(count + PAGE, all.length))}>Ver mais produtos</Button>}
+          {hasMore && (
+            <Button
+              variant="outline"
+              onClick={() => setVisibleCount((count) => Math.min(count + PAGE, all.length))}
+            >
+              Ver mais produtos
+            </Button>
+          )}
           <p role="status" className="text-center text-sm text-muted-foreground">
             {Math.min(visibleCount, all.length)} de {all.length} produtos
           </p>
@@ -185,8 +214,8 @@ function FeedCard({
       }
     >
       <div className="relative mb-3 aspect-square overflow-hidden rounded-[var(--store-radius-md)] bg-white/5">
-        <SmartImage 
-          src={product.image_url} 
+        <SmartImage
+          src={product.image_url}
           fallbackSrc={resolveProductFallbackImage(product.category)}
           alt={product.name}
           className="brightness-[1.02] contrast-[1.05] saturate-[1.08] transition-transform duration-500 group-hover:scale-110"
@@ -208,9 +237,7 @@ function FeedCard({
           {rating != null && (
             <div className="flex items-center gap-1 text-[var(--store-gold)]">
               <Star className="h-3 w-3 fill-current" />
-              <span className="text-[11px] font-bold text-white">
-                {rating.toFixed(1)}
-              </span>
+              <span className="text-[11px] font-bold text-white">{rating.toFixed(1)}</span>
             </div>
           )}
           {showPrices ? (

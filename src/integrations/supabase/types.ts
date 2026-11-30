@@ -1364,6 +1364,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      delete_user_account: {
+        Args: { p_user_id: string }
+        Returns: Json
+      }
       delete_or_archive_client: {
         Args: { p_client_id: string; p_force_cascade?: boolean }
         Returns: Json

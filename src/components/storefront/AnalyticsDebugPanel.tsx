@@ -24,9 +24,6 @@ const EVENT_TONE: Record<string, string> = {
 };
 
 export function AnalyticsDebugPanel() {
-  // Render só em dev.
-  if (!import.meta.env.DEV) return null;
-
   const [open, setOpen] = useState<boolean>(() => {
     if (typeof window === "undefined") return false;
     return window.localStorage.getItem(STORAGE_KEY) === "1";
@@ -37,6 +34,8 @@ export function AnalyticsDebugPanel() {
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    // O painel só existe em desenvolvimento; não assine eventos em produção.
+    if (!import.meta.env.DEV) return;
     return subscribeAnalytics((payload) => {
       const entry: Entry = {
         id: ++idRef.current,
@@ -52,7 +51,7 @@ export function AnalyticsDebugPanel() {
   }, []);
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
+    if (import.meta.env.DEV && typeof window !== "undefined") {
       window.localStorage.setItem(STORAGE_KEY, open ? "1" : "0");
     }
   }, [open]);
@@ -80,6 +79,9 @@ export function AnalyticsDebugPanel() {
   const copy = (payload: Record<string, unknown>) => {
     void navigator.clipboard?.writeText(JSON.stringify(payload, null, 2));
   };
+
+  // Mantém todos os hooks na mesma ordem sem renderizar o painel em produção.
+  if (!import.meta.env.DEV) return null;
 
   if (!open) {
     return (

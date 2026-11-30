@@ -51,7 +51,9 @@ export function NotificationsBell() {
         list.push({
           id: `order-late-${o.id}`,
           title: `OS #${o.number ?? "—"} em atraso`,
-          detail: o.clients?.name ? `${o.clients.name} · ${o.title ?? ""}` : (o.title ?? "Prazo vencido"),
+          detail: o.clients?.name
+            ? `${o.clients.name} · ${o.title ?? ""}`
+            : (o.title ?? "Prazo vencido"),
           to: "/orders",
           tone: "danger",
         });
@@ -110,14 +112,24 @@ export function NotificationsBell() {
         <div className="border-b border-border px-4 py-3">
           <p className="text-sm font-black">Notificações</p>
           <p className="text-xs text-muted-foreground">
-            {isError ? "Não foi possível carregar os alertas" : count > 0 ? `${count} alerta${count > 1 ? "s" : ""}` : "Nenhum alerta no momento"}
+            {isError
+              ? "Não foi possível carregar os alertas"
+              : count > 0
+                ? `${count} alerta${count > 1 ? "s" : ""}`
+                : "Nenhum alerta no momento"}
           </p>
         </div>
         <div className="max-h-80 overflow-y-auto">
           {isError ? (
             <div className="px-4 py-6 text-center text-sm text-muted-foreground">
               <p>Não conseguimos consultar as ordens e os recebíveis.</p>
-              <button type="button" onClick={() => void refetch()} className="mt-3 inline-flex min-h-11 items-center rounded-lg border border-border px-3 font-semibold text-foreground hover:bg-muted">Tentar novamente</button>
+              <button
+                type="button"
+                onClick={() => void refetch()}
+                className="mt-3 inline-flex min-h-11 items-center rounded-lg border border-border px-3 font-semibold text-foreground hover:bg-muted"
+              >
+                Tentar novamente
+              </button>
             </div>
           ) : notifications.length === 0 ? (
             <div className="px-4 py-6 text-center text-sm text-muted-foreground">
@@ -127,10 +139,7 @@ export function NotificationsBell() {
             <ul className="divide-y divide-border">
               {notifications.map((n) => (
                 <li key={n.id}>
-                  <Link
-                    to={n.to}
-                    className="flex items-start gap-2 px-4 py-3 hover:bg-muted"
-                  >
+                  <Link to={n.to} className="flex items-start gap-2 px-4 py-3 hover:bg-muted">
                     <span
                       className={
                         "mt-1 h-2 w-2 shrink-0 rounded-full " +

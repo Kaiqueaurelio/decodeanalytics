@@ -14,7 +14,11 @@ import { brl } from "@/lib/format";
 type Entry = { id: string; label: string; value: number };
 
 function toNum(v: string) {
-  const n = Number(String(v ?? "").replace(/\./g, "").replace(",", "."));
+  const n = Number(
+    String(v ?? "")
+      .replace(/\./g, "")
+      .replace(",", "."),
+  );
   return Number.isFinite(n) ? n : 0;
 }
 

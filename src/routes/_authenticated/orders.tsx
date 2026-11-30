@@ -100,7 +100,10 @@ function OrdersPage() {
   const { data: team } = useQuery({
     queryKey: ["profiles-team"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("profiles").select("id,name:full_name,email").order("full_name");
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("id,name:full_name,email")
+        .order("full_name");
       if (error) throw error;
       return data ?? [];
     },
@@ -202,7 +205,6 @@ function OrdersPage() {
       no_prazo: openOs.filter((r: any) => !!r.deadline && !isOverdue(r)).length,
       sem_prazo: openOs.filter((r: any) => !r.deadline).length,
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rawOrders]);
 
   const activeChips: { key: string; label: string; onClear: () => void }[] = [];
@@ -571,7 +573,9 @@ function OrdersPage() {
               </div>
               <div className="col-span-2">
                 <div className="flex items-center justify-between text-[11px] text-muted-foreground mb-1">
-                  <span>Responsável: {o.assignee?.name || o.assignee?.email || "Sem responsável"}</span>
+                  <span>
+                    Responsável: {o.assignee?.name || o.assignee?.email || "Sem responsável"}
+                  </span>
                   <span>{o.progress || 0}%</span>
                 </div>
                 <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
@@ -583,7 +587,9 @@ function OrdersPage() {
             <div className="flex items-center justify-between pt-2 border-t border-border/60">
               <div>
                 <span className="text-[11px] text-muted-foreground block">Total</span>
-                <span className="font-mono font-bold text-base text-foreground">{brl(o.total)}</span>
+                <span className="font-mono font-bold text-base text-foreground">
+                  {brl(o.total)}
+                </span>
               </div>
               <div className="flex items-center gap-1">
                 {o.production_status !== "em_producao" &&
