@@ -14,7 +14,7 @@ export function resolveSmartImageSrc(
 ): string | undefined {
   const primary = src?.trim() || undefined;
   const fallback = fallbackSrc?.trim() || undefined;
-  return fallbackAttempted ? fallback ?? primary : primary ?? fallback;
+  return fallbackAttempted ? (fallback ?? primary) : (primary ?? fallback);
 }
 
 export const SmartImage = memo(function SmartImage({

@@ -102,9 +102,7 @@ export function BriefingCenter({ order, onChanged }: { order: any; onChanged: ()
     const { data: auth } = await supabase.auth.getUser();
     const uploadOne = async (file: File) => {
       const path = `${link.token}/interno/${crypto.randomUUID()}-${safeFileName(file.name)}`;
-      const { error: upErr } = await supabase.storage
-        .from("briefing-files")
-        .upload(path, file);
+      const { error: upErr } = await supabase.storage.from("briefing-files").upload(path, file);
       if (upErr) throw new Error(upErr.message);
       const { error: insErr } = await db.from("briefing_files").insert({
         link_id: link.id,
@@ -120,15 +118,17 @@ export function BriefingCenter({ order, onChanged }: { order: any; onChanged: ()
       });
       if (insErr) {
         // rollback do arquivo se falhar o insert.
-        await supabase.storage.from("briefing-files").remove([path]).catch(() => undefined);
+        await supabase.storage
+          .from("briefing-files")
+          .remove([path])
+          .catch(() => undefined);
         throw new Error(insErr.message);
       }
     };
     const results = await Promise.allSettled(arr.map(uploadOne));
     setBusy(false);
     const failed = results.find((r) => r.status === "rejected") as
-      | PromiseRejectedResult
-      | undefined;
+      PromiseRejectedResult | undefined;
     if (failed) {
       toast.error(String((failed.reason as Error)?.message ?? failed.reason));
     }

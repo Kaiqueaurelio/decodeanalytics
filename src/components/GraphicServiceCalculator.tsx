@@ -211,9 +211,7 @@ export function GraphicServiceCalculator() {
               <div className="space-y-5">
                 {/* Tipo de Serviço */}
                 <div>
-                  <Label className="text-sm font-semibold mb-2 block">
-                    Tipo de Serviço *
-                  </Label>
+                  <Label className="text-sm font-semibold mb-2 block">Tipo de Serviço *</Label>
                   <Select value={service} onValueChange={(v: any) => setService(v)}>
                     <SelectTrigger className="h-11">
                       <SelectValue />
@@ -231,9 +229,7 @@ export function GraphicServiceCalculator() {
                 {/* Grid de Inputs */}
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <Label className="text-sm font-semibold mb-2 block">
-                      Largura (cm) *
-                    </Label>
+                    <Label className="text-sm font-semibold mb-2 block">Largura (cm) *</Label>
                     <Input
                       type="number"
                       step="0.01"
@@ -245,9 +241,7 @@ export function GraphicServiceCalculator() {
                     />
                   </div>
                   <div>
-                    <Label className="text-sm font-semibold mb-2 block">
-                      Altura (cm) *
-                    </Label>
+                    <Label className="text-sm font-semibold mb-2 block">Altura (cm) *</Label>
                     <Input
                       type="number"
                       step="0.01"
@@ -259,9 +253,7 @@ export function GraphicServiceCalculator() {
                     />
                   </div>
                   <div>
-                    <Label className="text-sm font-semibold mb-2 block">
-                      Quantidade *
-                    </Label>
+                    <Label className="text-sm font-semibold mb-2 block">Quantidade *</Label>
                     <Input
                       type="number"
                       step="1"
@@ -273,9 +265,7 @@ export function GraphicServiceCalculator() {
                     />
                   </div>
                   <div>
-                    <Label className="text-sm font-semibold mb-2 block">
-                      Valor do m² *
-                    </Label>
+                    <Label className="text-sm font-semibold mb-2 block">Valor do m² *</Label>
                     <Input
                       type="number"
                       step="0.01"
@@ -296,11 +286,7 @@ export function GraphicServiceCalculator() {
                   >
                     Calcular
                   </Button>
-                  <Button
-                    onClick={clear}
-                    variant="outline"
-                    className="h-12 rounded-xl"
-                  >
+                  <Button onClick={clear} variant="outline" className="h-12 rounded-xl">
                     <RotateCcw className="w-4 h-4 mr-2" />
                     Limpar
                   </Button>
@@ -340,17 +326,13 @@ export function GraphicServiceCalculator() {
                         <p className="text-xs text-muted-foreground font-semibold mb-1">
                           Quantidade
                         </p>
-                        <p className="text-2xl font-bold text-brand-blue">
-                          {quantity}
-                        </p>
+                        <p className="text-2xl font-bold text-brand-blue">{quantity}</p>
                       </div>
                     </div>
 
                     {/* Valor Final em Destaque */}
                     <div className="bg-linear-to-r from-brand-yellow to-brand-orange rounded-xl p-8 text-center mb-4">
-                      <p className="text-white/80 text-sm font-semibold mb-2">
-                        VALOR FINAL
-                      </p>
+                      <p className="text-white/80 text-sm font-semibold mb-2">VALOR FINAL</p>
                       <p className="text-5xl font-black text-brand-blue">
                         {formatCurrency(result.finalValue)}
                       </p>
@@ -363,19 +345,11 @@ export function GraphicServiceCalculator() {
 
                     {/* Botões de Resultado */}
                     <div className="flex gap-2">
-                      <Button
-                        onClick={copyToClipboard}
-                        variant="outline"
-                        className="flex-1"
-                      >
+                      <Button onClick={copyToClipboard} variant="outline" className="flex-1">
                         <Copy className="w-4 h-4 mr-2" />
                         Copiar
                       </Button>
-                      <Button
-                        onClick={downloadPDF}
-                        variant="outline"
-                        className="flex-1"
-                      >
+                      <Button onClick={downloadPDF} variant="outline" className="flex-1">
                         <Download className="w-4 h-4 mr-2" />
                         PDF
                       </Button>
@@ -405,9 +379,7 @@ export function GraphicServiceCalculator() {
 
               {history.length === 0 ? (
                 <div className="text-center py-8">
-                  <p className="text-muted-foreground text-sm">
-                    Nenhum cálculo realizado ainda
-                  </p>
+                  <p className="text-muted-foreground text-sm">Nenhum cálculo realizado ainda</p>
                 </div>
               ) : (
                 <>
@@ -466,9 +438,7 @@ export function GraphicServiceCalculator() {
                           key={item.id}
                           className="flex justify-between items-center text-xs p-2 bg-muted/30 rounded"
                         >
-                          <span className="text-muted-foreground truncate">
-                            {item.service}
-                          </span>
+                          <span className="text-muted-foreground truncate">{item.service}</span>
                           <span className="font-bold text-brand-yellow">
                             {formatCurrency(item.finalValue)}
                           </span>
@@ -486,18 +456,10 @@ export function GraphicServiceCalculator() {
         <div className="mt-6 bg-blue-50 border border-blue-200 rounded-xl p-4">
           <p className="text-sm text-blue-900 font-semibold mb-2">💡 Dicas:</p>
           <ul className="text-xs text-blue-800 space-y-1">
-            <li>
-              • As medidas devem ser informadas em centímetros (cm)
-            </li>
-            <li>
-              • Cada serviço possui um valor mínimo que será aplicado automaticamente
-            </li>
-            <li>
-              • O histórico é salvo automaticamente no seu navegador
-            </li>
-            <li>
-              • Clique em "Copiar" para compartilhar o resultado com o cliente
-            </li>
+            <li>• As medidas devem ser informadas em centímetros (cm)</li>
+            <li>• Cada serviço possui um valor mínimo que será aplicado automaticamente</li>
+            <li>• O histórico é salvo automaticamente no seu navegador</li>
+            <li>• Clique em "Copiar" para compartilhar o resultado com o cliente</li>
           </ul>
         </div>
       </div>

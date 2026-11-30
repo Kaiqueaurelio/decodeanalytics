@@ -2,7 +2,11 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { generateText } from "ai";
 import { z } from "zod";
-import { createGeminiProvider, createLovableGateway, createNvidiaProvider } from "@/lib/ai-gateway.server";
+import {
+  createGeminiProvider,
+  createLovableGateway,
+  createNvidiaProvider,
+} from "@/lib/ai-gateway.server";
 import { ADMIN_SYSTEM_PROMPT, PUBLIC_SYSTEM_PROMPT } from "./ella.helpers.server";
 import { classifyAiError, logAiEvent, newTraceId } from "./ai-logs.server";
 
@@ -13,10 +17,66 @@ const InputSchema = z.object({
 });
 
 const STOPWORDS = new Set([
-  "a","o","e","de","do","da","dos","das","um","uma","para","por","com","que","se","no","na",
-  "nos","nas","em","é","ao","aos","às","à","você","voce","eu","me","meu","minha","seu","sua",
-  "the","and","of","to","for","in","on","is","it","this","that","how","what","como","qual","onde",
-  "quando","quero","preciso","tem","ter","ser","estar","seria","poderia","por","favor",
+  "a",
+  "o",
+  "e",
+  "de",
+  "do",
+  "da",
+  "dos",
+  "das",
+  "um",
+  "uma",
+  "para",
+  "por",
+  "com",
+  "que",
+  "se",
+  "no",
+  "na",
+  "nos",
+  "nas",
+  "em",
+  "é",
+  "ao",
+  "aos",
+  "às",
+  "à",
+  "você",
+  "voce",
+  "eu",
+  "me",
+  "meu",
+  "minha",
+  "seu",
+  "sua",
+  "the",
+  "and",
+  "of",
+  "to",
+  "for",
+  "in",
+  "on",
+  "is",
+  "it",
+  "this",
+  "that",
+  "how",
+  "what",
+  "como",
+  "qual",
+  "onde",
+  "quando",
+  "quero",
+  "preciso",
+  "tem",
+  "ter",
+  "ser",
+  "estar",
+  "seria",
+  "poderia",
+  "por",
+  "favor",
 ]);
 
 function tokenize(input: string): string[] {
@@ -63,7 +123,7 @@ export const ellaSandboxChat = createServerFn({ method: "POST" })
     };
     const steps: Step[] = [];
     const t0 = Date.now();
-    const step = <T,>(name: string, fn: () => Promise<T> | T, detail?: () => JsonObject) =>
+    const step = <T>(name: string, fn: () => Promise<T> | T, detail?: () => JsonObject) =>
       Promise.resolve().then(async () => {
         const s = Date.now();
         try {
@@ -107,27 +167,31 @@ export const ellaSandboxChat = createServerFn({ method: "POST" })
     const providerName = nvidiaKey
       ? `NVIDIA NIM (${nvidiaModel})`
       : geminiKey
-      ? "Google Gemini"
-      : lovableKey
-      ? "Lovable AI Gateway"
-      : "Modo básico (sem chave configurada)";
+        ? "Google Gemini"
+        : lovableKey
+          ? "Lovable AI Gateway"
+          : "Modo básico (sem chave configurada)";
 
     const model = nvidiaKey
       ? createNvidiaProvider(nvidiaKey, nvidiaBaseUrl)(nvidiaModel)
       : geminiKey
-      ? createGeminiProvider(geminiKey)("gemini-2.5-flash")
-      : lovableKey
-      ? createLovableGateway(lovableKey)(modelName)
-      : null;
+        ? createGeminiProvider(geminiKey)("gemini-2.5-flash")
+        : lovableKey
+          ? createLovableGateway(lovableKey)(modelName)
+          : null;
 
     const scopes = data.scope === "admin" ? ["admin", "both"] : ["public", "both"];
-    const { data: kbRaw } = await step("load_knowledge", async () => supabase
-      .from("ella_knowledge" as any)
-      .select("id,title,content,scope,tags,updated_at")
-      .in("scope", scopes)
-      .order("updated_at", { ascending: false })
-      .limit(200)
-    , () => ({ scopes }));
+    const { data: kbRaw } = await step(
+      "load_knowledge",
+      async () =>
+        supabase
+          .from("ella_knowledge" as any)
+          .select("id,title,content,scope,tags,updated_at")
+          .in("scope", scopes)
+          .order("updated_at", { ascending: false })
+          .limit(200),
+      () => ({ scopes }),
+    );
 
     const kbAll = ((kbRaw ?? []) as any[]).map((k) => ({
       id: k.id as string,
@@ -137,7 +201,11 @@ export const ellaSandboxChat = createServerFn({ method: "POST" })
       tags: (k.tags as string[]) ?? [],
     }));
 
-    const qTokens = await step("tokenize_query", () => tokenize(data.message), () => ({ tokens_count: tokenize(data.message).length }));
+    const qTokens = await step(
+      "tokenize_query",
+      () => tokenize(data.message),
+      () => ({ tokens_count: tokenize(data.message).length }),
+    );
     const qSet = new Set(qTokens);
     const scored = kbAll.map((k) => {
       const hay = tokenize(`${k.title} ${k.content} ${(k.tags ?? []).join(" ")}`);
@@ -176,8 +244,13 @@ export const ellaSandboxChat = createServerFn({ method: "POST" })
     const today = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" });
     const systemPrompt = `${basePrompt}\n\nModo: SANDBOX de teste. Não execute tools reais — responda com base apenas no conhecimento fornecido e nas diretrizes.\nData/hora atual (America/Sao_Paulo): ${today}${kbBlock}`;
     const knowledgeUsed = used.map((k) => ({
-      id: k.id, title: k.title, content: k.content, scope: k.scope, tags: k.tags,
-      score: k.score, matched: k.matched,
+      id: k.id,
+      title: k.title,
+      content: k.content,
+      scope: k.scope,
+      tags: k.tags,
+      score: k.score,
+      matched: k.matched,
     }));
 
     try {
@@ -192,17 +265,26 @@ export const ellaSandboxChat = createServerFn({ method: "POST" })
         : "A chave de IA do servidor não está configurada e não encontrei conteúdo de treinamento diretamente relacionado à pergunta. Configure GEMINI_API_KEY no ambiente do servidor para habilitar as respostas inteligentes.";
 
       const result = model
-        ? await step("generate_text", () => generateText({
-            model,
-            system: systemPrompt,
-            messages: [{ role: "user", content: data.message }],
-            temperature,
-          }), () => ({ model: geminiKey ? "gemini-2.5-flash" : modelName, temperature }))
+        ? await step(
+            "generate_text",
+            () =>
+              generateText({
+                model,
+                system: systemPrompt,
+                messages: [{ role: "user", content: data.message }],
+                temperature,
+              }),
+            () => ({ model: geminiKey ? "gemini-2.5-flash" : modelName, temperature }),
+          )
         : { text: fallbackText };
 
       const duration = Date.now() - startedAt;
       logAiEvent({
-        provider: geminiKey ? "google-gemini" : lovableKey ? "lovable-ai-gateway" : "local-fallback",
+        provider: geminiKey
+          ? "google-gemini"
+          : lovableKey
+            ? "lovable-ai-gateway"
+            : "local-fallback",
         model: geminiKey ? "gemini-2.5-flash" : modelName,
         endpoint: "/ella-sandbox",
         trace_id: traceId,
@@ -237,7 +319,7 @@ export const ellaSandboxChat = createServerFn({ method: "POST" })
 
       return {
         run_id: (run as any)?.id ?? null,
-        status: model ? "success" as const : "degraded" as const,
+        status: model ? ("success" as const) : ("degraded" as const),
         answer: result.text || "(sem resposta)",
         trace_id: traceId,
         duration_ms: duration,
@@ -251,7 +333,13 @@ export const ellaSandboxChat = createServerFn({ method: "POST" })
         knowledgeUsed,
         inputs,
         steps,
-        error: model ? null : { type: "config", message: "GEMINI_API_KEY não configurada; resposta baseada apenas na base de treinamento." } as null | { type: string; message: string; stack?: string | null },
+        error: model
+          ? null
+          : ({
+              type: "config",
+              message:
+                "GEMINI_API_KEY não configurada; resposta baseada apenas na base de treinamento.",
+            } as null | { type: string; message: string; stack?: string | null }),
       };
     } catch (err: any) {
       const cls = classifyAiError(err);
@@ -296,7 +384,10 @@ export const ellaSandboxChat = createServerFn({ method: "POST" })
         .single();
 
       const e = new Error(errMsg) as Error & {
-        run_id?: string; error_type?: string; stack_trace?: string | null; steps?: unknown;
+        run_id?: string;
+        error_type?: string;
+        stack_trace?: string | null;
+        steps?: unknown;
       };
       e.run_id = (run as any)?.id;
       e.error_type = errType;
@@ -323,7 +414,12 @@ export const ellaSandboxChat = createServerFn({ method: "POST" })
         knowledgeUsed,
         inputs,
         steps,
-        error: { type: errType, message: isAuthError ? "Credencial de IA inválida ou recusada." : "Não foi possível consultar o serviço de IA." },
+        error: {
+          type: errType,
+          message: isAuthError
+            ? "Credencial de IA inválida ou recusada."
+            : "Não foi possível consultar o serviço de IA.",
+        },
       };
     }
   });

@@ -106,9 +106,7 @@ function AssistantePage() {
             <h1 className="truncate text-xl font-black tracking-tight text-[var(--store-primary)]">
               Atendimento online
             </h1>
-            <p className="text-sm text-[var(--store-text-muted)]">
-              Decode Analytics
-            </p>
+            <p className="text-sm text-[var(--store-text-muted)]">Decode Analytics</p>
             <p className="mt-0.5 text-xs text-[var(--store-text-muted)]">
               Tire dúvidas sobre produtos, serviços e orçamentos.
             </p>

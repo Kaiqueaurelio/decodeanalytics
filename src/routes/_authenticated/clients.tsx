@@ -88,7 +88,9 @@ function ClientsPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("clients")
-        .select("id,name,document,whatsapp,email,address,district,city,notes,created_at,archived_at")
+        .select(
+          "id,name,document,whatsapp,email,address,district,city,notes,created_at,archived_at",
+        )
         .order("name", { ascending: true });
       if (error) {
         console.error("Erro ao buscar clientes:", error);
@@ -139,7 +141,12 @@ function ClientsPage() {
       : await supabase.from("clients").insert(payload);
 
     // Se der erro por falta da coluna active ou archived_at
-    if (res.error && (res.error.code === "42703" || res.error.message?.includes("active") || res.error.message?.includes("archived_at"))) {
+    if (
+      res.error &&
+      (res.error.code === "42703" ||
+        res.error.message?.includes("active") ||
+        res.error.message?.includes("archived_at"))
+    ) {
       const cleanPayload = { ...payload };
       delete cleanPayload.active;
       delete cleanPayload.archived_at;
@@ -165,8 +172,14 @@ function ClientsPage() {
       const [ordersRes, quotesRes, receivablesRes, contractsRes] = await Promise.all([
         supabase.from("orders").select("id", { count: "exact", head: true }).eq("client_id", c.id),
         supabase.from("quotes").select("id", { count: "exact", head: true }).eq("client_id", c.id),
-        supabase.from("receivables").select("id", { count: "exact", head: true }).eq("client_id", c.id),
-        supabase.from("service_contracts" as any).select("id", { count: "exact", head: true }).eq("client_id", c.id),
+        supabase
+          .from("receivables")
+          .select("id", { count: "exact", head: true })
+          .eq("client_id", c.id),
+        supabase
+          .from("service_contracts" as any)
+          .select("id", { count: "exact", head: true })
+          .eq("client_id", c.id),
       ]);
 
       const count =
@@ -183,7 +196,13 @@ function ClientsPage() {
         loading: false,
       });
     } catch {
-      setDeleteDialog({ open: true, client: c, hasRecords: false, recordsCount: 0, loading: false });
+      setDeleteDialog({
+        open: true,
+        client: c,
+        hasRecords: false,
+        recordsCount: 0,
+        loading: false,
+      });
     }
   }
 
@@ -224,10 +243,13 @@ function ClientsPage() {
 
     // 1. Tenta via RPC delete_or_archive_client se disponível
     try {
-      const { data: rpcRes, error: rpcErr } = await (supabase.rpc as any)("delete_or_archive_client", {
-        p_client_id: c.id,
-        p_force_cascade: forceCascade,
-      });
+      const { data: rpcRes, error: rpcErr } = await (supabase.rpc as any)(
+        "delete_or_archive_client",
+        {
+          p_client_id: c.id,
+          p_force_cascade: forceCascade,
+        },
+      );
 
       if (!rpcErr && rpcRes) {
         toast.success(rpcRes.message || "Ação concluída com sucesso.");
@@ -245,11 +267,17 @@ function ClientsPage() {
       try {
         // Remove registros vinculados na ordem correta para não violar chaves estrangeiras
         await supabase.from("receivables").delete().eq("client_id", c.id);
-        await supabase.from("service_contracts" as any).delete().eq("client_id", c.id);
+        await supabase
+          .from("service_contracts" as any)
+          .delete()
+          .eq("client_id", c.id);
         await supabase.from("quotes").delete().eq("client_id", c.id);
         await supabase.from("orders").delete().eq("client_id", c.id);
         await supabase.from("order_files").delete().eq("client_id", c.id);
-        await supabase.from("cash_entries").update({ client_id: null } as any).eq("client_id", c.id);
+        await supabase
+          .from("cash_entries")
+          .update({ client_id: null } as any)
+          .eq("client_id", c.id);
 
         const { error: delErr } = await supabase.from("clients").delete().eq("id", c.id);
         if (delErr) {
@@ -279,7 +307,9 @@ function ClientsPage() {
       if (error) {
         toast.error("Erro ao desativar cliente: " + error.message);
       } else {
-        toast.success(`Cliente "${c.name}" foi desativado para proteger o histórico financeiro e de OS.`);
+        toast.success(
+          `Cliente "${c.name}" foi desativado para proteger o histórico financeiro e de OS.`,
+        );
       }
       setDeleteDialog({ open: false, client: null });
       qc.invalidateQueries({ queryKey: ["clients"] });
@@ -317,7 +347,9 @@ function ClientsPage() {
     const nextActive = !c.active;
     const { error } = await setClientStatus(c.id, nextActive);
     if (error) return toast.error(error.message);
-    toast.success(nextActive ? `Cliente "${c.name}" reativado!` : `Cliente "${c.name}" desativado!`);
+    toast.success(
+      nextActive ? `Cliente "${c.name}" reativado!` : `Cliente "${c.name}" desativado!`,
+    );
     qc.invalidateQueries({ queryKey: ["clients"] });
     qc.invalidateQueries({ queryKey: ["clients-for-contract"] });
   }
@@ -338,9 +370,15 @@ function ClientsPage() {
           </div>
           <Tabs value={statusFilter} onValueChange={(v) => setStatusFilter(v as any)}>
             <TabsList className="w-full sm:w-auto">
-              <TabsTrigger value="ativos" className="flex-1 sm:flex-initial">Ativos</TabsTrigger>
-              <TabsTrigger value="todos" className="flex-1 sm:flex-initial">Todos</TabsTrigger>
-              <TabsTrigger value="inativos" className="flex-1 sm:flex-initial">Inativos</TabsTrigger>
+              <TabsTrigger value="ativos" className="flex-1 sm:flex-initial">
+                Ativos
+              </TabsTrigger>
+              <TabsTrigger value="todos" className="flex-1 sm:flex-initial">
+                Todos
+              </TabsTrigger>
+              <TabsTrigger value="inativos" className="flex-1 sm:flex-initial">
+                Inativos
+              </TabsTrigger>
             </TabsList>
           </Tabs>
         </div>
@@ -369,76 +407,81 @@ function ClientsPage() {
             </DialogHeader>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6">
               <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <Label>Nome / Razão Social *</Label>
-                <Input
-                  placeholder="Nome do cliente ou empresa"
-                  value={editing?.name ?? ""}
-                  onChange={(e) => setEditing({ ...editing, name: e.target.value })}
-                />
-              </div>
-              <div>
-                <Label>CPF / CNPJ</Label>
-                <Input
-                  placeholder="000.000.000-00"
-                  value={editing?.document ?? ""}
-                  onChange={(e) => setEditing({ ...editing, document: e.target.value })}
-                />
-              </div>
-              <div>
-                <Label>WhatsApp / Telefone</Label>
-                <Input
-                  placeholder="(00) 00000-0000"
-                  value={editing?.whatsapp ?? ""}
-                  onChange={(e) => setEditing({ ...editing, whatsapp: e.target.value })}
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <Label>E-mail</Label>
-                <Input
-                  type="email"
-                  placeholder="contato@cliente.com"
-                  value={editing?.email ?? ""}
-                  onChange={(e) => setEditing({ ...editing, email: e.target.value })}
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <Label>Endereço</Label>
-                <Input
-                  placeholder="Rua, número, complemento"
-                  value={editing?.address ?? ""}
-                  onChange={(e) => setEditing({ ...editing, address: e.target.value })}
-                />
-              </div>
-              <div>
-                <Label>Bairro</Label>
-                <Input
-                  placeholder="Bairro"
-                  value={editing?.district ?? ""}
-                  onChange={(e) => setEditing({ ...editing, district: e.target.value })}
-                />
-              </div>
-              <div>
-                <Label>Cidade</Label>
-                <Input
-                  placeholder="Cidade"
-                  value={editing?.city ?? ""}
-                  onChange={(e) => setEditing({ ...editing, city: e.target.value })}
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <Label>Observações internas</Label>
-                <Textarea
-                  placeholder="Informações adicionais, referências, preferências..."
-                  rows={3}
-                  value={editing?.notes ?? ""}
-                  onChange={(e) => setEditing({ ...editing, notes: e.target.value })}
-                />
-              </div>
+                <div className="sm:col-span-2">
+                  <Label>Nome / Razão Social *</Label>
+                  <Input
+                    placeholder="Nome do cliente ou empresa"
+                    value={editing?.name ?? ""}
+                    onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <Label>CPF / CNPJ</Label>
+                  <Input
+                    placeholder="000.000.000-00"
+                    value={editing?.document ?? ""}
+                    onChange={(e) => setEditing({ ...editing, document: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <Label>WhatsApp / Telefone</Label>
+                  <Input
+                    placeholder="(00) 00000-0000"
+                    value={editing?.whatsapp ?? ""}
+                    onChange={(e) => setEditing({ ...editing, whatsapp: e.target.value })}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <Label>E-mail</Label>
+                  <Input
+                    type="email"
+                    placeholder="contato@cliente.com"
+                    value={editing?.email ?? ""}
+                    onChange={(e) => setEditing({ ...editing, email: e.target.value })}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <Label>Endereço</Label>
+                  <Input
+                    placeholder="Rua, número, complemento"
+                    value={editing?.address ?? ""}
+                    onChange={(e) => setEditing({ ...editing, address: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <Label>Bairro</Label>
+                  <Input
+                    placeholder="Bairro"
+                    value={editing?.district ?? ""}
+                    onChange={(e) => setEditing({ ...editing, district: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <Label>Cidade</Label>
+                  <Input
+                    placeholder="Cidade"
+                    value={editing?.city ?? ""}
+                    onChange={(e) => setEditing({ ...editing, city: e.target.value })}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <Label>Observações internas</Label>
+                  <Textarea
+                    placeholder="Informações adicionais, referências, preferências..."
+                    rows={3}
+                    value={editing?.notes ?? ""}
+                    onChange={(e) => setEditing({ ...editing, notes: e.target.value })}
+                  />
+                </div>
               </div>
             </div>
             <DialogFooter className="shrink-0 flex-col-reverse gap-2 border-t bg-background px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex-row sm:justify-end sm:px-6">
-              <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={() => setOpen(false)}>
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full sm:w-auto"
+                onClick={() => setOpen(false)}
+              >
                 Cancelar
               </Button>
               <Button type="button" className="w-full sm:w-auto" onClick={save}>
@@ -458,7 +501,9 @@ function ClientsPage() {
             <Card
               key={c.id}
               className={`p-3.5 transition-all border ${
-                isInactive ? "opacity-70 bg-muted/30 border-dashed" : "hover:border-primary/40 shadow-xs"
+                isInactive
+                  ? "opacity-70 bg-muted/30 border-dashed"
+                  : "hover:border-primary/40 shadow-xs"
               }`}
             >
               <div className="flex items-start justify-between gap-2">
@@ -466,7 +511,10 @@ function ClientsPage() {
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="font-bold text-foreground text-base truncate">{c.name}</span>
                     {isInactive && (
-                      <Badge variant="outline" className="text-[10px] bg-muted text-muted-foreground">
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] bg-muted text-muted-foreground"
+                      >
                         Inativo
                       </Badge>
                     )}
@@ -545,7 +593,9 @@ function ClientsPage() {
           <Card className="p-8 text-center text-muted-foreground">
             <p className="font-medium">Nenhum cliente encontrado</p>
             <p className="text-xs mt-1 text-muted-foreground/80">
-              {search ? "Tente buscar por outro termo." : "Cadastre novos clientes pelo botão acima."}
+              {search
+                ? "Tente buscar por outro termo."
+                : "Cadastre novos clientes pelo botão acima."}
             </p>
           </Card>
         )}
@@ -614,7 +664,10 @@ function ClientsPage() {
                           Inativo
                         </Badge>
                       ) : (
-                        <Badge variant="outline" className="text-xs bg-emerald-50 text-emerald-700 border-emerald-300">
+                        <Badge
+                          variant="outline"
+                          className="text-xs bg-emerald-50 text-emerald-700 border-emerald-300"
+                        >
                           Ativo
                         </Badge>
                       )}
@@ -688,13 +741,14 @@ function ClientsPage() {
                   </p>
                   <p className="text-xs bg-amber-500/10 text-amber-900 dark:text-amber-200 p-2.5 rounded-lg border border-amber-500/20">
                     💡 <strong>Recomendado:</strong> Desative o cliente para que ele não apareça em
-                    novos cadastros, mantendo intacto todo o histórico fiscal e financeiro do negócio.
+                    novos cadastros, mantendo intacto todo o histórico fiscal e financeiro do
+                    negócio.
                   </p>
                 </>
               ) : (
                 <p>
-                  Deseja realmente excluir o cliente <strong>{deleteDialog.client?.name}</strong>? Esta
-                  ação é permanente.
+                  Deseja realmente excluir o cliente <strong>{deleteDialog.client?.name}</strong>?
+                  Esta ação é permanente.
                 </p>
               )}
             </AlertDialogDescription>

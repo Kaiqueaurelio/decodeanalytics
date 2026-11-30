@@ -24,7 +24,10 @@ import {
   type StoreProduct,
 } from "@/components/storefront/ProductCard";
 import { SmartImage } from "@/components/storefront/SmartImage";
-import { resolveProductFallbackImage, resolveProductImage } from "@/components/storefront/productImages";
+import {
+  resolveProductFallbackImage,
+  resolveProductImage,
+} from "@/components/storefront/productImages";
 import { isOfferedProduct } from "@/components/storefront/useStoreProducts";
 
 export const Route = createFileRoute("/produto/$slug")({
@@ -47,8 +50,7 @@ function ProductPage() {
   const { data: product, isLoading } = useQuery({
     queryKey: ["store-product", slug],
     queryFn: async () => {
-      const isUuid =
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(slug);
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(slug);
       const byCol = await supabase
         .from("services")
         .select("*")
@@ -79,12 +81,10 @@ function ProductPage() {
         .neq("id", product!.id)
         .limit(4);
       if (error) throw error;
-      return ((data ?? []) as StoreProduct[])
-        .filter(isOfferedProduct)
-        .map((p) => ({
-          ...p,
-          image_url: resolveProductImage(p.image_url, p.category, p.slug),
-        }));
+      return ((data ?? []) as StoreProduct[]).filter(isOfferedProduct).map((p) => ({
+        ...p,
+        image_url: resolveProductImage(p.image_url, p.category, p.slug),
+      }));
     },
   });
 
@@ -146,7 +146,11 @@ function ProductPage() {
         </nav>
 
         <div className="grid gap-8 lg:grid-cols-[1.1fr_.9fr]">
-          <Gallery image={product.image_url} fallbackSrc={resolveProductFallbackImage(product.category)} alt={product.name} />
+          <Gallery
+            image={product.image_url}
+            fallbackSrc={resolveProductFallbackImage(product.category)}
+            alt={product.name}
+          />
           <BuyBox product={product} />
         </div>
 
@@ -205,7 +209,15 @@ function ProductPage() {
   );
 }
 
-function Gallery({ image, alt, fallbackSrc }: { image: string | null | undefined; alt: string; fallbackSrc: string }) {
+function Gallery({
+  image,
+  alt,
+  fallbackSrc,
+}: {
+  image: string | null | undefined;
+  alt: string;
+  fallbackSrc: string;
+}) {
   return (
     <div className="space-y-3">
       <div className="aspect-square overflow-hidden rounded-[var(--store-radius-xl)] border border-[var(--store-border)] bg-[var(--store-surface-soft)]">

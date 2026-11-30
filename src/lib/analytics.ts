@@ -91,10 +91,7 @@ type SessionState = {
 };
 
 function uid() {
-  return (
-    Date.now().toString(36) +
-    Math.random().toString(36).slice(2, 10)
-  );
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 }
 
 function readSession(): SessionState {
@@ -176,7 +173,11 @@ export function track(event: string, props: AnalyticsProps = {}) {
   // Notifica assinantes (painel de debug em dev, testes, etc.).
   if (listeners.size) {
     for (const fn of listeners) {
-      try { fn(payload); } catch { /* ignore */ }
+      try {
+        fn(payload);
+      } catch {
+        /* ignore */
+      }
     }
   }
 
@@ -189,7 +190,6 @@ export function track(event: string, props: AnalyticsProps = {}) {
   }
 
   if (import.meta.env.DEV) {
-    // eslint-disable-next-line no-console
     console.debug("[analytics]", event, payload);
   }
 }

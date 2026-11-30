@@ -1,11 +1,6 @@
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 export type OSLifecycle = {
   label: string;
@@ -25,9 +20,7 @@ export function lifecycleFor(status?: string | null): OSLifecycle {
       label: "ARQUIVADA",
       className: "bg-gray-500 text-white border-gray-500 hover:bg-gray-500",
       description:
-        status === "cancelado"
-          ? "OS cancelada"
-          : "OS pausada / arquivada temporariamente",
+        status === "cancelado" ? "OS cancelada" : "OS pausada / arquivada temporariamente",
     };
   return {
     label: "EM PRODUÇÃO",

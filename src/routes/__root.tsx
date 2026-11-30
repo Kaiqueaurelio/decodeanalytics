@@ -23,7 +23,14 @@ import { SafeAreaDebug } from "@/components/SafeAreaDebug";
 function NotFoundComponent() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-[#080c16] px-4 text-white">
-      <div className="mb-8 rounded-2xl bg-black p-1 shadow-2xl"><img src="/brand/decode-logo.png" alt="Decode Analytics" className="brand-logo h-16 w-16 rounded-xl bg-black object-contain p-1" /><span className="sr-only">Decode Analytics</span></div>
+      <div className="mb-8 rounded-2xl bg-black p-1 shadow-2xl">
+        <img
+          src="/brand/decode-logo.png"
+          alt="Decode Analytics"
+          className="brand-logo h-16 w-16 rounded-xl bg-black object-contain p-1"
+        />
+        <span className="sr-only">Decode Analytics</span>
+      </div>
       <div className="max-w-md text-center">
         <h1 className="text-6xl font-black tracking-tighter text-white">404</h1>
         <h2 className="mt-4 text-2xl font-bold text-white/90">Página não encontrada</h2>
@@ -91,7 +98,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
           "width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content",
       },
       { title: "Decode Analytics Gestão" },
-      { name: "description", content: "Sistema de gestão para a Decode Analytics — Design & Soluções" },
+      {
+        name: "description",
+        content: "Sistema de gestão para a Decode Analytics — Design & Soluções",
+      },
       { name: "author", content: "Decode Analytics" },
       { property: "og:title", content: "Decode Analytics Gestão" },
       {

@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -68,7 +67,10 @@ import { brl } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { PdvCalculator } from "@/components/pdv/PdvCalculator";
 import { SmartImage } from "@/components/storefront/SmartImage";
-import { resolveProductFallbackImage, resolveProductImage } from "@/components/storefront/productImages";
+import {
+  resolveProductFallbackImage,
+  resolveProductImage,
+} from "@/components/storefront/productImages";
 
 export const Route = createFileRoute("/_authenticated/pdv")({ component: PDVPage });
 
@@ -151,8 +153,12 @@ td{padding:5px 0;border-bottom:1px dashed #cbd5e1;vertical-align:top}
   <tr class="total"><td>Diferença</td><td class="right ${ok ? "diff-ok" : "diff-bad"}">${fmtBrl(c.difference)}</td></tr>
 </table>
 
-${items?.length ? `<h2>Vendas e lançamentos do dia (${items.length})</h2>
-<table>${rows}</table>` : ""}
+${
+  items?.length
+    ? `<h2>Vendas e lançamentos do dia (${items.length})</h2>
+<table>${rows}</table>`
+    : ""
+}
 
 ${c.notes ? `<h2>Observações</h2><p style="font-size:12px">${escapeReceiptHtml(c.notes)}</p>` : ""}
 
@@ -420,7 +426,12 @@ function PDVPage() {
   async function deleteEntry(entry: any) {
     if (!entry?.id) return;
     const label = entry.description || entry.category || "lançamento";
-    if (!confirm(`Excluir "${label}" de ${brl(Number(entry.amount || 0))}? Esta ação não pode ser desfeita.`)) return;
+    if (
+      !confirm(
+        `Excluir "${label}" de ${brl(Number(entry.amount || 0))}? Esta ação não pode ser desfeita.`,
+      )
+    )
+      return;
     const { error } = await supabase.from("cash_entries").delete().eq("id", entry.id);
     if (error) return toast.error(error.message);
     toast.success("Lançamento excluído");
@@ -846,7 +857,9 @@ function PDVPage() {
             A
           </div>
           <div>
-            <h2 className="text-xl font-black tracking-tight text-[#080c16]">PDV Decode Analytics</h2>
+            <h2 className="text-xl font-black tracking-tight text-[#080c16]">
+              PDV Decode Analytics
+            </h2>
             <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-slate-400">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
               Terminal de Vendas Ativo
@@ -857,15 +870,23 @@ function PDVPage() {
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2 rounded-xl bg-white px-3 py-2 border border-slate-200 shadow-sm">
             <CalendarDays className="h-4 w-4 text-slate-400" />
-            <span className="text-xs font-bold text-slate-600">{new Date().toLocaleDateString("pt-BR")}</span>
+            <span className="text-xs font-bold text-slate-600">
+              {new Date().toLocaleDateString("pt-BR")}
+            </span>
           </div>
 
-          <div className={cn(
-            "flex items-center gap-2 rounded-xl px-3 py-2 border shadow-sm transition-colors",
-            cashSession ? "bg-emerald-50 border-emerald-100 text-emerald-700" : "bg-amber-50 border-amber-100 text-amber-700"
-          )}>
+          <div
+            className={cn(
+              "flex items-center gap-2 rounded-xl px-3 py-2 border shadow-sm transition-colors",
+              cashSession
+                ? "bg-emerald-50 border-emerald-100 text-emerald-700"
+                : "bg-amber-50 border-amber-100 text-amber-700",
+            )}
+          >
             <Banknote className="h-4 w-4" />
-            <span className="text-xs font-bold">{cashSession ? "Caixa Aberto" : "Caixa Fechado"}</span>
+            <span className="text-xs font-bold">
+              {cashSession ? "Caixa Aberto" : "Caixa Fechado"}
+            </span>
           </div>
 
           {!cashSession ? (
@@ -883,7 +904,9 @@ function PDVPage() {
               onClick={() => {
                 setSessionForm((current) => ({
                   ...current,
-                  informedCash: (paymentTotals.cash + Number(cashSession?.initialAmount || 0)).toFixed(2),
+                  informedCash: (
+                    paymentTotals.cash + Number(cashSession?.initialAmount || 0)
+                  ).toFixed(2),
                 }));
                 setShowCloseCash(true);
               }}
@@ -898,24 +921,36 @@ function PDVPage() {
         <div className="relative overflow-hidden rounded-[1.5rem] bg-[#080c16] p-4 text-white shadow-xl">
           <div className="relative z-10">
             <p className="text-[9px] font-black uppercase tracking-[0.1em] text-white/40">Saldo</p>
-            <p className="mt-0.5 text-xl font-black text-brand-yellow tabular-nums">{brl(dayBalance)}</p>
+            <p className="mt-0.5 text-xl font-black text-brand-yellow tabular-nums">
+              {brl(dayBalance)}
+            </p>
           </div>
           <Zap className="absolute -right-2 -bottom-2 h-12 w-12 opacity-10" />
         </div>
 
         <div className="rounded-[1.5rem] border border-slate-100 bg-white/60 p-4 backdrop-blur-xl shadow-sm">
-          <p className="text-[9px] font-black uppercase tracking-[0.1em] text-slate-400">Entradas</p>
-          <p className="mt-0.5 text-xl font-black text-emerald-600 tabular-nums">{brl(totalToday)}</p>
+          <p className="text-[9px] font-black uppercase tracking-[0.1em] text-slate-400">
+            Entradas
+          </p>
+          <p className="mt-0.5 text-xl font-black text-emerald-600 tabular-nums">
+            {brl(totalToday)}
+          </p>
         </div>
 
         <div className="rounded-[1.5rem] border border-slate-100 bg-white/60 p-4 backdrop-blur-xl shadow-sm">
           <p className="text-[9px] font-black uppercase tracking-[0.1em] text-slate-400">Saídas</p>
-          <p className="mt-0.5 text-xl font-black text-rose-600 tabular-nums">{brl(expenseTotal)}</p>
+          <p className="mt-0.5 text-xl font-black text-rose-600 tabular-nums">
+            {brl(expenseTotal)}
+          </p>
         </div>
 
         <div className="hidden lg:block rounded-[1.5rem] border border-slate-100 bg-white/60 p-4 backdrop-blur-xl shadow-sm">
-          <p className="text-[9px] font-black uppercase tracking-[0.1em] text-slate-400">Operador</p>
-          <p className="mt-0.5 text-base font-black text-[#080c16] truncate">{cashSession?.operator || "Sessão Inativa"}</p>
+          <p className="text-[9px] font-black uppercase tracking-[0.1em] text-slate-400">
+            Operador
+          </p>
+          <p className="mt-0.5 text-base font-black text-[#080c16] truncate">
+            {cashSession?.operator || "Sessão Inativa"}
+          </p>
         </div>
       </div>
       <div className="grid gap-6 lg:grid-cols-[1fr_400px]">
@@ -941,7 +976,9 @@ function PDVPage() {
                 </div>
                 <Input
                   value={fastSale.description}
-                  onChange={(e) => setFastSale(prev => ({ ...prev, description: e.target.value }))}
+                  onChange={(e) =>
+                    setFastSale((prev) => ({ ...prev, description: e.target.value }))
+                  }
                   className="h-14 w-full rounded-2xl border-slate-200 bg-white pl-12 text-base shadow-sm focus:border-[#080c16] focus:ring-2 focus:ring-[#080c16]/5"
                   placeholder="Venda rápida: Descrição do item..."
                   onKeyDown={(e) => {
@@ -960,10 +997,12 @@ function PDVPage() {
                 />
               </div>
               <div className="relative group">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">R$</span>
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">
+                  R$
+                </span>
                 <Input
                   value={fastSale.value}
-                  onChange={(e) => setFastSale(prev => ({ ...prev, value: e.target.value }))}
+                  onChange={(e) => setFastSale((prev) => ({ ...prev, value: e.target.value }))}
                   className="h-14 w-full rounded-2xl border-slate-200 bg-white pl-9 text-base font-black shadow-sm focus:border-[#080c16] focus:ring-2 focus:ring-[#080c16]/5"
                   placeholder="0,00"
                   inputMode="decimal"
@@ -1016,7 +1055,9 @@ function PDVPage() {
 
           {/* Categorias Estilo Storefront */}
           <div className="space-y-3">
-            <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">Categorias</h3>
+            <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">
+              Categorias
+            </h3>
             <div className="app-scrollbar flex gap-3 overflow-x-auto pb-2">
               {CATEGORIES.map((item) => {
                 const Icon = item.Icon;
@@ -1030,16 +1071,20 @@ function PDVPage() {
                       "flex min-w-[100px] flex-col items-center gap-2 rounded-[1.5rem] border-2 p-3 transition-all active:scale-95",
                       isActive
                         ? "border-[#080c16] bg-[#080c16] text-brand-yellow shadow-lg shadow-black/10"
-                        : "border-slate-100 bg-white text-slate-500 hover:border-slate-200 hover:text-[#080c16]"
+                        : "border-slate-100 bg-white text-slate-500 hover:border-slate-200 hover:text-[#080c16]",
                     )}
                   >
-                    <div className={cn(
-                      "flex h-10 w-10 items-center justify-center rounded-full transition-colors",
-                      isActive ? "bg-white/10" : "bg-slate-50"
-                    )}>
+                    <div
+                      className={cn(
+                        "flex h-10 w-10 items-center justify-center rounded-full transition-colors",
+                        isActive ? "bg-white/10" : "bg-slate-50",
+                      )}
+                    >
                       <Icon className="h-5 w-5" />
                     </div>
-                    <span className="text-[10px] font-black uppercase tracking-wider">{item.label}</span>
+                    <span className="text-[10px] font-black uppercase tracking-wider">
+                      {item.label}
+                    </span>
                   </button>
                 );
               })}
@@ -1064,12 +1109,20 @@ function PDVPage() {
                 </div>
                 <div className="space-y-3 p-4">
                   <div>
-                    <span className="text-[9px] font-black uppercase tracking-widest text-slate-400">{product.category}</span>
-                    <h3 className="line-clamp-1 text-sm font-black text-[#080c16]">{product.name}</h3>
-                    <p className="line-clamp-1 text-[10px] font-bold text-slate-400">{product.detail}</p>
+                    <span className="text-[9px] font-black uppercase tracking-widest text-slate-400">
+                      {product.category}
+                    </span>
+                    <h3 className="line-clamp-1 text-sm font-black text-[#080c16]">
+                      {product.name}
+                    </h3>
+                    <p className="line-clamp-1 text-[10px] font-bold text-slate-400">
+                      {product.detail}
+                    </p>
                   </div>
                   <div className="flex items-center justify-between pt-2">
-                    <span className="text-base font-black text-[#080c16]">{brl(product.price)}</span>
+                    <span className="text-base font-black text-[#080c16]">
+                      {brl(product.price)}
+                    </span>
                     <Button
                       size="icon"
                       className="h-9 w-9 rounded-xl bg-[#080c16] shadow-md transition-all hover:bg-[#1a202c] active:scale-90"
@@ -1092,7 +1145,9 @@ function PDVPage() {
                 <div className="mb-6 flex items-center justify-between">
                   <div>
                     <h2 className="text-lg font-black text-[#080c16]">Cupom Atual</h2>
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Checkout Terminal</p>
+                    <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                      Checkout Terminal
+                    </p>
                   </div>
                   <Button
                     variant="ghost"
@@ -1128,9 +1183,13 @@ function PDVPage() {
                         </div>
                         <div className="flex-1 min-w-0 py-0.5">
                           <p className="truncate text-sm font-black text-[#080c16]">{item.name}</p>
-                          <p className="truncate text-[10px] font-bold text-slate-400">{item.detail}</p>
+                          <p className="truncate text-[10px] font-bold text-slate-400">
+                            {item.detail}
+                          </p>
                           <div className="mt-1 flex items-center justify-between">
-                            <span className="text-sm font-black text-[#080c16]">{brl(item.price * item.quantity)}</span>
+                            <span className="text-sm font-black text-[#080c16]">
+                              {brl(item.price * item.quantity)}
+                            </span>
                             <button
                               className="text-[10px] font-black uppercase text-rose-500 opacity-0 transition-opacity group-hover:opacity-100 p-1"
                               onClick={() => changeQty(item.id, -999)}
@@ -1147,19 +1206,25 @@ function PDVPage() {
                         <ShoppingCart className="h-8 w-8" />
                       </div>
                       <p className="text-sm font-black text-slate-400">Carrinho Vazio</p>
-                      <p className="text-[10px] font-bold uppercase tracking-widest text-slate-300">Aguardando itens...</p>
+                      <p className="text-[10px] font-bold uppercase tracking-widest text-slate-300">
+                        Aguardando itens...
+                      </p>
                     </div>
                   )}
                 </div>
 
                 <div className="mt-8 space-y-4 border-t border-dashed border-slate-200 pt-6">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Subtotal</span>
+                    <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+                      Subtotal
+                    </span>
                     <span className="text-sm font-black text-[#080c16]">{brl(subtotal)}</span>
                   </div>
 
                   <div className="flex items-center justify-between gap-4">
-                    <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Desconto</span>
+                    <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+                      Desconto
+                    </span>
                     <div className="relative w-24">
                       <Input
                         value={discount}
@@ -1174,8 +1239,12 @@ function PDVPage() {
 
                   <div className="flex items-end justify-between pt-2">
                     <div>
-                      <span className="text-[10px] font-black uppercase tracking-[0.2em] text-[#080c16]">Total Geral</span>
-                      <p className="text-3xl font-black text-[#080c16] tracking-tighter">{brl(total)}</p>
+                      <span className="text-[10px] font-black uppercase tracking-[0.2em] text-[#080c16]">
+                        Total Geral
+                      </span>
+                      <p className="text-3xl font-black text-[#080c16] tracking-tighter">
+                        {brl(total)}
+                      </p>
                     </div>
                     <CheckCircle2 className="mb-1 h-8 w-8 text-[#080c16] opacity-10" />
                   </div>
@@ -1197,7 +1266,9 @@ function PDVPage() {
                 </div>
 
                 <div className="mt-6 space-y-3">
-                  <p className="text-[9px] font-black uppercase tracking-widest text-slate-400 text-center">Atalhos de Pagamento</p>
+                  <p className="text-[9px] font-black uppercase tracking-widest text-slate-400 text-center">
+                    Atalhos de Pagamento
+                  </p>
                   <div className="grid grid-cols-3 gap-2">
                     {PAYMENT_OPTIONS.slice(0, 3).map((option) => {
                       const Icon = option.icon;
@@ -1212,7 +1283,9 @@ function PDVPage() {
                           className="flex flex-col items-center gap-1.5 rounded-xl border border-slate-100 bg-white p-2 transition-all hover:border-[#080c16] hover:shadow-md active:scale-95 disabled:opacity-40"
                         >
                           <Icon className="h-4 w-4 text-slate-400" />
-                          <span className="text-[8px] font-black uppercase tracking-wider text-slate-600">{option.label}</span>
+                          <span className="text-[8px] font-black uppercase tracking-wider text-slate-600">
+                            {option.label}
+                          </span>
                         </button>
                       );
                     })}
@@ -1220,7 +1293,7 @@ function PDVPage() {
                 </div>
               </div>
             </div>
-            
+
             <div className="flex items-center justify-center gap-2 text-[10px] font-black uppercase tracking-widest text-slate-400">
               <Printer className="h-3.5 w-3.5" />
               <span>Conectado à Impressora</span>
@@ -1234,7 +1307,9 @@ function PDVPage() {
           <div className="rounded-[2rem] border border-white bg-white/60 p-6 backdrop-blur-xl shadow-sm border-slate-100">
             <div className="mb-4 flex items-center justify-between">
               <div>
-                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">Atalhos</p>
+                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">
+                  Atalhos
+                </p>
                 <h3 className="text-sm font-black text-[#080c16]">Produtos mais vendidos</h3>
               </div>
               <Activity className="h-5 w-5 text-[#080c16] opacity-10" />
@@ -1262,7 +1337,9 @@ function PDVPage() {
         <Card className="overflow-hidden rounded-[2rem] border-0 bg-white shadow-sm ring-1 ring-slate-100">
           <div className="flex items-center justify-between border-b border-slate-50 px-6 py-4">
             <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.2em] text-[#080c16]">Fluxo de Caixa</p>
+              <p className="text-[10px] font-black uppercase tracking-[0.2em] text-[#080c16]">
+                Fluxo de Caixa
+              </p>
               <p className="text-xs font-bold text-slate-400">Movimentações registradas hoje</p>
             </div>
             <div className="flex items-center gap-2 rounded-full bg-slate-50 px-3 py-1 text-[10px] font-black text-slate-600">
@@ -1287,28 +1364,45 @@ function PDVPage() {
                           {entry.description || entry.category || "Lançamento"}
                         </p>
                         <p className="truncate text-[9px] font-bold text-slate-400 uppercase tracking-wider">
-                          {entry.payment_method || "Geral"} · {new Date(entry.created_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
+                          {entry.payment_method || "Geral"} ·{" "}
+                          {new Date(entry.created_at).toLocaleTimeString("pt-BR", {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
                         </p>
                       </div>
-                      <span className={cn(
-                        "rounded-full px-2 py-0.5 text-[8px] font-black uppercase",
-                        entry.type === "saida" ? "bg-rose-100 text-rose-700" : "bg-emerald-100 text-emerald-700"
-                      )}>
+                      <span
+                        className={cn(
+                          "rounded-full px-2 py-0.5 text-[8px] font-black uppercase",
+                          entry.type === "saida"
+                            ? "bg-rose-100 text-rose-700"
+                            : "bg-emerald-100 text-emerald-700",
+                        )}
+                      >
                         {entry.type === "saida" ? "Saída" : "Entrada"}
                       </span>
                     </div>
                     <div className="flex items-end justify-between">
-                      <p className={cn(
-                        "text-lg font-black tracking-tight",
-                        entry.type === "saida" ? "text-rose-600" : "text-emerald-600"
-                      )}>
-                        {entry.type === "saida" ? "-" : "+"}{brl(Number(entry.amount || 0))}
+                      <p
+                        className={cn(
+                          "text-lg font-black tracking-tight",
+                          entry.type === "saida" ? "text-rose-600" : "text-emerald-600",
+                        )}
+                      >
+                        {entry.type === "saida" ? "-" : "+"}
+                        {brl(Number(entry.amount || 0))}
                       </p>
                       <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-                        <button onClick={() => editEntry(entry)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[#080c16]">
+                        <button
+                          onClick={() => editEntry(entry)}
+                          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[#080c16]"
+                        >
                           <Pencil className="h-3 w-3" />
                         </button>
-                        <button onClick={() => deleteEntry(entry)} className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600">
+                        <button
+                          onClick={() => deleteEntry(entry)}
+                          className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                        >
                           <Trash2 className="h-3 w-3" />
                         </button>
                       </div>
@@ -1827,8 +1921,12 @@ function PDVPage() {
         <DialogContent className="rounded-2xl sm:rounded-[2rem] border border-slate-700/50 sm:border-2 sm:border-[#080c16] p-0 overflow-hidden sm:max-w-md max-h-[92dvh] flex flex-col">
           <div className="bg-[#080c16] p-4 sm:p-6 text-white text-center shrink-0">
             <DialogHeader>
-              <DialogTitle className="text-xl font-black text-brand-yellow text-center">Abertura de Caixa</DialogTitle>
-              <p className="text-xs font-bold text-white/60">Informe os dados para iniciar as vendas</p>
+              <DialogTitle className="text-xl font-black text-brand-yellow text-center">
+                Abertura de Caixa
+              </DialogTitle>
+              <p className="text-xs font-bold text-white/60">
+                Informe os dados para iniciar as vendas
+              </p>
             </DialogHeader>
           </div>
           <div className="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1">
@@ -1849,7 +1947,10 @@ function PDVPage() {
             </div>
           </div>
           <DialogFooter className="p-4 sm:p-6 bg-slate-50 border-t border-slate-100 shrink-0">
-            <Button className="h-11 sm:h-12 w-full rounded-xl bg-[#080c16] font-black text-brand-yellow hover:bg-[#1a202c]" onClick={openCash}>
+            <Button
+              className="h-11 sm:h-12 w-full rounded-xl bg-[#080c16] font-black text-brand-yellow hover:bg-[#1a202c]"
+              onClick={openCash}
+            >
               ABRIR CAIXA
             </Button>
           </DialogFooter>
@@ -1859,8 +1960,12 @@ function PDVPage() {
         <DialogContent className="max-w-2xl rounded-2xl sm:rounded-[2rem] border border-slate-700/50 sm:border-2 sm:border-[#080c16] p-0 overflow-hidden max-h-[92dvh] flex flex-col">
           <div className="bg-[#080c16] p-4 sm:p-6 text-white shrink-0">
             <DialogHeader>
-              <DialogTitle className="text-lg sm:text-xl font-black text-brand-yellow">Fechar Caixa</DialogTitle>
-              <p className="text-xs font-bold text-white/60">Confira os valores antes de salvar o fechamento</p>
+              <DialogTitle className="text-lg sm:text-xl font-black text-brand-yellow">
+                Fechar Caixa
+              </DialogTitle>
+              <p className="text-xs font-bold text-white/60">
+                Confira os valores antes de salvar o fechamento
+              </p>
             </DialogHeader>
           </div>
           <div className="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1 overscroll-contain">
@@ -1940,26 +2045,41 @@ function PDVPage() {
                 <p className="text-xs font-black uppercase tracking-wider text-brand-blue">
                   Vendas e lançamentos do dia ({todayEntries.length})
                 </p>
-                <span className="text-xs text-slate-500">{brl(totalToday)} entrada · {brl(expenseTotal)} saída</span>
+                <span className="text-xs text-slate-500">
+                  {brl(totalToday)} entrada · {brl(expenseTotal)} saída
+                </span>
               </div>
               <div className="max-h-48 sm:max-h-56 overflow-y-auto divide-y divide-slate-100">
                 {todayEntries.length ? (
                   todayEntries.map((entry) => (
-                    <div key={entry.id} className="flex items-start justify-between gap-3 px-3 py-2 text-sm">
+                    <div
+                      key={entry.id}
+                      className="flex items-start justify-between gap-3 px-3 py-2 text-sm"
+                    >
                       <div className="min-w-0">
-                        <p className="truncate font-bold">{entry.description || entry.category || "Lançamento"}</p>
+                        <p className="truncate font-bold">
+                          {entry.description || entry.category || "Lançamento"}
+                        </p>
                         <p className="truncate text-[11px] text-slate-500">
-                          {new Date(entry.created_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
+                          {new Date(entry.created_at).toLocaleTimeString("pt-BR", {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
                           {entry.payment_method ? ` · ${entry.payment_method}` : ""}
                         </p>
                       </div>
-                      <span className={`shrink-0 font-black ${entry.type === "saida" ? "text-red-600" : "text-emerald-600"}`}>
-                        {entry.type === "saida" ? "-" : "+"}{brl(Number(entry.amount || 0))}
+                      <span
+                        className={`shrink-0 font-black ${entry.type === "saida" ? "text-red-600" : "text-emerald-600"}`}
+                      >
+                        {entry.type === "saida" ? "-" : "+"}
+                        {brl(Number(entry.amount || 0))}
                       </span>
                     </div>
                   ))
                 ) : (
-                  <p className="px-3 py-6 text-center text-sm text-slate-500">Nenhum lançamento hoje.</p>
+                  <p className="px-3 py-6 text-center text-sm text-slate-500">
+                    Nenhum lançamento hoje.
+                  </p>
                 )}
               </div>
             </div>
@@ -1973,7 +2093,11 @@ function PDVPage() {
             </div>
           </div>
           <DialogFooter className="p-4 sm:p-6 bg-slate-50 border-t border-slate-100 flex-col-reverse sm:flex-row gap-2 shrink-0">
-            <Button variant="outline" className="w-full sm:w-auto" onClick={() => setShowCloseCash(false)}>
+            <Button
+              variant="outline"
+              className="w-full sm:w-auto"
+              onClick={() => setShowCloseCash(false)}
+            >
               Cancelar
             </Button>
             <Button
@@ -1993,7 +2117,13 @@ function PDVPage() {
                   difference: counted - expectedCash,
                   total_in: totalToday,
                   total_out: expenseTotal,
-                  by_method: { cash: paymentTotals.cash, pix: paymentTotals.pix, debit: paymentTotals.debit, credit: paymentTotals.credit, other: paymentTotals.other },
+                  by_method: {
+                    cash: paymentTotals.cash,
+                    pix: paymentTotals.pix,
+                    debit: paymentTotals.debit,
+                    credit: paymentTotals.credit,
+                    other: paymentTotals.other,
+                  },
                   entries_count: todayEntries.length,
                   notes: sessionForm.notes || null,
                 };
@@ -2028,7 +2158,10 @@ function PDVPage() {
               )}
               Baixar comprovante PDF
             </Button>
-            <Button className="h-11 sm:h-12 w-full sm:w-auto rounded-xl bg-[#080c16] font-black text-brand-yellow hover:bg-[#1a202c]" onClick={closeCashAndSave}>
+            <Button
+              className="h-11 sm:h-12 w-full sm:w-auto rounded-xl bg-[#080c16] font-black text-brand-yellow hover:bg-[#1a202c]"
+              onClick={closeCashAndSave}
+            >
               Fechar e salvar
             </Button>
           </DialogFooter>

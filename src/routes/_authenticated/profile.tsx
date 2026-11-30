@@ -45,10 +45,14 @@ function ProfilePage() {
     setUploading(true);
     const extension = file.name.split(".").pop()?.toLowerCase() || "jpg";
     const path = `avatars/${user.id}/profile.${extension}`;
-    const { error } = await supabase.storage.from("company-assets").upload(path, file, { upsert: true, contentType: file.type });
+    const { error } = await supabase.storage
+      .from("company-assets")
+      .upload(path, file, { upsert: true, contentType: file.type });
     if (error) {
       setUploading(false);
-      return toast.error("Não foi possível enviar a foto. Verifique as permissões do armazenamento.");
+      return toast.error(
+        "Não foi possível enviar a foto. Verifique as permissões do armazenamento.",
+      );
     }
     // O bucket company-assets é público; use uma URL pública estável em vez
     // de uma URL assinada que expira e faria a foto desaparecer do perfil.
@@ -57,7 +61,9 @@ function ProfilePage() {
       setUploading(false);
       return toast.error("A foto foi enviada, mas não foi possível obter seu endereço.");
     }
-    const { error: profileError } = await supabase.auth.updateUser({ data: { avatar_url: data.publicUrl } });
+    const { error: profileError } = await supabase.auth.updateUser({
+      data: { avatar_url: data.publicUrl },
+    });
     setUploading(false);
     if (profileError) return toast.error(profileError.message);
     setAvatarUrl(data.publicUrl);
@@ -74,31 +80,116 @@ function ProfilePage() {
     toast.success("Senha alterada com sucesso.");
   }
 
-  return <div className="mx-auto max-w-3xl space-y-6">
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <div><h2 className="text-2xl font-bold tracking-tight">Meu perfil</h2><p className="mt-1 text-sm text-muted-foreground">Gerencie sua foto, seus dados e a senha da sua conta.</p></div>
-      {isAdmin && <img src="/brand/decode-logo.png" alt="Decode Analytics" className="h-12 w-auto max-w-[180px] object-contain self-start sm:self-auto" />}
+  return (
+    <div className="mx-auto max-w-3xl space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight">Meu perfil</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Gerencie sua foto, seus dados e a senha da sua conta.
+          </p>
+        </div>
+        {isAdmin && (
+          <img
+            src="/brand/decode-logo.png"
+            alt="Decode Analytics"
+            className="h-12 w-auto max-w-[180px] object-contain self-start sm:self-auto"
+          />
+        )}
+      </div>
+      <Card className="space-y-6 p-5 sm:p-7">
+        <div className="flex flex-col items-center gap-4 border-b pb-6 sm:flex-row">
+          <div className="relative grid h-24 w-24 shrink-0 place-items-center overflow-hidden rounded-full border bg-muted text-muted-foreground">
+            {avatarUrl ? (
+              <img src={avatarUrl} alt="Foto de perfil" className="h-full w-full object-cover" />
+            ) : (
+              <UserRound className="h-12 w-12" />
+            )}
+            {uploading && (
+              <div className="absolute inset-0 grid place-items-center bg-black/50 text-white">
+                <Loader2 className="h-6 w-6 animate-spin" />
+              </div>
+            )}
+          </div>
+          <div className="text-center sm:text-left">
+            <h3 className="font-semibold">Foto de perfil</h3>
+            <p className="mt-1 text-sm text-muted-foreground">Imagem JPG, PNG ou WEBP, até 5 MB.</p>
+            <label className="mt-3 inline-flex cursor-pointer">
+              <Button type="button" variant="outline" disabled={uploading} asChild>
+                <span>
+                  <Camera className="mr-2 h-4 w-4" />
+                  {uploading ? "Enviando..." : "Escolher foto"}
+                </span>
+              </Button>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="hidden"
+                disabled={uploading}
+                onChange={(e) => {
+                  void uploadAvatar(e.currentTarget.files?.[0]);
+                  e.currentTarget.value = "";
+                }}
+              />
+            </label>
+          </div>
+        </div>
+        <div className="space-y-4">
+          <div>
+            <Label htmlFor="profile-name">Nome completo</Label>
+            <Input
+              id="profile-name"
+              autoComplete="name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Seu nome"
+              className="mt-1"
+            />
+          </div>
+          <div>
+            <Label htmlFor="profile-email">E-mail da conta</Label>
+            <Input id="profile-email" value={email} readOnly disabled className="mt-1" />
+            <p className="mt-1 text-xs text-muted-foreground">
+              O e-mail de acesso não pode ser alterado nesta tela.
+            </p>
+          </div>
+          <Button onClick={() => void saveProfile()} disabled={saving || !name.trim()}>
+            <Save className="mr-2 h-4 w-4" />
+            Salvar perfil
+          </Button>
+        </div>
+      </Card>
+      <Card className="space-y-4 p-5 sm:p-7">
+        <div className="flex items-center gap-3">
+          <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary">
+            <LockKeyhole className="h-5 w-5" />
+          </span>
+          <div>
+            <h3 className="font-semibold">Segurança da conta</h3>
+            <p className="text-sm text-muted-foreground">Defina uma nova senha de acesso.</p>
+          </div>
+        </div>
+        <div>
+          <Label htmlFor="new-password">Nova senha</Label>
+          <Input
+            id="new-password"
+            type="password"
+            autoComplete="new-password"
+            minLength={8}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Mínimo de 8 caracteres"
+            className="mt-1"
+          />
+        </div>
+        <Button
+          variant="outline"
+          onClick={() => void changePassword()}
+          disabled={saving || password.length < 8}
+        >
+          Alterar senha
+        </Button>
+      </Card>
     </div>
-    <Card className="space-y-6 p-5 sm:p-7">
-      <div className="flex flex-col items-center gap-4 border-b pb-6 sm:flex-row">
-        <div className="relative grid h-24 w-24 shrink-0 place-items-center overflow-hidden rounded-full border bg-muted text-muted-foreground">
-          {avatarUrl ? <img src={avatarUrl} alt="Foto de perfil" className="h-full w-full object-cover" /> : <UserRound className="h-12 w-12" />}
-          {uploading && <div className="absolute inset-0 grid place-items-center bg-black/50 text-white"><Loader2 className="h-6 w-6 animate-spin" /></div>}
-        </div>
-        <div className="text-center sm:text-left"><h3 className="font-semibold">Foto de perfil</h3><p className="mt-1 text-sm text-muted-foreground">Imagem JPG, PNG ou WEBP, até 5 MB.</p>
-          <label className="mt-3 inline-flex cursor-pointer"><Button type="button" variant="outline" disabled={uploading} asChild><span><Camera className="mr-2 h-4 w-4" />{uploading ? "Enviando..." : "Escolher foto"}</span></Button><input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" disabled={uploading} onChange={(e) => { void uploadAvatar(e.currentTarget.files?.[0]); e.currentTarget.value = ""; }} /></label>
-        </div>
-      </div>
-      <div className="space-y-4">
-        <div><Label htmlFor="profile-name">Nome completo</Label><Input id="profile-name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Seu nome" className="mt-1" /></div>
-        <div><Label htmlFor="profile-email">E-mail da conta</Label><Input id="profile-email" value={email} readOnly disabled className="mt-1" /><p className="mt-1 text-xs text-muted-foreground">O e-mail de acesso não pode ser alterado nesta tela.</p></div>
-        <Button onClick={() => void saveProfile()} disabled={saving || !name.trim()}><Save className="mr-2 h-4 w-4" />Salvar perfil</Button>
-      </div>
-    </Card>
-    <Card className="space-y-4 p-5 sm:p-7">
-      <div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary"><LockKeyhole className="h-5 w-5" /></span><div><h3 className="font-semibold">Segurança da conta</h3><p className="text-sm text-muted-foreground">Defina uma nova senha de acesso.</p></div></div>
-      <div><Label htmlFor="new-password">Nova senha</Label><Input id="new-password" type="password" autoComplete="new-password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Mínimo de 8 caracteres" className="mt-1" /></div>
-      <Button variant="outline" onClick={() => void changePassword()} disabled={saving || password.length < 8}>Alterar senha</Button>
-    </Card>
-  </div>;
+  );
 }

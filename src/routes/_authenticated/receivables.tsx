@@ -115,7 +115,9 @@ function Page() {
     queryFn: async () => {
       const { data, error } = await (supabase
         .from("receivables" as any)
-        .select("*, clients(name, whatsapp), orders(number), service_contracts(id, number, title, due_day)")
+        .select(
+          "*, clients(name, whatsapp), orders(number), service_contracts(id, number, title, due_day)",
+        )
         .order("due_date", { ascending: true }) as any);
       if (error) throw error;
       return (data ?? []) as any[];
@@ -128,7 +130,9 @@ function Page() {
     queryFn: async () => {
       const { data, error } = await (supabase
         .from("service_contracts" as any)
-        .select("id, number, title, amount, due_day, client_id, start_date, end_date, clients(name)")
+        .select(
+          "id, number, title, amount, due_day, client_id, start_date, end_date, clients(name)",
+        )
         .in("status", ["aprovado", "ativo"])
         .in("billing_mode", ["mensal_fixo", "misto"])
         .order("number") as any);
@@ -197,7 +201,10 @@ function Page() {
     if (!phone) return toast.error("Cadastre o WhatsApp do cliente para enviar a cobrança.");
     const pixKey = (company as any)?.pix_key?.trim();
     const competence = r.competence_month
-      ? new Date(`${r.competence_month}T00:00:00`).toLocaleDateString("pt-BR", { month: "long", year: "numeric" })
+      ? new Date(`${r.competence_month}T00:00:00`).toLocaleDateString("pt-BR", {
+          month: "long",
+          year: "numeric",
+        })
       : "";
     const message = [
       `Olá, ${r.clients?.name || "tudo bem"}! Segue a cobrança da Decode Analytics.`,
@@ -207,7 +214,9 @@ function Page() {
       r.due_date ? `Vencimento: ${fmtDate(r.due_date)}` : "",
       pixKey ? `Chave PIX: ${pixKey}` : "Solicite a chave PIX para concluir o pagamento.",
       "Após o pagamento, envie o comprovante por aqui. Obrigado!",
-    ].filter(Boolean).join("\\n");
+    ]
+      .filter(Boolean)
+      .join("\\n");
     window.open(
       `https://wa.me/55${phone.replace(/^55/, "")}?text=${encodeURIComponent(message)}`,
       "_blank",

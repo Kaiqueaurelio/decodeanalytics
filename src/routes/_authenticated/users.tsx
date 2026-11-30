@@ -125,14 +125,16 @@ function UsersPage() {
       // 1. Prioridade 1: Executar via RPC segura no banco Supabase
       for (const uid of validIds) {
         try {
-          const { error: rpcErr } = await (supabase.rpc as any)("delete_user_account", {
+          const { error: rpcErr } = await supabase.rpc("delete_user_account", {
             p_user_id: uid,
           });
           if (!rpcErr) {
             count++;
             continue;
           }
-        } catch {}
+        } catch {
+          // Se a RPC não estiver disponível, tenta a exclusão pela Server Function.
+        }
 
         // 2. Prioridade 2: Tentar Server Function (Vercel)
         try {
@@ -141,7 +143,9 @@ function UsersPage() {
             count++;
             continue;
           }
-        } catch {}
+        } catch {
+          // Se a Server Function falhar, tenta a limpeza client-side abaixo.
+        }
 
         // 3. Prioridade 3: Limpeza direta do perfil e permissões
         try {
@@ -150,25 +154,27 @@ function UsersPage() {
           if (!profErr) {
             count++;
           }
-        } catch {}
+        } catch {
+          // O resultado abaixo informa que a limpeza não concluiu para este usuário.
+        }
       }
 
       if (count === 0) {
         throw new Error(
-          "Não foi possível concluir a exclusão. Verifique as permissões de administrador."
+          "Não foi possível concluir a exclusão. Verifique as permissões de administrador.",
         );
       }
 
       return { deletedCount: count };
     },
-    onSuccess: (data: any) => {
+    onSuccess: (data) => {
       setSelected([]);
       setDeleteTarget(null);
       setBulkConfirmOpen(false);
       refresh();
       toast.success(`${data?.deletedCount ?? 1} usuário(s) excluído(s) com sucesso.`);
     },
-    onError: (error: any) => {
+    onError: (error) => {
       toast.error(error.message || "Não foi possível excluir os usuários.");
     },
   });
@@ -177,8 +183,7 @@ function UsersPage() {
   const allSelected =
     selectableRows.length > 0 && selectableRows.every((row) => selected.includes(row.id));
 
-  const isActionPending =
-    setRole.isPending || revoke.isPending || deleteUsers.isPending;
+  const isActionPending = setRole.isPending || revoke.isPending || deleteUsers.isPending;
 
   if (!isAdmin) {
     return (
@@ -229,9 +234,7 @@ function UsersPage() {
               className="h-4 w-4 rounded border-gray-300"
               checked={allSelected}
               disabled={isActionPending}
-              onChange={(e) =>
-                setSelected(e.target.checked ? selectableRows.map((r) => r.id) : [])
-              }
+              onChange={(e) => setSelected(e.target.checked ? selectableRows.map((r) => r.id) : [])}
             />
             <label htmlFor="select-all-mobile">Selecionar todos para ação em lote</label>
           </div>
@@ -262,7 +265,9 @@ function UsersPage() {
                         disabled={isActionPending}
                         onChange={(e) =>
                           setSelected((prev) =>
-                            e.target.checked ? [...prev, row.id] : prev.filter((id) => id !== row.id)
+                            e.target.checked
+                              ? [...prev, row.id]
+                              : prev.filter((id) => id !== row.id),
                           )
                         }
                       />
@@ -270,18 +275,31 @@ function UsersPage() {
                     <div className="min-w-0 flex-1">
                       <p className="font-semibold text-sm text-foreground truncate">
                         {row.name}
-                        {self && <span className="ml-1.5 text-xs text-muted-foreground font-normal">(você)</span>}
+                        {self && (
+                          <span className="ml-1.5 text-xs text-muted-foreground font-normal">
+                            (você)
+                          </span>
+                        )}
                       </p>
                       <p className="text-xs text-muted-foreground truncate">{row.email}</p>
                     </div>
                   </div>
-                  <span className={cn("text-xs font-semibold px-2 py-0.5 rounded shrink-0", row.isActive ? "text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40" : "text-amber-700 bg-amber-50 dark:bg-amber-950/40")}>
+                  <span
+                    className={cn(
+                      "text-xs font-semibold px-2 py-0.5 rounded shrink-0",
+                      row.isActive
+                        ? "text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40"
+                        : "text-amber-700 bg-amber-50 dark:bg-amber-950/40",
+                    )}
+                  >
                     {row.isActive ? "Ativo" : "Desativado"}
                   </span>
                 </div>
 
                 <div className="flex flex-col gap-1.5 pt-1">
-                  <label className="text-[11px] font-medium text-muted-foreground">Cargo no sistema:</label>
+                  <label className="text-[11px] font-medium text-muted-foreground">
+                    Cargo no sistema:
+                  </label>
                   <select
                     aria-label={`Cargo de ${row.email}`}
                     className="h-9 w-full rounded-md border bg-background px-3 text-xs"
@@ -327,7 +345,9 @@ function UsersPage() {
             );
           })
         ) : (
-          <Card className="p-8 text-center text-sm text-muted-foreground">Nenhum usuário cadastrado.</Card>
+          <Card className="p-8 text-center text-sm text-muted-foreground">
+            Nenhum usuário cadastrado.
+          </Card>
         )}
       </div>
 
@@ -372,7 +392,9 @@ function UsersPage() {
                         onClick={() => setBulkConfirmOpen(true)}
                       >
                         <Trash2 className="mr-1 h-4 w-4" />
-                        {deleteUsers.isPending ? "Excluindo..." : `Excluir selecionados (${selected.length})`}
+                        {deleteUsers.isPending
+                          ? "Excluindo..."
+                          : `Excluir selecionados (${selected.length})`}
                       </Button>
                     </div>
                   </td>
@@ -420,7 +442,7 @@ function UsersPage() {
                             setSelected((prev) =>
                               e.target.checked
                                 ? [...prev, row.id]
-                                : prev.filter((id) => id !== row.id)
+                                : prev.filter((id) => id !== row.id),
                             )
                           }
                         />
@@ -502,15 +524,13 @@ function UsersPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Excluir usuário permanentemente?</AlertDialogTitle>
             <AlertDialogDescription>
-              Esta ação excluirá permanentemente o usuário{" "}
-              <strong>{deleteTarget?.name}</strong> ({deleteTarget?.email}). O usuário perderá
-              acesso imediato ao sistema e seu cadastro será removido.
+              Esta ação excluirá permanentemente o usuário <strong>{deleteTarget?.name}</strong> (
+              {deleteTarget?.email}). O usuário perderá acesso imediato ao sistema e seu cadastro
+              será removido.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleteUsers.isPending}>
-              Cancelar
-            </AlertDialogCancel>
+            <AlertDialogCancel disabled={deleteUsers.isPending}>Cancelar</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               disabled={deleteUsers.isPending}
@@ -536,16 +556,16 @@ function UsersPage() {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Excluir {selected.length} usuário(s) selecionado(s)?</AlertDialogTitle>
+            <AlertDialogTitle>
+              Excluir {selected.length} usuário(s) selecionado(s)?
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              Esta ação removerá permanentemente as contas e acessos de todos os{" "}
-              {selected.length} usuários selecionados. Esta ação não poderá ser desfeita.
+              Esta ação removerá permanentemente as contas e acessos de todos os {selected.length}{" "}
+              usuários selecionados. Esta ação não poderá ser desfeita.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleteUsers.isPending}>
-              Cancelar
-            </AlertDialogCancel>
+            <AlertDialogCancel disabled={deleteUsers.isPending}>Cancelar</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               disabled={deleteUsers.isPending}

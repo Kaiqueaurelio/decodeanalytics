@@ -283,8 +283,7 @@ function ContractsPage() {
     const client = clients.find((item) => item.id === form.client_id),
       service = services.find((item) => item.id === form.service_id),
       template = templatesByService.get(form.service_id) as any;
-    if (!client || !service)
-      return toast.error("Selecione cliente e serviço.");
+    if (!client || !service) return toast.error("Selecione cliente e serviço.");
     if (!form.title.trim() || !form.scope.trim())
       return toast.error("Informe o título e o escopo do serviço.");
     if (form.end_date && form.start_date && form.end_date < form.start_date)
@@ -304,18 +303,12 @@ function ContractsPage() {
       notes: form.notes.trim() || null,
     };
     const bodyTemplate = template?.body_template || DEFAULT_BODY;
-    const clause = form.confidentiality_clause?.trim() || template?.confidentiality_clause || DEFAULT_CONFIDENTIALITY;
+    const clause =
+      form.confidentiality_clause?.trim() ||
+      template?.confidentiality_clause ||
+      DEFAULT_CONFIDENTIALITY;
     const textFor = (number: number) =>
-      templateText(
-        bodyTemplate,
-        clause,
-        form,
-        client,
-        service,
-        company,
-        number,
-        version,
-      );
+      templateText(bodyTemplate, clause, form, client, service, company, number, version);
     let savedId = editing?.id;
     if (editing) {
       const { error } = await (supabase
@@ -392,7 +385,11 @@ function ContractsPage() {
     if (["aprovado", "ativo"].includes(item.status)) {
       const msg = `Olá, ${item.clients?.name}! Segue o comprovante do seu contrato ativo #${item.number} (${item.title}):\n• Serviço: ${item.services?.name || "Serviço"}\n• Mensalidade: ${brl(item.amount)}/mês\n• Vencimento: todo dia ${item.due_day || 10}\n• Cláusula de Confidencialidade e Não Reutilização de Peças assegurada.\nDecode Analytics`;
       if (phone) {
-        window.open(`https://wa.me/55${phone.replace(/^55/, "")}?text=${encodeURIComponent(msg)}`, "_blank", "noopener,noreferrer");
+        window.open(
+          `https://wa.me/55${phone.replace(/^55/, "")}?text=${encodeURIComponent(msg)}`,
+          "_blank",
+          "noopener,noreferrer",
+        );
         toast.success("WhatsApp aberto para envio.");
       } else {
         await navigator.clipboard.writeText(msg);
@@ -584,11 +581,7 @@ function ContractsPage() {
                   Ver Termo
                 </Button>
                 {["aprovado", "ativo"].includes(item.status) && (
-                  <Button
-                    size="sm"
-                    className="h-8 text-xs"
-                    onClick={() => setOrderId(item.id)}
-                  >
+                  <Button size="sm" className="h-8 text-xs" onClick={() => setOrderId(item.id)}>
                     Nova OS
                   </Button>
                 )}
@@ -603,12 +596,22 @@ function ContractsPage() {
                   </Button>
                 )}
                 {canManage && ["aprovado", "ativo"].includes(item.status) && (
-                  <Button size="sm" variant="ghost" className="h-8 text-xs" onClick={() => togglePauseContract(item)}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 text-xs"
+                    onClick={() => togglePauseContract(item)}
+                  >
                     Pausar
                   </Button>
                 )}
                 {canManage && ["suspenso", "pausado"].includes(item.status) && (
-                  <Button size="sm" variant="ghost" className="h-8 text-xs text-emerald-600" onClick={() => togglePauseContract(item)}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 text-xs text-emerald-600"
+                    onClick={() => togglePauseContract(item)}
+                  >
                     Reativar
                   </Button>
                 )}
@@ -769,7 +772,9 @@ function ContractsPage() {
                   value={form.service_id}
                   onValueChange={(v) => {
                     const svc = services.find((s) => s.id === v);
-                    const isMonthly = (svc as any)?.billing_type === "assinatura_mensal" || (svc as any)?.billing_type === "mensal";
+                    const isMonthly =
+                      (svc as any)?.billing_type === "assinatura_mensal" ||
+                      (svc as any)?.billing_type === "mensal";
                     setForm({
                       ...form,
                       service_id: v,
@@ -788,10 +793,13 @@ function ContractsPage() {
                   </SelectTrigger>
                   <SelectContent>
                     {services.map((s: any) => {
-                      const isMonthly = s.billing_type === "assinatura_mensal" || s.billing_type === "mensal";
+                      const isMonthly =
+                        s.billing_type === "assinatura_mensal" || s.billing_type === "mensal";
                       return (
                         <SelectItem key={s.id} value={s.id}>
-                          {isMonthly ? "🔄 " : ""}{s.name} · {s.category} ({brl(s.base_price)}{isMonthly ? "/mês" : ""})
+                          {isMonthly ? "🔄 " : ""}
+                          {s.name} · {s.category} ({brl(s.base_price)}
+                          {isMonthly ? "/mês" : ""})
                         </SelectItem>
                       );
                     })}
@@ -849,7 +857,8 @@ function ContractsPage() {
                   onChange={(e) => setForm({ ...form, end_date: e.target.value })}
                 />
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Deixe em branco para vigência por tempo indeterminado, até o cliente solicitar o cancelamento.
+                  Deixe em branco para vigência por tempo indeterminado, até o cliente solicitar o
+                  cancelamento.
                 </p>
               </div>
               <div>
@@ -886,7 +895,8 @@ function ContractsPage() {
                   <span>Cláusula de Confidencialidade e Não Reutilização das Peças</span>
                 </div>
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  Garante que materiais e conteúdos desenvolvidos especificamente para este cliente permanecerão sob sigilo e não serão reutilizados ou repassados a terceiros.
+                  Garante que materiais e conteúdos desenvolvidos especificamente para este cliente
+                  permanecerão sob sigilo e não serão reutilizados ou repassados a terceiros.
                 </p>
                 <Textarea
                   rows={3}
@@ -1263,7 +1273,11 @@ function ContractDetails({
                             ? "Gerar nova versão e link"
                             : "Gerar link de aprovação"}
                         </Button>
-                        <Button variant="outline" className="w-full" onClick={() => onEdit(contract)}>
+                        <Button
+                          variant="outline"
+                          className="w-full"
+                          onClick={() => onEdit(contract)}
+                        >
                           Editar rascunho
                         </Button>
                         <Button

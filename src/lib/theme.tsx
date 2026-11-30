@@ -25,7 +25,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       } else if (window.matchMedia?.("(prefers-color-scheme: dark)").matches) {
         initial = "dark";
       }
-    } catch {}
+    } catch {
+      // O tema padrão continua disponível quando o navegador bloqueia o storage.
+    }
     setThemeState(initial);
     applyTheme(initial);
   }, []);
@@ -35,7 +37,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     applyTheme(t);
     try {
       localStorage.setItem(STORAGE_KEY, t);
-    } catch {}
+    } catch {
+      // A atualização visual deve funcionar mesmo sem acesso ao localStorage.
+    }
   };
 
   return (

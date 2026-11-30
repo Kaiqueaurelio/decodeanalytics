@@ -86,7 +86,12 @@ export async function autoCloseMissingDays(): Promise<number> {
     const d = e.entry_date as string;
     let b = days.get(d);
     if (!b) {
-      b = { total_in: 0, total_out: 0, by_method: { cash: 0, pix: 0, debit: 0, credit: 0, other: 0 }, entries_count: 0 };
+      b = {
+        total_in: 0,
+        total_out: 0,
+        by_method: { cash: 0, pix: 0, debit: 0, credit: 0, other: 0 },
+        entries_count: 0,
+      };
       days.set(d, b);
     }
     const amt = Number(e.amount || 0);
@@ -103,13 +108,12 @@ export async function autoCloseMissingDays(): Promise<number> {
   const rows: any[] = [];
   for (let d = startDate; d <= yesterdayIso; d = addDays(d, 1)) {
     if (closed.has(d)) continue;
-    const b: DayBucket =
-      days.get(d) ?? {
-        total_in: 0,
-        total_out: 0,
-        by_method: { cash: 0, pix: 0, debit: 0, credit: 0, other: 0 },
-        entries_count: 0,
-      };
+    const b: DayBucket = days.get(d) ?? {
+      total_in: 0,
+      total_out: 0,
+      by_method: { cash: 0, pix: 0, debit: 0, credit: 0, other: 0 },
+      entries_count: 0,
+    };
     const cashExpected = b.by_method.cash || 0;
     rows.push({
       closure_date: d,
@@ -122,7 +126,10 @@ export async function autoCloseMissingDays(): Promise<number> {
       total_out: b.total_out,
       by_method: b.by_method,
       entries_count: b.entries_count,
-      notes: b.entries_count === 0 ? "Fechamento automático — sem movimento" : "Fechamento automático de fim de dia",
+      notes:
+        b.entries_count === 0
+          ? "Fechamento automático — sem movimento"
+          : "Fechamento automático de fim de dia",
     });
   }
 

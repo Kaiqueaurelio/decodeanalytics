@@ -18,7 +18,11 @@ export function isOfferedProduct(p: StoreProduct): boolean {
     .toLowerCase()
     .replace(/[-_]+/g, " ");
 
-  if (/camiseta\s*silk|silk\s*(screen|screening)?|polo\s*bordad|hot\s*stamping|holografic|banner\s*backlight/.test(text)) {
+  if (
+    /camiseta\s*silk|silk\s*(screen|screening)?|polo\s*bordad|hot\s*stamping|holografic|banner\s*backlight/.test(
+      text,
+    )
+  ) {
     return false;
   }
 
@@ -36,7 +40,9 @@ export function isComputerService(p: StoreProduct): boolean {
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/[-_]+/g, " ");
-  return /manutencao de computadores|informatica|suporte tecnico|formatacao|diagnostico de hardware|upgrade ssd|limpeza.*pasta termica/.test(text);
+  return /manutencao de computadores|informatica|suporte tecnico|formatacao|diagnostico de hardware|upgrade ssd|limpeza.*pasta termica/.test(
+    text,
+  );
 }
 
 function normalizeProducts(rows: StoreProduct[]): StoreProduct[] {
@@ -96,14 +102,10 @@ export function useStoreProducts(limit?: number) {
   useEffect(() => {
     const channel = supabase
       .channel(`services-stream-${limit ?? "all"}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "services" },
-        () => {
-          qc.invalidateQueries({ queryKey: ["store-products"] });
-          qc.invalidateQueries({ queryKey: ["store-catalog"] });
-        },
-      )
+      .on("postgres_changes", { event: "*", schema: "public", table: "services" }, () => {
+        qc.invalidateQueries({ queryKey: ["store-products"] });
+        qc.invalidateQueries({ queryKey: ["store-catalog"] });
+      })
       .subscribe();
     return () => {
       supabase.removeChannel(channel);

@@ -198,7 +198,10 @@ function EllaTrainingPage() {
 
   const remove = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("ella_knowledge" as any).delete().eq("id", id);
+      const { error } = await supabase
+        .from("ella_knowledge" as any)
+        .delete()
+        .eq("id", id);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -233,16 +236,12 @@ function EllaTrainingPage() {
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-black tracking-tight flex items-center gap-3">
-            <EllaAvatar
-              size={42}
-              alt="Assistente"
-              ringClassName="ring-2 ring-primary/30"
-            />
+            <EllaAvatar size={42} alt="Assistente" ringClassName="ring-2 ring-primary/30" />
             Regras do assistente
           </h1>
           <p className="text-sm text-muted-foreground max-w-2xl">
-            Cadastre informações aprovadas pela equipe para Ella consultar no painel e no atendimento
-            público. Defina claramente o que pode ser compartilhado com clientes.
+            Cadastre informações aprovadas pela equipe para Ella consultar no painel e no
+            atendimento público. Defina claramente o que pode ser compartilhado com clientes.
           </p>
         </div>
         <Button onClick={() => openNew()}>
@@ -262,9 +261,7 @@ function EllaTrainingPage() {
                 "p-4 cursor-pointer transition-colors",
                 categoryFilter === c ? "ring-2 ring-primary" : "hover:bg-muted/50",
               )}
-              onClick={() =>
-                setCategoryFilter((prev) => (prev === c ? "all" : c))
-              }
+              onClick={() => setCategoryFilter((prev) => (prev === c ? "all" : c))}
             >
               <div className="flex items-start justify-between gap-2">
                 <div className={cn("rounded-lg p-2", meta.tone)}>
@@ -274,9 +271,7 @@ function EllaTrainingPage() {
               </div>
               <div className="mt-3">
                 <div className="font-semibold">{meta.label}</div>
-                <div className="text-xs text-muted-foreground line-clamp-2">
-                  {meta.description}
-                </div>
+                <div className="text-xs text-muted-foreground line-clamp-2">{meta.description}</div>
               </div>
               <Button
                 variant="ghost"
@@ -331,8 +326,8 @@ function EllaTrainingPage() {
         ) : filtered.length === 0 ? (
           <div className="py-10 text-center text-muted-foreground">
             <BookOpen className="h-8 w-8 mx-auto mb-2 opacity-50" />
-            Nenhum treinamento aqui ainda. Comece cadastrando como o sistema deve se
-            comportar ou uma dica de atendimento.
+            Nenhum treinamento aqui ainda. Comece cadastrando como o sistema deve se comportar ou
+            uma dica de atendimento.
           </div>
         ) : (
           <div className="grid gap-3">
@@ -409,9 +404,7 @@ function EllaTrainingPage() {
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>
-              {form.id ? "Editar treinamento" : "Novo treinamento"}
-            </DialogTitle>
+            <DialogTitle>{form.id ? "Editar treinamento" : "Novo treinamento"}</DialogTitle>
           </DialogHeader>
           <div className="grid gap-4">
             <div className="grid gap-2">
@@ -485,7 +478,11 @@ function EllaTrainingPage() {
               Cancelar
             </Button>
             <Button onClick={() => upsert.mutate()} disabled={upsert.isPending}>
-              {upsert.isPending ? "Salvando..." : form.id ? "Salvar alterações" : "Salvar treinamento"}
+              {upsert.isPending
+                ? "Salvando..."
+                : form.id
+                  ? "Salvar alterações"
+                  : "Salvar treinamento"}
             </Button>
           </DialogFooter>
         </DialogContent>

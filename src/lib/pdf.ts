@@ -1,4 +1,10 @@
-import { customerTechnicalRows, maintenanceTotals, photoCategories, readTechnicalData, type TechnicalData } from "./technical-order";
+import {
+  customerTechnicalRows,
+  maintenanceTotals,
+  photoCategories,
+  readTechnicalData,
+  type TechnicalData,
+} from "./technical-order";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { brl, DEFAULT_COMPANY_DOCUMENT, fmtCnpj, fmtDate, fmtDateOnly } from "./format";
@@ -104,51 +110,98 @@ function footer(doc: jsPDF, company: Company) {
   doc.text(`Gerado em ${new Date().toLocaleString("pt-BR")}`, 196, h - 4, { align: "right" });
 }
 
-async function appendTechnicalPhotos(doc: jsPDF, company: Company, number: number, technical: TechnicalData, logo: string | null) {
+async function appendTechnicalPhotos(
+  doc: jsPDF,
+  company: Company,
+  number: number,
+  technical: TechnicalData,
+  logo: string | null,
+) {
   if (!technical.photos.length) return;
-  const { supabase } = await import('@/integrations/supabase/client');
+  const { supabase } = await import("@/integrations/supabase/client");
   for (const [index, photo] of technical.photos.entries()) {
-    const {data, error} = await supabase.storage.from('technical-photos').download(photo.storage_path);
-    if (error || !data) throw new Error(`Não foi possível carregar a foto ${index + 1} para o laudo. Tente novamente.`);
+    const { data, error } = await supabase.storage
+      .from("technical-photos")
+      .download(photo.storage_path);
+    if (error || !data)
+      throw new Error(
+        `Não foi possível carregar a foto ${index + 1} para o laudo. Tente novamente.`,
+      );
     const url = URL.createObjectURL(data);
     try {
       const image = new Image();
       image.src = url;
       await image.decode();
-      const canvas = document.createElement('canvas');
+      const canvas = document.createElement("canvas");
       const ratio = Math.min(1, 1600 / Math.max(image.naturalWidth, image.naturalHeight));
       canvas.width = Math.max(1, Math.round(image.naturalWidth * ratio));
       canvas.height = Math.max(1, Math.round(image.naturalHeight * ratio));
-      const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('Não foi possível preparar a foto.');
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Não foi possível preparar a foto.");
       ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
       doc.addPage();
       header(doc, company, `Laudo fotográfico — OS #${number}`, logo);
-      const part = technical.parts.find(p => p.id === photo.part_id);
+      const part = technical.parts.find((p) => p.id === photo.part_id);
       autoTable(doc, {
-        startY: 52, head: [[`Foto ${index + 1} · ${photoCategories[photo.category]}`, 'Registro']],
-        body: [['Descrição', photo.caption || 'Sem descrição'], ...(part ? [['Peça relacionada', part.name], ['Motivo da substituição', part.replacement_reason || 'Não informado']] : [])],
-        styles: {fontSize: 9, overflow:'linebreak'}, margin: {top:52, bottom:35},
-        headStyles: {fillColor:[34,38,70], textColor:255},
+        startY: 52,
+        head: [[`Foto ${index + 1} · ${photoCategories[photo.category]}`, "Registro"]],
+        body: [
+          ["Descrição", photo.caption || "Sem descrição"],
+          ...(part
+            ? [
+                ["Peça relacionada", part.name],
+                ["Motivo da substituição", part.replacement_reason || "Não informado"],
+              ]
+            : []),
+        ],
+        styles: { fontSize: 9, overflow: "linebreak" },
+        margin: { top: 52, bottom: 35 },
+        headStyles: { fillColor: [34, 38, 70], textColor: 255 },
       });
       let y = (doc as any).lastAutoTable.finalY + 8;
-      if (y > 180) { doc.addPage(); header(doc, company, `Foto ${index + 1} — OS #${number}`, logo); y = 52; }
+      if (y > 180) {
+        doc.addPage();
+        header(doc, company, `Foto ${index + 1} — OS #${number}`, logo);
+        y = 52;
+      }
       const scale = Math.min(182 / canvas.width, (260 - y) / canvas.height);
       const w = canvas.width * scale;
-      doc.addImage(canvas.toDataURL('image/jpeg', 0.85), 'JPEG', (210-w)/2, y, w, canvas.height*scale);
-    } finally { URL.revokeObjectURL(url); }
+      doc.addImage(
+        canvas.toDataURL("image/jpeg", 0.85),
+        "JPEG",
+        (210 - w) / 2,
+        y,
+        w,
+        canvas.height * scale,
+      );
+    } finally {
+      URL.revokeObjectURL(url);
+    }
   }
 }
 
 export async function generateOrderPDF(opts: {
   company: Company;
   order: {
-    number: number; created_at: string; deadline?: string | null;
-    description?: string | null; client_notes?: string | null;
-    total: number; paid: number; payment_method?: string | null;
-    production_status: string; urgent?: boolean; service_segment?: string; technical_data?: unknown;
+    number: number;
+    created_at: string;
+    deadline?: string | null;
+    description?: string | null;
+    client_notes?: string | null;
+    total: number;
+    paid: number;
+    payment_method?: string | null;
+    production_status: string;
+    urgent?: boolean;
+    service_segment?: string;
+    technical_data?: unknown;
   };
-  client: { name: string; document?: string | null; whatsapp?: string | null; email?: string | null };
+  client: {
+    name: string;
+    document?: string | null;
+    whatsapp?: string | null;
+    email?: string | null;
+  };
   items: Item[];
 }) {
   const doc = new jsPDF();
@@ -212,7 +265,8 @@ export async function generateOrderPDF(opts: {
     ["Pago", brl(opts.order.paid)],
     ["Restante", brl(remaining)],
   );
-  if (opts.order.payment_method) summaryRows.push(["Forma de pagamento", opts.order.payment_method]);
+  if (opts.order.payment_method)
+    summaryRows.push(["Forma de pagamento", opts.order.payment_method]);
 
   autoTable(doc, {
     startY: y,
@@ -297,7 +351,12 @@ export async function generateTechnicalCompletionPDF(opts: {
     payment_method?: string | null;
     technical_data?: unknown;
   };
-  client: { name: string; document?: string | null; whatsapp?: string | null; email?: string | null };
+  client: {
+    name: string;
+    document?: string | null;
+    whatsapp?: string | null;
+    email?: string | null;
+  };
   items: Item[];
 }) {
   const doc = new jsPDF();
@@ -332,10 +391,12 @@ export async function generateTechnicalCompletionPDF(opts: {
   autoTable(doc, {
     startY: 91,
     head: [["Equipamento", "Identificação"]],
-    body: [[
-      technical.equipment || "—",
-      [technical.brand, technical.model, technical.serial].filter(Boolean).join(" · ") || "—",
-    ]],
+    body: [
+      [
+        technical.equipment || "—",
+        [technical.brand, technical.model, technical.serial].filter(Boolean).join(" · ") || "—",
+      ],
+    ],
     headStyles: { fillColor: [34, 38, 70], textColor: 255 },
     styles: { fontSize: 9 },
     margin: { bottom: 45 },
@@ -349,11 +410,7 @@ export async function generateTechnicalCompletionPDF(opts: {
   autoTable(doc, {
     startY: y,
     head: [["Serviços, peças e procedimentos", "Qtd.", "Valor"]],
-    body: opts.items.map((item) => [
-      item.description,
-      String(item.quantity),
-      brl(item.subtotal),
-    ]),
+    body: opts.items.map((item) => [item.description, String(item.quantity), brl(item.subtotal)]),
     headStyles: { fillColor: [34, 38, 70], textColor: 255 },
     styles: { fontSize: 8, overflow: "linebreak" },
     columnStyles: {
@@ -378,7 +435,8 @@ export async function generateTechnicalCompletionPDF(opts: {
     ["Valor pago", brl(opts.order.paid)],
     ["Saldo restante", brl(Math.max(0, Number(opts.order.total) - Number(opts.order.paid)))],
   ];
-  if (opts.order.payment_method) financialRows.push(["Forma de pagamento", opts.order.payment_method]);
+  if (opts.order.payment_method)
+    financialRows.push(["Forma de pagamento", opts.order.payment_method]);
   autoTable(doc, {
     startY: y,
     head: [["Resumo financeiro", "Valor"]],
@@ -424,9 +482,13 @@ export async function generateTechnicalCompletionPDF(opts: {
   doc.addPage();
   header(doc, opts.company, `Laudo técnico — OS #${opts.order.number}`, logo);
   autoTable(doc, {
-    startY:52, head:[['Ficha técnica e reparos', 'Registro']], body:customerTechnicalRows(technical),
-    styles:{fontSize:9, overflow:'linebreak'}, columnStyles:{0:{cellWidth:58},1:{cellWidth:124}},
-    margin:{top:52,bottom:30}, headStyles:{fillColor:[34,38,70],textColor:255},
+    startY: 52,
+    head: [["Ficha técnica e reparos", "Registro"]],
+    body: customerTechnicalRows(technical),
+    styles: { fontSize: 9, overflow: "linebreak" },
+    columnStyles: { 0: { cellWidth: 58 }, 1: { cellWidth: 124 } },
+    margin: { top: 52, bottom: 30 },
+    headStyles: { fillColor: [34, 38, 70], textColor: 255 },
   });
   await appendTechnicalPhotos(doc, opts.company, opts.order.number, technical, logo);
 
@@ -439,30 +501,51 @@ export async function generateTechnicalCompletionPDF(opts: {
 
 export async function generateQuotePDF(opts: {
   company: Company;
-  quote: { number: number; created_at: string; validity_date?: string | null; total: number; notes?: string | null; discount: number };
-  client: { name: string; document?: string | null; whatsapp?: string | null; email?: string | null };
+  quote: {
+    number: number;
+    created_at: string;
+    validity_date?: string | null;
+    total: number;
+    notes?: string | null;
+    discount: number;
+  };
+  client: {
+    name: string;
+    document?: string | null;
+    whatsapp?: string | null;
+    email?: string | null;
+  };
   items: Item[];
 }) {
   const doc = new jsPDF();
   const logo = await loadLogo("/brand/decode-logo.png");
   header(doc, opts.company, `Orçamento #${opts.quote.number}`, logo);
-  doc.setFontSize(10); doc.setFont("helvetica", "normal"); doc.setTextColor(50);
+  doc.setFontSize(10);
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(50);
   doc.text(`CNPJ: ${fmtCnpj(opts.company.document || DEFAULT_COMPANY_DOCUMENT)}`, 14, 51);
   doc.text(`Data: ${fmtDate(opts.quote.created_at)}`, 14, 58);
   doc.text(`Validade: ${fmtDateOnly(opts.quote.validity_date)}`, 80, 58);
 
-  doc.setFont("helvetica", "bold"); doc.text("Cliente", 14, 68);
+  doc.setFont("helvetica", "bold");
+  doc.text("Cliente", 14, 68);
   doc.setFont("helvetica", "normal");
   doc.text(opts.client.name, 14, 74);
   doc.text(
     [opts.client.document, opts.client.whatsapp, opts.client.email].filter(Boolean).join("  •  "),
-    14, 80,
+    14,
+    80,
   );
 
   autoTable(doc, {
     startY: 88,
     head: [["Descrição", "Qtd", "Unit.", "Subtotal"]],
-    body: opts.items.map((i) => [i.description, String(i.quantity), brl(i.unit_price), brl(i.subtotal)]),
+    body: opts.items.map((i) => [
+      i.description,
+      String(i.quantity),
+      brl(i.unit_price),
+      brl(i.subtotal),
+    ]),
     headStyles: { fillColor: [34, 38, 70], textColor: 255 },
     styles: { fontSize: 9 },
   });
@@ -476,8 +559,13 @@ export async function generateQuotePDF(opts: {
     doc.text(doc.splitTextToSize(opts.quote.notes, 180), 14, y + 20);
   }
 
-  doc.setFont("helvetica", "italic"); doc.setTextColor(80);
-  doc.text("Para aprovar este orçamento, responda este e-mail ou entre em contato pelo WhatsApp.", 14, 244);
+  doc.setFont("helvetica", "italic");
+  doc.setTextColor(80);
+  doc.text(
+    "Para aprovar este orçamento, responda este e-mail ou entre em contato pelo WhatsApp.",
+    14,
+    244,
+  );
   footer(doc, opts.company);
   doc.save(`Orcamento-${opts.quote.number}.pdf`);
 }
@@ -600,7 +688,10 @@ export async function generateClosureReceiptPDF(opts: {
   // Items table if present
   if (opts.items && opts.items.length > 0) {
     const itemRows = opts.items.map((it) => {
-      const time = new Date(it.created_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+      const time = new Date(it.created_at).toLocaleTimeString("pt-BR", {
+        hour: "2-digit",
+        minute: "2-digit",
+      });
       const sign = it.type === "saida" ? "-" : "+";
       const desc = it.description || it.category || "Lançamento";
       const pm = it.payment_method ? ` (${it.payment_method})` : "";
@@ -613,7 +704,11 @@ export async function generateClosureReceiptPDF(opts: {
       body: itemRows,
       headStyles: { fillColor: [34, 38, 70], textColor: 255 },
       styles: { fontSize: 8 },
-      columnStyles: { 0: { cellWidth: 25 }, 1: { cellWidth: 115 }, 2: { cellWidth: 40, halign: "right" } },
+      columnStyles: {
+        0: { cellWidth: 25 },
+        1: { cellWidth: 115 },
+        2: { cellWidth: 40, halign: "right" },
+      },
       margin: { bottom: 26 },
     });
   }

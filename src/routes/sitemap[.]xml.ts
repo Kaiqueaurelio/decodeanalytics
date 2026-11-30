@@ -11,7 +11,10 @@ export const Route = createFileRoute("/sitemap.xml")({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const baseUrl = (process.env.PUBLIC_SITE_URL || new URL(request.url).origin).replace(/\/+$/, "");
+        const baseUrl = (process.env.PUBLIC_SITE_URL || new URL(request.url).origin).replace(
+          /\/+$/,
+          "",
+        );
         const entries: SitemapEntry[] = [
           { path: "/", changefreq: "weekly", priority: "1.0" },
           { path: "/produtos", changefreq: "daily", priority: "0.9" },
