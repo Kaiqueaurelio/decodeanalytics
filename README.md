@@ -76,3 +76,6 @@ Use migrations versionadas e revise políticas RLS antes de alterar dados ou per
 
 Consulte o arquivo LICENSE e as informações de licença deste repositório.
 
+## Dependências de plataforma
+
+A configuração Vite usa `@lovable.dev/vite-tanstack-config`, e alguns recursos de IA da Ella chamam o Lovable AI Gateway. Essas partes dependem dos pacotes e credenciais correspondentes (`LOVABLE_API_KEY`). A remoção do Lovable exige substituir a configuração de build e o provedor de IA, além de validar novamente os fluxos afetados.
