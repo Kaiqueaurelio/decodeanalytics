@@ -2,11 +2,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { MessageCircle } from "lucide-react";
 import { EllaAvatar } from "./EllaAvatar";
+import { MascotMotion } from "./mascot/MascotMotion";
+import { useMascotInteractions } from "./mascot/useMascotInteractions";
+import { clampMascot } from "./mascot/mascot-controller";
+import type { MascotContext, Position } from "./mascot/mascot-controller";
 
 type EllaFabProps = {
   audience?: "public" | "staff";
+  /** Only pass an actual, locally observed outcome. No global synthetic events. */
+  context?: MascotContext;
 };
-type Position = { left: number; top: number };
 type DragState = {
   pointerId: number;
   x: number;
@@ -16,65 +21,115 @@ type DragState = {
   moved: boolean;
 };
 
-const EDGE_GAP = 12;
-const MASCOT_WIDTH = 112;
-const MASCOT_HEIGHT = 260;
-
-export function EllaFab({ audience = "public" }: EllaFabProps) {
+export function EllaFab({ audience = "public", context }: EllaFabProps) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const loading = useRouterState({ select: (state) => state.status === "pending" });
   const destination = audience === "staff" ? "/ella" : "/assistente";
-  const label = "Atendimento Ella • Decode Analytics";
   const [position, setPosition] = useState<Position | null>(null);
   const [mascotFailed, setMascotFailed] = useState(false);
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const [dragging, setDragging] = useState(false);
   const dragRef = useRef<DragState | null>(null);
   const didDragRef = useRef(false);
-  const resetDragClickTimer = useRef<number | null>(null);
+  const resetDragClickTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const bubbleRef = useRef<HTMLDivElement>(null);
+  const linkRef = useRef<HTMLAnchorElement>(null);
   const storageKey = `decode-mascot-pos-v3-${audience}`;
+  const enabled = pathname !== destination;
+  const interactions = useMascotInteractions({
+    target: bubbleRef,
+    audience,
+    pathname,
+    loading,
+    context,
+    enabled,
+  });
 
   const clampPosition = useCallback(
-    (left: number, top: number, width = MASCOT_WIDTH, height = MASCOT_HEIGHT): Position => ({
-      left: Math.max(EDGE_GAP, Math.min(left, window.innerWidth - width - EDGE_GAP)),
-      top: Math.max(EDGE_GAP, Math.min(top, window.innerHeight - height - EDGE_GAP)),
-    }),
-    [],
+    (left: number, top: number, width?: number, height?: number): Position => {
+      const rect = bubbleRef.current?.getBoundingClientRect();
+      const viewport = window.visualViewport;
+      const mobile = window.innerWidth < 640;
+      const safeBottom =
+        parseFloat(
+          bubbleRef.current
+            ? getComputedStyle(bubbleRef.current).getPropertyValue("--mascot-safe-bottom")
+            : "0",
+        ) || 0;
+      const viewportTop = viewport?.offsetTop ?? 0;
+      return clampMascot(
+        { left, top },
+        { width: width ?? rect?.width ?? 72, height: height ?? rect?.height ?? 178 },
+        {
+          width: (viewport?.width ?? window.innerWidth) + (viewport?.offsetLeft ?? 0),
+          height: (viewport?.height ?? window.innerHeight) + viewportTop,
+          top:
+            viewportTop + (mobile && audience === "public" && window.innerHeight > 540 ? 204 : 84),
+          bottom: (mobile ? 104 : 88) + safeBottom,
+          left: (viewport?.offsetLeft ?? 0) + 16,
+          right: 16,
+        },
+      );
+    },
+    [audience],
   );
 
   useEffect(() => {
+    if (!enabled) return;
+    let next: Position | null = null;
     try {
       const saved = localStorage.getItem(storageKey);
       if (saved) {
-        const parsed = JSON.parse(saved) as Position;
-        if (Number.isFinite(parsed.left) && Number.isFinite(parsed.top)) {
-          setPosition(clampPosition(parsed.left, parsed.top));
-        }
+        const parsed: unknown = JSON.parse(saved);
+        if (
+          parsed &&
+          typeof parsed === "object" &&
+          "left" in parsed &&
+          "top" in parsed &&
+          typeof parsed.left === "number" &&
+          typeof parsed.top === "number" &&
+          Number.isFinite(parsed.left) &&
+          Number.isFinite(parsed.top)
+        )
+          next = clampPosition(parsed.left, parsed.top);
       }
     } catch {
-      // Local storage may be unavailable; use the default corner position.
+      /* Storage is optional. */
     }
-
+    const rect = bubbleRef.current?.getBoundingClientRect();
+    setPosition(
+      next ?? (rect ? clampPosition(rect.left, rect.top, rect.width, rect.height) : null),
+    );
     const keepInViewport = () => {
-      const rect = bubbleRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      setPosition((current) =>
-        current ? clampPosition(rect.left, rect.top, rect.width, rect.height) : current,
-      );
+      const currentRect = bubbleRef.current?.getBoundingClientRect();
+      if (currentRect)
+        setPosition(
+          clampPosition(currentRect.left, currentRect.top, currentRect.width, currentRect.height),
+        );
     };
     window.addEventListener("resize", keepInViewport);
+    window.visualViewport?.addEventListener("resize", keepInViewport);
+    window.visualViewport?.addEventListener("scroll", keepInViewport);
     return () => {
       window.removeEventListener("resize", keepInViewport);
-      if (resetDragClickTimer.current !== null) window.clearTimeout(resetDragClickTimer.current);
+      window.visualViewport?.removeEventListener("resize", keepInViewport);
+      window.visualViewport?.removeEventListener("scroll", keepInViewport);
+      clearTimeout(resetDragClickTimer.current);
+      dragRef.current = null;
     };
-  }, [storageKey, clampPosition]);
+  }, [storageKey, clampPosition, enabled, mascotFailed]);
 
-  if (pathname === destination) return null;
+  useEffect(() => {
+    if (!interactions.active || interactions.reduced) setOffset({ x: 0, y: 0 });
+  }, [interactions.active, interactions.reduced]);
+
+  if (!enabled) return null;
 
   function startDrag(event: React.PointerEvent<HTMLDivElement>) {
-    if (event.pointerType === "mouse" && event.button !== 0) return;
+    if ((event.pointerType === "mouse" && event.button !== 0) || !interactions.active) return;
     const rect = bubbleRef.current?.getBoundingClientRect();
     if (!rect) return;
-
-    if (resetDragClickTimer.current !== null) window.clearTimeout(resetDragClickTimer.current);
+    clearTimeout(resetDragClickTimer.current);
     didDragRef.current = false;
     dragRef.current = {
       pointerId: event.pointerId,
@@ -84,33 +139,46 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       top: rect.top,
       moved: false,
     };
+    // Capture on the actual link so an ordinary tap retains native navigation.
     try {
-      event.currentTarget.setPointerCapture(event.pointerId);
+      linkRef.current?.setPointerCapture(event.pointerId);
     } catch {
-      // Pointer capture is not supported in every embedded browser.
+      /* Optional in embedded browsers. */
     }
   }
 
   function moveDrag(event: React.PointerEvent<HTMLDivElement>) {
     const drag = dragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-
+    if (!drag || drag.pointerId !== event.pointerId) {
+      if (event.pointerType !== "mouse" || interactions.reduced || !interactions.active) return;
+      const rect = bubbleRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      setOffset({
+        x: Math.max(-3, Math.min(3, (event.clientX - rect.left - rect.width / 2) / 12)),
+        y: Math.max(-1.5, Math.min(1.5, (event.clientY - rect.top - rect.height / 2) / 45)),
+      });
+      if (interactions.state === "idle") interactions.request("cursor-follow", 900);
+      return;
+    }
     const dx = event.clientX - drag.x;
     const dy = event.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < 5) return;
-
     drag.moved = true;
     didDragRef.current = true;
+    setDragging(true);
+    setOffset({ x: 0, y: 0 });
+    interactions.drag();
     event.preventDefault();
     const rect = bubbleRef.current?.getBoundingClientRect();
     setPosition(clampPosition(drag.left + dx, drag.top + dy, rect?.width, rect?.height));
   }
 
-  function finishDrag(event?: React.PointerEvent<HTMLDivElement>) {
+  function finishDrag(event: React.PointerEvent<HTMLDivElement>) {
     const drag = dragRef.current;
-    if (event && drag && event.pointerId !== drag.pointerId) return;
-
-    if (drag?.moved) {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    dragRef.current = null;
+    setDragging(false);
+    if (drag.moved) {
       const rect = bubbleRef.current?.getBoundingClientRect();
       if (rect) {
         const next = clampPosition(rect.left, rect.top, rect.width, rect.height);
@@ -118,16 +186,15 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
         try {
           localStorage.setItem(storageKey, JSON.stringify(next));
         } catch {
-          // The mascot remains movable for this session if storage is unavailable.
+          /* Session-only positioning still works. */
         }
       }
-      // Prevent the synthetic click after pointer-up from opening the chat.
-      resetDragClickTimer.current = window.setTimeout(() => {
+      interactions.release();
+      resetDragClickTimer.current = setTimeout(() => {
         didDragRef.current = false;
-        resetDragClickTimer.current = null;
+        resetDragClickTimer.current = undefined;
       }, 350);
     }
-    dragRef.current = null;
   }
 
   function suppressClick(event: React.MouseEvent<HTMLAnchorElement>) {
@@ -135,80 +202,102 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       event.preventDefault();
       event.stopPropagation();
       didDragRef.current = false;
-      if (resetDragClickTimer.current !== null) {
-        window.clearTimeout(resetDragClickTimer.current);
-        resetDragClickTimer.current = null;
-      }
+      clearTimeout(resetDragClickTimer.current);
+      return;
     }
+    interactions.request("reaction", 650);
   }
 
+  const side =
+    position && position.left > window.innerWidth / 2
+      ? "right"
+      : audience === "staff" && !position
+        ? "right"
+        : "left";
   return (
     <div
       ref={bubbleRef}
-      className="group fixed z-40 touch-none select-none"
-      style={{
-        ...(position
-          ? { left: position.left, top: position.top }
-          : {
-              bottom: "calc(env(safe-area-inset-bottom) + 5.5rem)",
-              ...(audience === "public"
-                ? { left: "calc(env(safe-area-inset-left) + 1.25rem)" }
-                : { right: "calc(env(safe-area-inset-right) + 1.25rem)" }),
-            }),
-        cursor: dragRef.current ? "grabbing" : "grab",
-        touchAction: "none",
-        userSelect: "none",
-      }}
+      data-testid="ella-mascot"
+      data-state={interactions.state}
+      data-audience={audience}
+      data-dragging={dragging}
+      data-fallback={mascotFailed}
+      data-active={interactions.active}
+      className="mascot-fab group fixed z-40 touch-none select-none"
+      style={
+        position
+          ? { left: position.left, top: position.top, right: "auto", bottom: "auto" }
+          : undefined
+      }
       onPointerDown={startDrag}
       onPointerMove={moveDrag}
       onPointerUp={finishDrag}
       onPointerCancel={finishDrag}
-      title="Mascote Decode Analytics — fale com a Ella"
+      onLostPointerCapture={finishDrag}
+      onPointerEnter={(event) => {
+        if (event.pointerType === "mouse") interactions.request("hover", 2600);
+      }}
+      onPointerLeave={() => {
+        setOffset({ x: 0, y: 0 });
+      }}
+      onFocus={() => interactions.request("hover", 2600)}
+      onBlur={() => setOffset({ x: 0, y: 0 })}
     >
       <Link
+        ref={linkRef}
         to={destination}
         onClick={suppressClick}
-        aria-label={`Abrir Ella — ${label}`}
-        className="relative block focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#22D3EE]/50"
+        aria-label="Abrir Ella — Atendimento Ella • Decode Analytics"
+        aria-describedby={interactions.message ? `ella-mascot-message-${audience}` : undefined}
+        className="mascot-link relative focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring"
         draggable={false}
       >
-        {mascotFailed ? (
-          <div className="rounded-full bg-gradient-to-tr from-[#087CF0] via-[#22D3EE] to-[#7138F5] p-0.5 shadow-[0_8px_24px_rgba(8,124,240,0.5)]">
-            <EllaAvatar
-              size={56}
-              alt="Ella Assistente Virtual"
-              ringClassName="ring-2 ring-[#0B1026]"
-              className="rounded-full shadow-inner"
-              loading="eager"
+        <MascotMotion state={interactions.state} active={interactions.active} offset={offset}>
+          {mascotFailed ? (
+            <div className="rounded-full bg-primary p-0.5 shadow-md">
+              <EllaAvatar
+                size={56}
+                alt="Avatar de Ella"
+                ringClassName="ring-2 ring-background"
+                className="rounded-full"
+                loading="eager"
+              />
+            </div>
+          ) : (
+            <img
+              src="/mascot/decode-mascot-idle.webp"
+              alt="Mascote Decode Analytics"
+              draggable={false}
+              onLoad={() => interactions.request("success", 900)}
+              onError={() => {
+                setMascotFailed(true);
+                interactions.request("error", 900);
+              }}
+              className="mascot-image"
             />
-          </div>
-        ) : (
-          <img
-            src="/mascot/decode-mascot-idle.webp"
-            alt="Mascote Decode Analytics"
-            draggable={false}
-            onError={() => setMascotFailed(true)}
-            className="animate-float block h-[178px] w-auto object-contain sm:h-[216px] lg:h-[244px]"
-            style={{ filter: "drop-shadow(0 8px 16px rgba(0,0,0,0.38))" }}
-          />
-        )}
+          )}
+        </MascotMotion>
         <span
           aria-hidden="true"
-          className="absolute bottom-3 right-0 grid h-7 w-7 place-items-center rounded-full bg-[#087CF0] text-white shadow-md ring-2 ring-[#0B1026]"
+          className="mascot-indicator grid h-7 w-7 place-items-center rounded-full bg-primary text-primary-foreground shadow-md ring-2 ring-background"
         >
           <MessageCircle className="h-4 w-4" />
         </span>
         <span
           aria-hidden="true"
-          className="absolute right-2 top-3 h-3 w-3 rounded-full bg-emerald-400 ring-2 ring-[#0B1026]"
+          className="absolute right-2 top-3 h-3 w-3 rounded-full bg-success ring-2 ring-background"
         />
       </Link>
-      <span
-        aria-hidden="true"
-        className={`pointer-events-none absolute ${audience === "public" ? "left-[5.4rem]" : "right-[5.4rem]"} top-1/2 -translate-y-1/2 whitespace-nowrap rounded-lg bg-[#0B1026] px-3 py-2 text-xs font-semibold text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-within:opacity-100`}
-      >
-        {audience === "public" ? "Fale com a Ella" : "Assistente Ella"}
-      </span>
+      {interactions.message && !dragging && (
+        <span
+          id={`ella-mascot-message-${audience}`}
+          role="tooltip"
+          className="mascot-bubble"
+          data-side={side}
+        >
+          {interactions.message}
+        </span>
+      )}
     </div>
   );
 }

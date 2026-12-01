@@ -1,0 +1,271 @@
+.mascot-fab {
+  --mascot-ground-color: color-mix(in oklch, var(--store-primary-dark), transparent 65%);
+  --mascot-sprite-shadow: drop-shadow(0 8px 12px var(--mascot-ground-color));
+  width: 72px;
+  height: 178px;
+  isolation: isolate;
+  cursor: grab;
+  bottom: calc(env(safe-area-inset-bottom) + 5.5rem);
+}
+.mascot-fab[data-audience="public"] {
+  left: max(20px, env(safe-area-inset-left));
+}
+.mascot-fab[data-audience="staff"] {
+  right: max(20px, env(safe-area-inset-right));
+}
+.mascot-fab[data-dragging="true"] {
+  cursor: grabbing;
+}
+.mascot-fab[data-fallback="true"] {
+  width: 60px;
+  height: 60px;
+}
+body:has([role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]) .mascot-fab {
+  visibility: hidden;
+  pointer-events: none;
+}
+.mascot-link {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  align-items: end;
+  border-radius: 8px;
+}
+.mascot-orientation {
+  transform: translate(var(--mascot-x), var(--mascot-y)) rotate(var(--mascot-lean));
+  transition: transform 180ms ease-out;
+  transform-origin: center bottom;
+}
+.mascot-motion {
+  position: relative;
+}
+.mascot-sprite {
+  position: relative;
+  transform-origin: center bottom;
+}
+.mascot-image {
+  display: block;
+  height: 178px;
+  width: 100%;
+  object-fit: contain;
+  filter: var(--mascot-sprite-shadow);
+}
+.mascot-ground {
+  position: absolute;
+  bottom: 0;
+  left: 15%;
+  width: 70%;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--mascot-ground-color);
+  filter: blur(3px);
+}
+.mascot-motion[data-motion="idle"] .mascot-sprite {
+  animation: mascot-idle 7.7s ease-in-out infinite alternate;
+}
+.mascot-motion[data-motion="idle"] .mascot-ground {
+  animation: mascot-shadow 7.7s ease-in-out infinite alternate;
+}
+.mascot-motion[data-motion="greeting"] .mascot-sprite {
+  animation: mascot-greeting 1.2s ease-in-out;
+}
+.mascot-motion[data-motion="hover"] .mascot-sprite,
+.mascot-motion[data-motion="cursor-follow"] .mascot-sprite {
+  animation: mascot-hover 800ms ease-out forwards;
+}
+.mascot-motion[data-motion="walking"] .mascot-sprite {
+  animation: mascot-walking 540ms ease-in-out infinite;
+}
+.mascot-motion[data-motion="walking"] .mascot-ground {
+  animation: mascot-shadow 540ms ease-in-out infinite;
+}
+.mascot-motion[data-motion="dragging"] .mascot-sprite {
+  transform: translateY(-2px) rotate(0.6deg);
+}
+.mascot-motion[data-motion="reaction"] .mascot-sprite {
+  animation: mascot-reaction 650ms ease-out;
+}
+.mascot-motion[data-motion="success"] .mascot-sprite {
+  animation: mascot-success 900ms ease-out;
+}
+.mascot-motion[data-motion="error"] .mascot-sprite {
+  animation: mascot-error 800ms ease-in-out;
+}
+.mascot-motion[data-motion="thinking"] .mascot-sprite {
+  animation: mascot-thinking 3.3s ease-in-out infinite alternate;
+}
+.mascot-motion[data-motion="attention"] .mascot-sprite {
+  animation: mascot-attention 1.8s ease-in-out;
+}
+.mascot-motion[data-paused="true"] *,
+.mascot-motion[data-motion="reduced-motion"] * {
+  animation: none !important;
+  transform: none !important;
+}
+.mascot-bubble {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  width: 176px;
+  max-width: calc(100vw - 32px);
+  border-radius: 8px;
+  background: var(--store-primary-dark);
+  color: var(--store-text);
+  border: 1px solid var(--store-border-strong);
+  box-shadow: var(--shadow-md);
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.45;
+  pointer-events: none;
+}
+.mascot-bubble[data-side="left"] {
+  left: 0;
+}
+.mascot-bubble[data-side="right"] {
+  right: 0;
+}
+.mascot-indicator {
+  position: absolute;
+  bottom: 6px;
+  right: 0;
+}
+@keyframes mascot-idle {
+  0%,
+  25% {
+    transform: translateY(0) rotate(0);
+  }
+  65% {
+    transform: translateY(-1.5px) rotate(0.35deg);
+  }
+  100% {
+    transform: translateY(-0.5px) rotate(-0.25deg);
+  }
+}
+@keyframes mascot-shadow {
+  0%,
+  100% {
+    opacity: 0.8;
+    transform: scaleX(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scaleX(0.9);
+  }
+}
+@keyframes mascot-greeting {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0);
+  }
+  40% {
+    transform: translateY(-3px) rotate(-1deg);
+  }
+  70% {
+    transform: translateY(-1px) rotate(0.7deg);
+  }
+}
+@keyframes mascot-hover {
+  to {
+    transform: translateY(-2px);
+  }
+}
+@keyframes mascot-walking {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(-0.7deg);
+  }
+  25% {
+    transform: translate(1px, -2px) rotate(0);
+  }
+  50% {
+    transform: translate(0, 0) rotate(0.7deg);
+  }
+  75% {
+    transform: translate(-1px, -2px) rotate(0);
+  }
+}
+@keyframes mascot-reaction {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  45% {
+    transform: translateY(-3px);
+  }
+}
+@keyframes mascot-success {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0);
+  }
+  45% {
+    transform: translateY(-3px) rotate(0.8deg);
+  }
+}
+@keyframes mascot-error {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  50% {
+    transform: rotate(-1deg);
+  }
+}
+@keyframes mascot-thinking {
+  from {
+    transform: rotate(-0.4deg);
+  }
+  to {
+    transform: rotate(0.6deg);
+  }
+}
+@keyframes mascot-attention {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  35%,
+  65% {
+    transform: translateY(-2px);
+  }
+}
+@media (min-width: 640px) {
+  .mascot-fab {
+    width: 84px;
+    height: 216px;
+  }
+  .mascot-image {
+    height: 216px;
+  }
+}
+@media (min-width: 1024px) {
+  .mascot-fab {
+    width: 94px;
+    height: 244px;
+  }
+  .mascot-image {
+    height: 244px;
+  }
+}
+@media (max-height: 540px) {
+  .mascot-fab {
+    width: 60px;
+    height: 140px;
+  }
+  .mascot-image {
+    height: 140px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mascot-orientation {
+    transform: none;
+    transition: none;
+  }
+  .mascot-sprite,
+  .mascot-ground {
+    animation: none !important;
+    transform: none !important;
+  }
+}
+.mascot-fab {
+  --mascot-safe-bottom: env(safe-area-inset-bottom, 0px);
+}

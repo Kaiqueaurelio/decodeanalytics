@@ -8,3 +8,6 @@
 - [ ] Fix administrator role loading and recursive permission checks; preserve removal of legacy administrator.
 - [ ] Verify creation, reopening and mobile layout with the Decode administrator account.
 - [ ] Complete progressive catalog scrolling and verify mobile navigation.
+# Interactive mascot
+- [ ] Add reusable state controller, gentle sprite motion and safe interactions.
+- [ ] Validate focused tests and public/staff desktop/mobile, without publishing.
