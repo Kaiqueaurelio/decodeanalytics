@@ -139,6 +139,9 @@ export function EllaFab({ audience = "public", context }: EllaFabProps) {
       top: rect.top,
       moved: false,
     };
+    // A tap gets a brief, visible acknowledgement; a real drag replaces it
+    // with the carried/walking motion once the pointer crosses the threshold.
+    interactions.request("reaction", 650);
     // Capture on the actual link so an ordinary tap retains native navigation.
     try {
       linkRef.current?.setPointerCapture(event.pointerId);
