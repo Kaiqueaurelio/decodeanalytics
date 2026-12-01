@@ -7,7 +7,14 @@ type EllaFabProps = {
   audience?: "public" | "staff";
 };
 type Position = { left: number; top: number };
-type DragState = { pointerId: number; x: number; y: number; left: number; top: number; moved: boolean };
+type DragState = {
+  pointerId: number;
+  x: number;
+  y: number;
+  left: number;
+  top: number;
+  moved: boolean;
+};
 
 const EDGE_GAP = 12;
 const MASCOT_WIDTH = 112;
@@ -25,10 +32,13 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
   const bubbleRef = useRef<HTMLDivElement>(null);
   const storageKey = `decode-mascot-pos-v3-${audience}`;
 
-  const clampPosition = useCallback((left: number, top: number, width = MASCOT_WIDTH, height = MASCOT_HEIGHT): Position => ({
-    left: Math.max(EDGE_GAP, Math.min(left, window.innerWidth - width - EDGE_GAP)),
-    top: Math.max(EDGE_GAP, Math.min(top, window.innerHeight - height - EDGE_GAP)),
-  }), []);
+  const clampPosition = useCallback(
+    (left: number, top: number, width = MASCOT_WIDTH, height = MASCOT_HEIGHT): Position => ({
+      left: Math.max(EDGE_GAP, Math.min(left, window.innerWidth - width - EDGE_GAP)),
+      top: Math.max(EDGE_GAP, Math.min(top, window.innerHeight - height - EDGE_GAP)),
+    }),
+    [],
+  );
 
   useEffect(() => {
     try {
@@ -46,7 +56,9 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     const keepInViewport = () => {
       const rect = bubbleRef.current?.getBoundingClientRect();
       if (!rect) return;
-      setPosition((current) => current ? clampPosition(rect.left, rect.top, rect.width, rect.height) : current);
+      setPosition((current) =>
+        current ? clampPosition(rect.left, rect.top, rect.width, rect.height) : current,
+      );
     };
     window.addEventListener("resize", keepInViewport);
     return () => {
