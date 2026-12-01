@@ -10,20 +10,22 @@ type Position = { left: number; top: number };
 type DragState = { pointerId: number; x: number; y: number; left: number; top: number; moved: boolean };
 
 const EDGE_GAP = 12;
-const BUBBLE_SIZE = 58;
+const MASCOT_WIDTH = 112;
+const MASCOT_HEIGHT = 260;
 
 export function EllaFab({ audience = "public" }: EllaFabProps) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const destination = audience === "staff" ? "/ella" : "/assistente";
   const label = "Atendimento Ella • Decode Analytics";
   const [position, setPosition] = useState<Position | null>(null);
+  const [mascotFailed, setMascotFailed] = useState(false);
   const dragRef = useRef<DragState | null>(null);
   const didDragRef = useRef(false);
   const resetDragClickTimer = useRef<number | null>(null);
   const bubbleRef = useRef<HTMLDivElement>(null);
-  const storageKey = `ella-bubble-pos-v2-${audience}`;
+  const storageKey = `decode-mascot-pos-v3-${audience}`;
 
-  const clampPosition = useCallback((left: number, top: number, width = BUBBLE_SIZE, height = BUBBLE_SIZE): Position => ({
+  const clampPosition = useCallback((left: number, top: number, width = MASCOT_WIDTH, height = MASCOT_HEIGHT): Position => ({
     left: Math.max(EDGE_GAP, Math.min(left, window.innerWidth - width - EDGE_GAP)),
     top: Math.max(EDGE_GAP, Math.min(top, window.innerHeight - height - EDGE_GAP)),
   }), []);
@@ -104,7 +106,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
         try {
           localStorage.setItem(storageKey, JSON.stringify(next));
         } catch {
-          // The bubble remains movable for this session if storage is unavailable.
+          // The mascot remains movable for this session if storage is unavailable.
         }
       }
       // Prevent the synthetic click after pointer-up from opening the chat.
@@ -149,38 +151,49 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       onPointerMove={moveDrag}
       onPointerUp={finishDrag}
       onPointerCancel={finishDrag}
-      title="Fale com a Ella"
+      title="Mascote Decode Analytics — fale com a Ella"
     >
       <Link
         to={destination}
         onClick={suppressClick}
-        aria-label={`Conversar com ${label}`}
-        className="relative block rounded-full transition-transform hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#22D3EE]/50"
+        aria-label={`Abrir Ella — ${label}`}
+        className="relative block focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#22D3EE]/50"
         draggable={false}
       >
-        <div className="relative flex items-center justify-center rounded-full p-0.5 bg-gradient-to-tr from-[#087CF0] via-[#22D3EE] to-[#7138F5] shadow-[0_8px_24px_rgba(8,124,240,0.5)]">
-          <EllaAvatar
-            size={56}
-            alt="Ella Assistente Virtual"
-            ringClassName="ring-2 ring-[#0B1026]"
-            className="rounded-full shadow-inner"
-            loading="eager"
+        {mascotFailed ? (
+          <div className="rounded-full bg-gradient-to-tr from-[#087CF0] via-[#22D3EE] to-[#7138F5] p-0.5 shadow-[0_8px_24px_rgba(8,124,240,0.5)]">
+            <EllaAvatar
+              size={56}
+              alt="Ella Assistente Virtual"
+              ringClassName="ring-2 ring-[#0B1026]"
+              className="rounded-full shadow-inner"
+              loading="eager"
+            />
+          </div>
+        ) : (
+          <img
+            src="/mascot/decode-mascot-idle.webp"
+            alt="Mascote Decode Analytics"
+            draggable={false}
+            onError={() => setMascotFailed(true)}
+            className="animate-float block h-[178px] w-auto object-contain sm:h-[216px] lg:h-[244px]"
+            style={{ filter: "drop-shadow(0 8px 16px rgba(0,0,0,0.38))" }}
           />
-          <span
-            aria-hidden="true"
-            className="absolute -bottom-1 -right-1 grid h-5 w-5 place-items-center rounded-full bg-[#087CF0] text-white shadow-md ring-2 ring-[#0B1026]"
-          >
-            <MessageCircle className="h-3 w-3" />
-          </span>
-          <span
-            aria-hidden="true"
-            className="absolute top-0 right-0 h-3 w-3 rounded-full bg-emerald-400 ring-2 ring-[#0B1026]"
-          />
-        </div>
+        )}
+        <span
+          aria-hidden="true"
+          className="absolute bottom-3 right-0 grid h-7 w-7 place-items-center rounded-full bg-[#087CF0] text-white shadow-md ring-2 ring-[#0B1026]"
+        >
+          <MessageCircle className="h-4 w-4" />
+        </span>
+        <span
+          aria-hidden="true"
+          className="absolute right-2 top-3 h-3 w-3 rounded-full bg-emerald-400 ring-2 ring-[#0B1026]"
+        />
       </Link>
       <span
         aria-hidden="true"
-        className={`pointer-events-none absolute ${audience === "public" ? "left-[4.25rem]" : "right-[4.25rem]"} top-1/2 -translate-y-1/2 whitespace-nowrap rounded-lg bg-[#0B1026] px-3 py-2 text-xs font-semibold text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-within:opacity-100`}
+        className={`pointer-events-none absolute ${audience === "public" ? "left-[5.4rem]" : "right-[5.4rem]"} top-1/2 -translate-y-1/2 whitespace-nowrap rounded-lg bg-[#0B1026] px-3 py-2 text-xs font-semibold text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-within:opacity-100`}
       >
         {audience === "public" ? "Fale com a Ella" : "Assistente Ella"}
       </span>
