@@ -249,7 +249,13 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     if (reduced) return;
 
     const patrolInterval = window.setInterval(() => {
-      if (dragRef.current || throwFrameRef.current !== null) return;
+      if (
+        dragRef.current ||
+        throwFrameRef.current !== null ||
+        document.visibilityState === "hidden"
+      ) {
+        return;
+      }
       const rect = containerRef.current?.getBoundingClientRect();
       if (!rect) return;
 
@@ -580,6 +586,33 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     }
   }
 
+  function handleMascotKeyDown(event: React.KeyboardEvent<HTMLButtonElement>) {
+    if (event.key === "Escape") {
+      setBubble(null);
+      setShowProducts(false);
+      setSpotlightProduct(null);
+      return;
+    }
+
+    const step = 24;
+    let dx = 0;
+    let dy = 0;
+    if (event.key === "ArrowLeft") dx = -step;
+    else if (event.key === "ArrowRight") dx = step;
+    else if (event.key === "ArrowUp") dy = -step;
+    else if (event.key === "ArrowDown") dy = step;
+    else return;
+
+    event.preventDefault();
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    if (dx !== 0) setFacingLeft(dx < 0);
+    setPose("walk");
+    schedulePoseReset(500);
+    const next = clampPosition(rect.left + dx, rect.top + dy, rect.width, rect.height);
+    setPosition(next);
+  }
+
   function handleMascotTap(event: React.MouseEvent<HTMLButtonElement>) {
     if (didDragRef.current) {
       suppressClickIfDragged(event);
@@ -789,6 +822,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
         <button
           type="button"
           onClick={handleMascotTap}
+          onKeyDown={handleMascotKeyDown}
           aria-label="Interagir com a mascote Ella"
           title="Arraste-me ou toque para falar com a Ella"
           className="!min-h-0 relative block h-[122px] w-[70px] cursor-grab active:cursor-grabbing rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22D3EE] sm:h-[144px] sm:w-[82px]"
