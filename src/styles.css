@@ -1138,6 +1138,21 @@ button {
   }
 }
 
+@keyframes ella-pull-from-right {
+  0% {
+    opacity: 0;
+    transform: translate(calc(50vw + 40px), -50%) scale(0.84) rotate(5deg);
+  }
+  65% {
+    opacity: 1;
+    transform: translate(-54%, -50%) scale(1.02) rotate(-1.5deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1) rotate(0deg);
+  }
+}
+
 .ella-pose-idle {
   animation: ella-idle-float 3.2s ease-in-out infinite;
 }
@@ -1159,13 +1174,18 @@ button {
   animation: ella-bubble-pop 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+.ella-pull-from-right {
+  animation: ella-pull-from-right 1.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ella-pose-idle,
   .ella-pose-walk,
   .ella-pose-run,
   .ella-pose-jump,
   .ella-pose-crouch,
-  .ella-bubble-pop {
+  .ella-bubble-pop,
+  .ella-pull-from-right {
     animation: none !important;
   }
 }

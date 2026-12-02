@@ -265,18 +265,42 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       promptedThisVisit = true;
       const randomProduct =
         POPULAR_MASCOT_PRODUCTS[Math.floor(Math.random() * POPULAR_MASCOT_PRODUCTS.length)];
-      setPose("jump");
-      schedulePoseReset(1400);
-      showBubbleMessage(
-        {
-          text: "E aí, não escolheu nada ainda? Quer ajuda?",
-          mood: "wink",
-          pose: "jump",
-          showActions: true,
-        },
-        12000,
+      const bounds = getMascotBounds();
+
+      // Ella goes to the right edge and pulls the product to the center
+      setFacingLeft(true);
+      setPose("run");
+      setPosition(
+        clampPosition(
+          window.innerWidth - bounds.width - EDGE_GAP,
+          window.innerHeight * 0.5 - bounds.height / 2,
+          bounds.width,
+          bounds.height,
+        ),
       );
-      setSpotlightProduct(randomProduct);
+
+      window.setTimeout(() => {
+        setPose("walk");
+        setSpotlightProduct(randomProduct);
+        setPosition(
+          clampPosition(
+            Math.min(window.innerWidth - bounds.width - EDGE_GAP, window.innerWidth * 0.5 + 165),
+            window.innerHeight * 0.5 - bounds.height / 2,
+            bounds.width,
+            bounds.height,
+          ),
+        );
+        showBubbleMessage(
+          {
+            text: "E aí, não escolheu nada ainda? Quer ajuda?",
+            mood: "wink",
+            pose: "walk",
+            showActions: true,
+          },
+          12000,
+        );
+        schedulePoseReset(1200);
+      }, 420);
     };
 
     const resetIdleTimer = () => {
@@ -545,7 +569,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
         <div
           role="dialog"
           aria-label={`Sugestão da Ella: ${spotlightProduct.name}`}
-          className="ella-bubble-pop fixed left-1/2 top-1/2 z-[9998] w-[min(300px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-[#22D3EE]/40 bg-[#0B1026]/95 p-3.5 text-slate-100 shadow-[0_20px_50px_rgba(2,6,23,0.75)] backdrop-blur-xl"
+          className="ella-pull-from-right fixed left-1/2 top-1/2 z-[9998] w-[min(300px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-[#22D3EE]/40 bg-[#0B1026]/95 p-3.5 text-slate-100 shadow-[0_20px_50px_rgba(2,6,23,0.75)] backdrop-blur-xl"
         >
           <div className="mb-2 flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#22D3EE]">
