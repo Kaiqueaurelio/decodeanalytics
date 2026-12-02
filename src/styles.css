@@ -1083,3 +1083,89 @@ button {
     min-width: 100%;
   }
 }
+
+/* Interactive Ella Mascot animations */
+@keyframes ella-idle-float {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes ella-walk-step {
+  0%, 100% {
+    transform: translateY(0) rotate(-1.2deg);
+  }
+  50% {
+    transform: translateY(-4px) rotate(1.4deg);
+  }
+}
+
+@keyframes ella-jump-hop {
+  0% {
+    transform: translateY(0) scale(0.98);
+  }
+  45% {
+    transform: translateY(-10px) scale(1.03);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ella-crouch-land {
+  0% {
+    transform: translateY(-4px) scale(1.02, 0.94);
+  }
+  60% {
+    transform: translateY(2px) scale(1.03, 0.96);
+  }
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+}
+
+@keyframes ella-bubble-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.ella-pose-idle {
+  animation: ella-idle-float 3.2s ease-in-out infinite;
+}
+
+.ella-pose-walk,
+.ella-pose-run {
+  animation: ella-walk-step 0.55s ease-in-out infinite;
+}
+
+.ella-pose-jump {
+  animation: ella-jump-hop 0.65s ease-out infinite;
+}
+
+.ella-pose-crouch {
+  animation: ella-crouch-land 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.ella-bubble-pop {
+  animation: ella-bubble-pop 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ella-pose-idle,
+  .ella-pose-walk,
+  .ella-pose-run,
+  .ella-pose-jump,
+  .ella-pose-crouch,
+  .ella-bubble-pop {
+    animation: none !important;
+  }
+}

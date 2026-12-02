@@ -1,3 +1,5 @@
+import { hasAnalyticsConsent } from "./consent";
+
 /**
  * Lightweight analytics for the landing page.
  *
@@ -35,6 +37,7 @@ let installed = false;
  */
 export function installAnalytics() {
   if (installed || typeof window === "undefined") return;
+  if (!hasAnalyticsConsent()) return;
   installed = true;
 
   // dataLayer precisa existir antes do snippet do GTM/gtag.
