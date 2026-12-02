@@ -35,9 +35,7 @@ export function EllaSpeechBubble({
   const horizontalClass = placement.horizontal === "left" ? "right-0" : "left-0";
 
   const tailVerticalClass =
-    placement.vertical === "above"
-      ? "-bottom-1.5 border-b border-r"
-      : "-top-1.5 border-t border-l";
+    placement.vertical === "above" ? "-bottom-1.5 border-b border-r" : "-top-1.5 border-t border-l";
   const tailHorizontalClass = placement.horizontal === "left" ? "right-7" : "left-7";
 
   const isCompact = !message.showActions;

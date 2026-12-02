@@ -5,9 +5,7 @@ export const Route = createFileRoute("/api/public/health")({
     handlers: {
       GET: async () => {
         const aiConfigured = Boolean(
-          process.env.NVIDIA_API_KEY ||
-            process.env.GEMINI_API_KEY ||
-            process.env.LOVABLE_API_KEY,
+          process.env.NVIDIA_API_KEY || process.env.GEMINI_API_KEY || process.env.LOVABLE_API_KEY,
         );
         const supabaseConfigured = Boolean(
           process.env.SUPABASE_URL && process.env.SUPABASE_PUBLISHABLE_KEY,
