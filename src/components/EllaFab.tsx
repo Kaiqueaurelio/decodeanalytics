@@ -63,6 +63,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
 
   const [position, setPosition] = useState<Position | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [isThrowing, setIsThrowing] = useState(false);
   const [tiltDeg, setTiltDeg] = useState(0);
   const [facingLeft, setFacingLeft] = useState(false);
   const [pose, setPose] = useState<MascotPose>("idle");
@@ -165,6 +166,16 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
         if (Number.isFinite(parsed.left) && Number.isFinite(parsed.top)) {
           setPosition(clampPosition(parsed.left, parsed.top));
         }
+      } else {
+        // Initialize numeric coordinates immediately so first patrol/drag never jumps from CSS bottom/right
+        const bounds = getMascotBounds();
+        const initLeft =
+          audience === "public" ? 16 : window.innerWidth - bounds.width - 16;
+        const initTop =
+          audience === "public"
+            ? window.innerHeight - bounds.height - 20
+            : window.innerHeight - bounds.height - 84;
+        setPosition(clampPosition(initLeft, initTop, bounds.width, bounds.height));
       }
     } catch {
       // Storage may be unavailable in restricted contexts.
@@ -346,6 +357,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     if (throwFrameRef.current !== null) {
       cancelAnimationFrame(throwFrameRef.current);
       throwFrameRef.current = null;
+      setIsThrowing(false);
     }
     didDragRef.current = false;
 
@@ -451,6 +463,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
         const launchSpeed = Math.hypot(drag.vx, drag.vy);
         if (launchSpeed > 4.5) {
           // Throw / fling inertia across the screen
+          setIsThrowing(true);
           let curLeft = rect.left;
           let curTop = rect.top;
           let vx = Math.max(-28, Math.min(28, drag.vx));
@@ -483,6 +496,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
               throwFrameRef.current = requestAnimationFrame(stepThrow);
             } else {
               throwFrameRef.current = null;
+              setIsThrowing(false);
               setPose("crouch");
               schedulePoseReset(560);
               try {
@@ -633,9 +647,10 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
         cursor: isDragging ? "grabbing" : "grab",
         touchAction: "none",
         userSelect: "none",
-        transition: isDragging
-          ? "none"
-          : "left 900ms cubic-bezier(0.22, 1, 0.36, 1), top 900ms cubic-bezier(0.22, 1, 0.36, 1), transform 220ms cubic-bezier(0.22, 1, 0.36, 1)",
+        transition:
+          isDragging || isThrowing
+            ? "none"
+            : "left 1200ms cubic-bezier(0.22, 1, 0.36, 1), top 1200ms cubic-bezier(0.22, 1, 0.36, 1)",
       }}
       onPointerDown={startDrag}
       onPointerMove={moveDrag}
