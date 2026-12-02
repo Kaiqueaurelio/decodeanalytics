@@ -9,7 +9,8 @@ export const Route = createFileRoute("/cookies")({
       { title: "Política de Cookies — Decode Analytics" },
       {
         name: "description",
-        content: "Como utilizamos cookies essenciais, analíticos e publicitários na Decode Analytics.",
+        content:
+          "Como utilizamos cookies essenciais, analíticos e publicitários na Decode Analytics.",
       },
     ],
   }),
@@ -19,9 +20,7 @@ function CookiesPage() {
   return (
     <StoreShell>
       <article className="mx-auto max-w-3xl px-4 py-10 text-slate-200">
-        <h1 className="text-3xl font-extrabold tracking-tight text-white">
-          Política de Cookies
-        </h1>
+        <h1 className="text-3xl font-extrabold tracking-tight text-white">Política de Cookies</h1>
         <p className="mt-2 text-sm text-slate-400">
           Transparência sobre armazenamento local e cookies utilizados nesta aplicação.
         </p>
@@ -30,21 +29,25 @@ function CookiesPage() {
           <section>
             <h2 className="text-lg font-bold text-white">1. Cookies Essenciais</h2>
             <p className="mt-2">
-              Necessários para autenticação, segurança de sessão, carrinho de compras e preferências de interface (como tema e estado do menu). Não podem ser desativados por garantirem o funcionamento básico do site.
+              Necessários para autenticação, segurança de sessão, carrinho de compras e preferências
+              de interface (como tema e estado do menu). Não podem ser desativados por garantirem o
+              funcionamento básico do site.
             </p>
           </section>
 
           <section>
             <h2 className="text-lg font-bold text-white">2. Cookies Analíticos</h2>
             <p className="mt-2">
-              Utilizados apenas mediante seu consentimento explícito para compreender métricas agregadas de navegação e melhorar a experiência da loja.
+              Utilizados apenas mediante seu consentimento explícito para compreender métricas
+              agregadas de navegação e melhorar a experiência da loja.
             </p>
           </section>
 
           <section>
             <h2 className="text-lg font-bold text-white">3. Cookies Publicitários</h2>
             <p className="mt-2">
-              Utilizados apenas mediante seu consentimento explícito para mensuração de campanhas, quando configurados.
+              Utilizados apenas mediante seu consentimento explícito para mensuração de campanhas,
+              quando configurados.
             </p>
           </section>
 

@@ -34,14 +34,17 @@ function ReembolsoPage() {
           <section>
             <h2 className="text-lg font-bold text-white">1. Direito de Arrependimento</h2>
             <p className="mt-2">
-              Para contratações realizadas à distância, o consumidor pode solicitar cancelamento em até 7 (sete) dias corridos a contar da contratação ou recebimento do produto, observadas as particularidades de itens personalizados já produzidos sob encomenda.
+              Para contratações realizadas à distância, o consumidor pode solicitar cancelamento em
+              até 7 (sete) dias corridos a contar da contratação ou recebimento do produto,
+              observadas as particularidades de itens personalizados já produzidos sob encomenda.
             </p>
           </section>
 
           <section>
             <h2 className="text-lg font-bold text-white">2. Defeitos ou Divergências</h2>
             <p className="mt-2">
-              Caso haja falha de impressão, avaria no transporte ou divergência em relação à arte aprovada, realizamos reimpressão, reparo ou reembolso integral após análise técnica.
+              Caso haja falha de impressão, avaria no transporte ou divergência em relação à arte
+              aprovada, realizamos reimpressão, reparo ou reembolso integral após análise técnica.
             </p>
           </section>
 
@@ -56,7 +59,9 @@ function ReembolsoPage() {
             </p>
             <div className="mt-3">
               <a
-                href={waLink("Olá! Gostaria de solicitar informações sobre troca, cancelamento ou reembolso.")}
+                href={waLink(
+                  "Olá! Gostaria de solicitar informações sobre troca, cancelamento ou reembolso.",
+                )}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center rounded-xl bg-[#22D3EE]/15 px-4 py-2 text-xs font-semibold text-[#22D3EE] hover:bg-[#22D3EE]/25"

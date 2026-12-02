@@ -172,7 +172,9 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     const handleResize = () => {
       const rect = containerRef.current?.getBoundingClientRect();
       if (rect) {
-        setPosition((curr) => (curr ? clampPosition(curr.left, curr.top, rect.width, rect.height) : curr));
+        setPosition((curr) =>
+          curr ? clampPosition(curr.left, curr.top, rect.width, rect.height) : curr,
+        );
       }
       syncBubblePlacement();
     };

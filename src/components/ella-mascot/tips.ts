@@ -1,12 +1,6 @@
 export type MascotPose = "idle" | "walk" | "run" | "jump" | "crouch";
 
-export type MascotMood =
-  | "happy"
-  | "wink"
-  | "celebrate"
-  | "thinking"
-  | "surprised"
-  | "annoyed";
+export type MascotMood = "happy" | "wink" | "celebrate" | "thinking" | "surprised" | "annoyed";
 
 export const MASCOT_POSE_SRC: Record<MascotPose, string> = {
   idle: "/ella/idle.webp",
@@ -60,7 +54,10 @@ const PUBLIC_GENERAL_TIPS: Omit<MascotMessage, "id">[] = [
   },
 ];
 
-const PUBLIC_ROUTE_TIPS: Array<{ match: (path: string) => boolean; tip: Omit<MascotMessage, "id"> }> = [
+const PUBLIC_ROUTE_TIPS: Array<{
+  match: (path: string) => boolean;
+  tip: Omit<MascotMessage, "id">;
+}> = [
   {
     match: (path) => path.startsWith("/produtos"),
     tip: {
@@ -120,7 +117,10 @@ const STAFF_GENERAL_TIPS: Omit<MascotMessage, "id">[] = [
   },
 ];
 
-const STAFF_ROUTE_TIPS: Array<{ match: (path: string) => boolean; tip: Omit<MascotMessage, "id"> }> = [
+const STAFF_ROUTE_TIPS: Array<{
+  match: (path: string) => boolean;
+  tip: Omit<MascotMessage, "id">;
+}> = [
   {
     match: (path) => path.startsWith("/orders") || path.startsWith("/production"),
     tip: {
@@ -131,7 +131,8 @@ const STAFF_ROUTE_TIPS: Array<{ match: (path: string) => boolean; tip: Omit<Masc
     },
   },
   {
-    match: (path) => path.startsWith("/pdv") || path.startsWith("/cash") || path.startsWith("/receivables"),
+    match: (path) =>
+      path.startsWith("/pdv") || path.startsWith("/cash") || path.startsWith("/receivables"),
     tip: {
       text: "💰 Quer consultar cobranças pendentes, recebimentos do mês ou fechamento do caixa?",
       mood: "thinking",
@@ -140,7 +141,10 @@ const STAFF_ROUTE_TIPS: Array<{ match: (path: string) => boolean; tip: Omit<Masc
     },
   },
   {
-    match: (path) => path.startsWith("/catalog-admin") || path.startsWith("/services") || path.startsWith("/inventory"),
+    match: (path) =>
+      path.startsWith("/catalog-admin") ||
+      path.startsWith("/services") ||
+      path.startsWith("/inventory"),
     tip: {
       text: "📦 Precisa checar preços do catálogo ou itens de estoque com quantidade baixa?",
       mood: "happy",
@@ -164,17 +168,30 @@ export const SHAKE_QUIPS: Omit<MascotMessage, "id">[] = [
 
 export const LAND_QUIPS: Omit<MascotMessage, "id">[] = [
   { text: "Ufa! Aterrissagem perfeita 😎", mood: "wink", pose: "crouch", showActions: false },
-  { text: "Prontinho! Firme no chão de novo 😉", mood: "happy", pose: "crouch", showActions: false },
+  {
+    text: "Prontinho! Firme no chão de novo 😉",
+    mood: "happy",
+    pose: "crouch",
+    showActions: false,
+  },
   { text: "Gostei desse cantinho! ✨", mood: "celebrate", pose: "crouch", showActions: false },
 ];
 
 export const TAP_QUIPS: Omit<MascotMessage, "id">[] = [
   { text: "Oi! Precisa de ajuda por aqui? 😊", mood: "happy", pose: "jump", showActions: true },
   { text: "Tô on-line e pronta para responder! ⚡", mood: "wink", pose: "walk", showActions: true },
-  { text: "Quer conversar comigo no chat agora?", mood: "celebrate", pose: "jump", showActions: true },
+  {
+    text: "Quer conversar comigo no chat agora?",
+    mood: "celebrate",
+    pose: "jump",
+    showActions: true,
+  },
 ];
 
-export function getContextualTips(audience: "public" | "staff", pathname: string): Omit<MascotMessage, "id">[] {
+export function getContextualTips(
+  audience: "public" | "staff",
+  pathname: string,
+): Omit<MascotMessage, "id">[] {
   const routeSpecific = (audience === "staff" ? STAFF_ROUTE_TIPS : PUBLIC_ROUTE_TIPS)
     .filter((entry) => entry.match(pathname))
     .map((entry) => entry.tip);

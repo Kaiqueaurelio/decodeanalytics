@@ -1,11 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Cookie, Settings2, ShieldCheck, X } from "lucide-react";
-import {
-  readCookieConsent,
-  saveCookieConsent,
-  type CookieConsentPreferences,
-} from "@/lib/consent";
+import { readCookieConsent, saveCookieConsent, type CookieConsentPreferences } from "@/lib/consent";
 import { installAnalytics } from "@/lib/analytics";
 
 const OPEN_PREFS_EVENT = "decode:open-cookie-preferences";
@@ -72,12 +68,10 @@ export function CookieConsentBanner() {
             <Cookie className="h-5 w-5" />
           </span>
           <div>
-            <h2 className="text-sm font-bold text-white">
-              Sua privacidade e uso de cookies
-            </h2>
+            <h2 className="text-sm font-bold text-white">Sua privacidade e uso de cookies</h2>
             <p className="mt-1 text-xs leading-relaxed text-slate-300">
-              Usamos cookies essenciais para manter sua sessão e carrinho funcionando.
-              Cookies analíticos e publicitários só são ativados com o seu consentimento.{" "}
+              Usamos cookies essenciais para manter sua sessão e carrinho funcionando. Cookies
+              analíticos e publicitários só são ativados com o seu consentimento.{" "}
               <Link to="/privacidade" className="underline text-[#22D3EE] hover:text-white">
                 Política de Privacidade
               </Link>{" "}
@@ -134,9 +128,7 @@ export function CookieConsentBanner() {
           <label className="flex cursor-pointer items-center justify-between gap-3 border-t border-white/10 pt-2.5">
             <div>
               <p className="font-semibold text-white">Publicitários</p>
-              <p className="text-slate-400">
-                Mensuração de campanhas quando habilitada.
-              </p>
+              <p className="text-slate-400">Mensuração de campanhas quando habilitada.</p>
             </div>
             <input
               type="checkbox"
@@ -161,9 +153,7 @@ export function CookieConsentBanner() {
         ) : (
           <button
             type="button"
-            onClick={() =>
-              applyChoice({ analytics, marketing, source: "preferences" })
-            }
+            onClick={() => applyChoice({ analytics, marketing, source: "preferences" })}
             className="!min-h-0 inline-flex items-center rounded-xl border border-[#22D3EE]/50 bg-[#22D3EE]/15 px-3.5 py-2 text-xs font-bold text-[#22D3EE] transition hover:bg-[#22D3EE]/25"
           >
             Salvar preferências

@@ -15,12 +15,8 @@ describe("MascotController state resolution", () => {
   });
 
   it("selects walking for slow drag and running for fast drag", () => {
-    expect(
-      resolveMascotState({ isDragging: true, dragSpeedPxPerMs: 0.25 }),
-    ).toBe("walking");
-    expect(
-      resolveMascotState({ isDragging: true, dragSpeedPxPerMs: 1.1 }),
-    ).toBe("running");
+    expect(resolveMascotState({ isDragging: true, dragSpeedPxPerMs: 0.25 })).toBe("walking");
+    expect(resolveMascotState({ isDragging: true, dragSpeedPxPerMs: 1.1 })).toBe("running");
   });
 
   it("selects thinking when waiting and idle by default", () => {

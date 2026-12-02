@@ -10,8 +10,7 @@ export const Route = createFileRoute("/privacidade")({
       { title: "Política de Privacidade — Decode Analytics" },
       {
         name: "description",
-        content:
-          "Política de Privacidade e proteção de dados (LGPD) da Decode Analytics.",
+        content: "Política de Privacidade e proteção de dados (LGPD) da Decode Analytics.",
       },
     ],
   }),
@@ -28,7 +27,8 @@ function PrivacidadePage() {
           Política de Privacidade
         </h1>
         <p className="mt-2 text-sm text-slate-400">
-          Em conformidade com a Lei Geral de Proteção de Dados (LGPD — Lei nº 13.709/2018) e o Marco Civil da Internet (Lei nº 12.965/2014).
+          Em conformidade com a Lei Geral de Proteção de Dados (LGPD — Lei nº 13.709/2018) e o Marco
+          Civil da Internet (Lei nº 12.965/2014).
         </p>
 
         <div className="mt-8 space-y-6 text-sm leading-relaxed text-slate-300">
@@ -47,28 +47,37 @@ function PrivacidadePage() {
           <section>
             <h2 className="text-lg font-bold text-white">2. Dados Coletados e Finalidade</h2>
             <p className="mt-2">
-              Aplicamos o princípio da minimização: coletamos apenas os dados estritamente necessários para atendimento, emissão de orçamentos, produção de pedidos, cumprimento de obrigações fiscais/contratuais e suporte técnico (como nome, telefone/WhatsApp, e-mail e informações técnicas do serviço solicitado).
+              Aplicamos o princípio da minimização: coletamos apenas os dados estritamente
+              necessários para atendimento, emissão de orçamentos, produção de pedidos, cumprimento
+              de obrigações fiscais/contratuais e suporte técnico (como nome, telefone/WhatsApp,
+              e-mail e informações técnicas do serviço solicitado).
             </p>
           </section>
 
           <section>
             <h2 className="text-lg font-bold text-white">3. Compartilhamento e Terceiros</h2>
             <p className="mt-2">
-              Não vendemos dados pessoais. Compartilhamentos ocorrem apenas com provedores essenciais de infraestrutura (hospedagem, banco de dados e processamento de mensagens quando você inicia atendimento), sob obrigações de confidencialidade e segurança.
+              Não vendemos dados pessoais. Compartilhamentos ocorrem apenas com provedores
+              essenciais de infraestrutura (hospedagem, banco de dados e processamento de mensagens
+              quando você inicia atendimento), sob obrigações de confidencialidade e segurança.
             </p>
           </section>
 
           <section>
             <h2 className="text-lg font-bold text-white">4. Retenção e Descarte</h2>
             <p className="mt-2">
-              Os dados são mantidos pelo tempo necessário ao cumprimento da finalidade contratada ou prazos legais aplicáveis, sendo eliminados ou anonimizados após o término do tratamento.
+              Os dados são mantidos pelo tempo necessário ao cumprimento da finalidade contratada ou
+              prazos legais aplicáveis, sendo eliminados ou anonimizados após o término do
+              tratamento.
             </p>
           </section>
 
           <section>
             <h2 className="text-lg font-bold text-white">5. Direitos do Titular (LGPD)</h2>
             <p className="mt-2">
-              Você pode solicitar confirmação de tratamento, acesso, correção, portabilidade, revogação de consentimento ou eliminação de dados pessoais pelos nossos canais oficiais:
+              Você pode solicitar confirmação de tratamento, acesso, correção, portabilidade,
+              revogação de consentimento ou eliminação de dados pessoais pelos nossos canais
+              oficiais:
             </p>
             <div className="mt-3 flex flex-wrap gap-3">
               <a
