@@ -1,4 +1,53 @@
+import canecasImg from "@/assets/products/canecas.jpg";
+import cartoesImg from "@/assets/products/cartoes.jpg";
+import adesivosImg from "@/assets/products/adesivos.jpg";
+import bannersImg from "@/assets/products/banners.jpg";
+
 export type MascotPose = "idle" | "walk" | "run" | "jump" | "crouch";
+
+export interface MascotProductCard {
+  id: string;
+  name: string;
+  category: string;
+  badge: string;
+  image: string;
+  to: string;
+}
+
+export const POPULAR_MASCOT_PRODUCTS: MascotProductCard[] = [
+  {
+    id: "canecas",
+    name: "Canecas Personalizadas",
+    category: "Canecas",
+    badge: "Mais procurado",
+    image: canecasImg,
+    to: "/produtos?categoria=Canecas",
+  },
+  {
+    id: "cartoes",
+    name: "Cartões de Visita",
+    category: "Cartões",
+    badge: "Top vendas",
+    image: cartoesImg,
+    to: "/produtos?categoria=Cart%C3%B5es",
+  },
+  {
+    id: "adesivos",
+    name: "Adesivos & Rótulos",
+    category: "Adesivos",
+    badge: "Em alta",
+    image: adesivosImg,
+    to: "/produtos?categoria=Adesivos",
+  },
+  {
+    id: "banners",
+    name: "Banners & Lonas",
+    category: "Banners",
+    badge: "Destaque",
+    image: bannersImg,
+    to: "/produtos?categoria=Banners",
+  },
+];
 
 export type MascotMood = "happy" | "wink" | "celebrate" | "thinking" | "surprised" | "annoyed";
 

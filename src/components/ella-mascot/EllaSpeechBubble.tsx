@@ -12,6 +12,8 @@ interface EllaSpeechBubbleProps {
   destination: string;
   placement: BubblePlacement;
   tipsMuted: boolean;
+  showProductsAction?: boolean;
+  onShowProducts?: () => void;
   onDismiss: () => void;
   onMuteTips: () => void;
   onUnmuteTips: () => void;
@@ -22,6 +24,8 @@ export function EllaSpeechBubble({
   destination,
   placement,
   tipsMuted,
+  showProductsAction,
+  onShowProducts,
   onDismiss,
   onMuteTips,
   onUnmuteTips,
@@ -92,6 +96,19 @@ export function EllaSpeechBubble({
           >
             Perguntar à Ella
           </Link>
+
+          {showProductsAction && onShowProducts && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onShowProducts();
+              }}
+              className="!min-h-0 inline-flex items-center justify-center rounded-full border border-[#22D3EE]/40 bg-[#22D3EE]/15 px-2.5 py-1.5 text-[11px] font-bold text-[#22D3EE] transition hover:bg-[#22D3EE]/25"
+            >
+              Ver destaques 🎁
+            </button>
+          )}
 
           {tipsMuted ? (
             <button
