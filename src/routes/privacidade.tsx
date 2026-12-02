@@ -35,7 +35,7 @@ function PrivacidadePage() {
           <section>
             <h2 className="text-lg font-bold text-white">1. Controlador dos Dados</h2>
             <p className="mt-2">
-              {info.companyName || "Decode Analytics"} — {STORE_CONTACT.address}, {STORE_CONTACT.city}.
+              {info.name || "Decode Analytics"} — {STORE_CONTACT.address}, {STORE_CONTACT.city}.
               E-mail de contato:{" "}
               <a href={`mailto:${STORE_CONTACT.email}`} className="underline text-[#22D3EE]">
                 {STORE_CONTACT.email}

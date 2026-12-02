@@ -26,7 +26,7 @@ function TermosPage() {
           Termos de Uso
         </h1>
         <p className="mt-2 text-sm text-slate-400">
-          Condições gerais de acesso e contratação de produtos e serviços da {info.companyName || "Decode Analytics"}.
+          Condições gerais de acesso e contratação de produtos e serviços da {info.name || "Decode Analytics"}.
         </p>
 
         <div className="mt-8 space-y-6 text-sm leading-relaxed text-slate-300">
@@ -47,7 +47,7 @@ function TermosPage() {
           <section>
             <h2 className="text-lg font-bold text-white">3. Propriedade Intelectual</h2>
             <p className="mt-2">
-              Marca, identidade visual, textos, códigos e ativos digitais exibidos nesta aplicação pertencem à {info.companyName || "Decode Analytics"} ou a seus respectivos titulares, sendo vedada a reprodução ou extração automatizada sem autorização.
+              Marca, identidade visual, textos, códigos e ativos digitais exibidos nesta aplicação pertencem à {info.name || "Decode Analytics"} ou a seus respectivos titulares, sendo vedada a reprodução ou extração automatizada sem autorização.
             </p>
           </section>
 
