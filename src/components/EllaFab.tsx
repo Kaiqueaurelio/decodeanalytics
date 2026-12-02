@@ -68,6 +68,9 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
   const [pose, setPose] = useState<MascotPose>("idle");
   const [bubble, setBubble] = useState<MascotMessage | null>(null);
   const [showProducts, setShowProducts] = useState(false);
+  const [spotlightProduct, setSpotlightProduct] = useState<
+    (typeof POPULAR_MASCOT_PRODUCTS)[number] | null
+  >(null);
   const [tipsMuted, setTipsMuted] = useState(false);
   const [mascotImgFailed, setMascotImgFailed] = useState(false);
   const [placement, setPlacement] = useState<BubblePlacement>(() => ({
@@ -225,9 +228,9 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     };
   }, [pathname, destination, tipsMuted, contextualTips, showBubbleMessage, schedulePoseReset]);
 
-  // Autonomous screen patrol: Ella actually walks across the screen periodically
+  // Autonomous full-screen patrol: Ella roams freely across the entire viewport
   useEffect(() => {
-    if (pathname === destination || isDragging || showProducts) return;
+    if (pathname === destination || isDragging || showProducts || spotlightProduct) return;
     const reduced =
       typeof window !== "undefined" &&
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -238,21 +241,74 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       const rect = containerRef.current?.getBoundingClientRect();
       if (!rect) return;
 
-      const stepDistance = 56 + Math.random() * 64;
-      const canGoLeft = rect.left - stepDistance > EDGE_GAP + 12;
-      const canGoRight = rect.left + rect.width + stepDistance < window.innerWidth - EDGE_GAP - 12;
-      if (!canGoLeft && !canGoRight) return;
-
-      const goLeft = canGoLeft && (!canGoRight || Math.random() > 0.5);
-      const delta = goLeft ? -stepDistance : stepDistance;
-      setFacingLeft(goLeft);
+      const stepX = (Math.random() > 0.5 ? 1 : -1) * (80 + Math.random() * 140);
+      const stepY = (Math.random() - 0.5) * 140;
+      const next = clampPosition(rect.left + stepX, rect.top + stepY, rect.width, rect.height);
+      setFacingLeft(next.left < rect.left);
       setPose("walk");
-      setPosition(clampPosition(rect.left + delta, rect.top, rect.width, rect.height));
-      schedulePoseReset(1400);
-    }, 16000);
+      setPosition(next);
+      schedulePoseReset(1600);
+    }, 12000);
 
     return () => window.clearInterval(patrolInterval);
-  }, [pathname, destination, isDragging, showProducts, clampPosition, schedulePoseReset]);
+  }, [pathname, destination, isDragging, showProducts, spotlightProduct, clampPosition, schedulePoseReset]);
+
+  // Inactivity & product-hover engagement on public storefront
+  useEffect(() => {
+    if (audience !== "public" || pathname === destination) return;
+
+    let idleTimer: number | null = null;
+    let promptedThisVisit = false;
+
+    const triggerIdleHelp = () => {
+      if (promptedThisVisit || dragRef.current || tipsMuted) return;
+      promptedThisVisit = true;
+      const randomProduct =
+        POPULAR_MASCOT_PRODUCTS[Math.floor(Math.random() * POPULAR_MASCOT_PRODUCTS.length)];
+      setPose("jump");
+      schedulePoseReset(1400);
+      showBubbleMessage(
+        {
+          text: "E aí, não escolheu nada ainda? Quer ajuda?",
+          mood: "wink",
+          pose: "jump",
+          showActions: true,
+        },
+        12000,
+      );
+      setSpotlightProduct(randomProduct);
+    };
+
+    const resetIdleTimer = () => {
+      if (idleTimer !== null) window.clearTimeout(idleTimer);
+      idleTimer = window.setTimeout(triggerIdleHelp, 18000);
+    };
+
+    const handleProductHover = (event: Event) => {
+      const target = event.target as HTMLElement | null;
+      if (!target) return;
+      if (target.closest('a[href*="/produto/"], [data-ella-product]')) {
+        setPose((curr) => (curr === "idle" ? "walk" : curr));
+        schedulePoseReset(900);
+      }
+    };
+
+    resetIdleTimer();
+    window.addEventListener("mousemove", resetIdleTimer, { passive: true });
+    window.addEventListener("keydown", resetIdleTimer, { passive: true });
+    window.addEventListener("scroll", resetIdleTimer, { passive: true });
+    window.addEventListener("touchstart", resetIdleTimer, { passive: true });
+    document.addEventListener("pointerover", handleProductHover, { passive: true });
+
+    return () => {
+      if (idleTimer !== null) window.clearTimeout(idleTimer);
+      window.removeEventListener("mousemove", resetIdleTimer);
+      window.removeEventListener("keydown", resetIdleTimer);
+      window.removeEventListener("scroll", resetIdleTimer);
+      window.removeEventListener("touchstart", resetIdleTimer);
+      document.removeEventListener("pointerover", handleProductHover);
+    };
+  }, [audience, pathname, destination, tipsMuted, schedulePoseReset, showBubbleMessage]);
 
   if (pathname === destination) return null;
 
@@ -484,8 +540,59 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
   const badgeSideClass = placement.horizontal === "left" ? "-left-3" : "-right-3";
 
   return (
-    <div
-      ref={containerRef}
+    <>
+      {spotlightProduct && audience === "public" && (
+        <div
+          role="dialog"
+          aria-label={`Sugestão da Ella: ${spotlightProduct.name}`}
+          className="ella-bubble-pop fixed left-1/2 top-1/2 z-[9998] w-[min(300px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-[#22D3EE]/40 bg-[#0B1026]/95 p-3.5 text-slate-100 shadow-[0_20px_50px_rgba(2,6,23,0.75)] backdrop-blur-xl"
+        >
+          <div className="mb-2 flex items-center justify-between">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#22D3EE]">
+              <Sparkles className="h-3.5 w-3.5" />
+              Ella separou pra você
+            </span>
+            <button
+              type="button"
+              onClick={() => setSpotlightProduct(null)}
+              aria-label="Fechar sugestão de produto"
+              className="!min-h-0 grid h-6 w-6 place-items-center rounded-full text-slate-400 hover:bg-white/10 hover:text-white"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <img
+            src={spotlightProduct.image}
+            alt={spotlightProduct.name}
+            className="h-32 w-full rounded-xl object-cover"
+          />
+          <div className="mt-2.5">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-[#22D3EE]">
+              {spotlightProduct.badge}
+            </span>
+            <h3 className="text-sm font-bold text-white">{spotlightProduct.name}</h3>
+            <div className="mt-3 flex items-center gap-2">
+              <Link
+                to={spotlightProduct.to as "/produtos"}
+                onClick={() => setSpotlightProduct(null)}
+                className="!min-h-0 inline-flex flex-1 items-center justify-center rounded-xl bg-gradient-to-r from-[#087CF0] via-[#22D3EE] to-[#7138F5] px-3 py-2 text-xs font-bold text-[#080C16] shadow-md transition hover:brightness-110"
+              >
+                Ver produto
+              </Link>
+              <button
+                type="button"
+                onClick={() => setSpotlightProduct(null)}
+                className="!min-h-0 rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-white/20"
+              >
+                Agora não
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div
+        ref={containerRef}
       className="fixed z-[9999] touch-none select-none"
       style={{
         ...(position
@@ -661,5 +768,6 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
         </Link>
       </div>
     </div>
+    </>
   );
 }
