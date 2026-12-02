@@ -6,6 +6,9 @@ import { MascotMotion } from "./mascot/MascotMotion";
 import { useMascotInteractions } from "./mascot/useMascotInteractions";
 import { clampMascot } from "./mascot/mascot-controller";
 import type { MascotContext, Position } from "./mascot/mascot-controller";
+import { MASCOT_POSES, preloadMascotPoses } from "./mascot/mascot-assets";
+import { pickPose } from "./mascot/mascot-pose";
+import type { DragMotion } from "./mascot/mascot-pose";
 
 type EllaFabProps = {
   audience?: "public" | "staff";
@@ -29,6 +32,10 @@ export function EllaFab({ audience = "public", context }: EllaFabProps) {
   const [mascotFailed, setMascotFailed] = useState(false);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
+  const [motion, setMotion] = useState<DragMotion | null>(null);
+  const [blinking, setBlinking] = useState(false);
+  const lastMoveRef = useRef<{ x: number; y: number; t: number } | null>(null);
+  const loadedOnceRef = useRef(false);
   const dragRef = useRef<DragState | null>(null);
   const didDragRef = useRef(false);
   const resetDragClickTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -59,7 +66,7 @@ export function EllaFab({ audience = "public", context }: EllaFabProps) {
       const viewportTop = viewport?.offsetTop ?? 0;
       return clampMascot(
         { left, top },
-        { width: width ?? rect?.width ?? 72, height: height ?? rect?.height ?? 178 },
+        { width: width ?? rect?.width ?? 96, height: height ?? rect?.height ?? 178 },
         {
           width: (viewport?.width ?? window.innerWidth) + (viewport?.offsetLeft ?? 0),
           height: (viewport?.height ?? window.innerHeight) + viewportTop,
@@ -120,6 +127,27 @@ export function EllaFab({ audience = "public", context }: EllaFabProps) {
   }, [storageKey, clampPosition, enabled, mascotFailed]);
 
   useEffect(() => {
+    if (enabled) preloadMascotPoses();
+  }, [enabled]);
+
+  useEffect(() => {
+    if (!interactions.active || interactions.reduced || interactions.state !== "idle") return;
+    let close: ReturnType<typeof setTimeout> | undefined;
+    const open = setTimeout(
+      () => {
+        setBlinking(true);
+        close = setTimeout(() => setBlinking(false), 180);
+      },
+      3500 + Math.random() * 3500,
+    );
+    return () => {
+      clearTimeout(open);
+      clearTimeout(close);
+      setBlinking(false);
+    };
+  }, [interactions.active, interactions.reduced, interactions.state, blinking]);
+
+  useEffect(() => {
     if (!interactions.active || interactions.reduced) setOffset({ x: 0, y: 0 });
   }, [interactions.active, interactions.reduced]);
 
@@ -131,6 +159,7 @@ export function EllaFab({ audience = "public", context }: EllaFabProps) {
     if (!rect) return;
     clearTimeout(resetDragClickTimer.current);
     didDragRef.current = false;
+    lastMoveRef.current = { x: event.clientX, y: event.clientY, t: performance.now() };
     dragRef.current = {
       pointerId: event.pointerId,
       x: event.clientX,
@@ -169,6 +198,19 @@ export function EllaFab({ audience = "public", context }: EllaFabProps) {
     setOffset({ x: 0, y: 0 });
     interactions.drag();
     event.preventDefault();
+    const now = performance.now();
+    const last = lastMoveRef.current;
+    if (last && now - last.t >= 16) {
+      const mx = event.clientX - last.x;
+      const my = event.clientY - last.y;
+      const speed = (Math.hypot(mx, my) / (now - last.t)) * 1000;
+      setMotion((prev) => ({
+        speed: prev ? prev.speed * 0.6 + speed * 0.4 : speed,
+        dx: mx,
+        dy: my,
+      }));
+      lastMoveRef.current = { x: event.clientX, y: event.clientY, t: now };
+    }
     const rect = bubbleRef.current?.getBoundingClientRect();
     setPosition(clampPosition(drag.left + dx, drag.top + dy, rect?.width, rect?.height));
   }
@@ -177,7 +219,9 @@ export function EllaFab({ audience = "public", context }: EllaFabProps) {
     const drag = dragRef.current;
     if (!drag || event.pointerId !== drag.pointerId) return;
     dragRef.current = null;
+    lastMoveRef.current = null;
     setDragging(false);
+    setMotion(null);
     if (drag.moved) {
       const rect = bubbleRef.current?.getBoundingClientRect();
       if (rect) {
@@ -265,10 +309,15 @@ export function EllaFab({ audience = "public", context }: EllaFabProps) {
             </div>
           ) : (
             <img
-              src="/mascot/decode-mascot-idle.webp"
-              alt="Mascote Decode Analytics"
+              src={MASCOT_POSES[pickPose(interactions.state, motion, { blinking, audience })]}
+              alt="Ella Ribeiro, mascote do Decode Analytics"
+              data-pose={pickPose(interactions.state, motion, { blinking, audience })}
               draggable={false}
-              onLoad={() => interactions.request("success", 900)}
+              onLoad={() => {
+                if (loadedOnceRef.current) return;
+                loadedOnceRef.current = true;
+                interactions.request("success", 900);
+              }}
               onError={() => {
                 setMascotFailed(true);
                 interactions.request("error", 900);

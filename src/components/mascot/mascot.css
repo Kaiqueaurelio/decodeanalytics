@@ -1,8 +1,8 @@
 .mascot-fab {
   --mascot-ground-color: color-mix(in oklch, var(--store-primary-dark), transparent 65%);
   --mascot-sprite-shadow: drop-shadow(0 8px 12px var(--mascot-ground-color));
-  width: 72px;
-  height: 178px;
+  width: 96px;
+  height: 134px;
   isolation: isolate;
   cursor: grab;
   bottom: calc(env(safe-area-inset-bottom) + 5.5rem);
@@ -45,9 +45,12 @@ body:has([role="dialog"][data-state="open"], [role="alertdialog"][data-state="op
 }
 .mascot-image {
   display: block;
-  height: 178px;
+  height: 134px;
   width: 100%;
   object-fit: contain;
+  border-radius: 14px;
+  background: #0b0b0d;
+  box-shadow: 0 0 0 2px var(--background, #fff);
   filter: var(--mascot-sprite-shadow);
 }
 .mascot-ground {
@@ -230,29 +233,29 @@ body:has([role="dialog"][data-state="open"], [role="alertdialog"][data-state="op
 }
 @media (min-width: 640px) {
   .mascot-fab {
-    width: 84px;
-    height: 216px;
+    width: 112px;
+    height: 156px;
   }
   .mascot-image {
-    height: 216px;
+    height: 156px;
   }
 }
 @media (min-width: 1024px) {
   .mascot-fab {
-    width: 94px;
-    height: 244px;
+    width: 124px;
+    height: 172px;
   }
   .mascot-image {
-    height: 244px;
+    height: 172px;
   }
 }
 @media (max-height: 540px) {
   .mascot-fab {
-    width: 60px;
-    height: 140px;
+    width: 76px;
+    height: 106px;
   }
   .mascot-image {
-    height: 140px;
+    height: 106px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
