@@ -19,6 +19,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { installAnalytics } from "@/lib/analytics";
 import { initPerformanceMonitoring } from "@/lib/performanceMonitoring";
 import { SafeAreaDebug } from "@/components/SafeAreaDebug";
+import { CookieConsentBanner } from "@/components/CookieConsentBanner";
 
 function NotFoundComponent() {
   return (
@@ -172,6 +173,7 @@ function RootComponent() {
           <CartProvider>
             <Outlet />
             <Toaster richColors position="top-right" />
+            <CookieConsentBanner />
             <SafeAreaDebug />
           </CartProvider>
         </AuthProvider>

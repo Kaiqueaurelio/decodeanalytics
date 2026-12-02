@@ -23,6 +23,7 @@ const SOLUTION_CATEGORIES = STORE_CATEGORIES.filter(({ slug }) =>
 import { useCompanyInfo, useWaLink } from "@/hooks/useCompanyInfo";
 import { useCart } from "@/lib/cart-context";
 import { EllaFab } from "@/components/EllaFab";
+import { openCookiePreferences } from "@/components/CookieConsentBanner";
 import { useEffect, useState } from "react";
 import {
   Sheet,
@@ -40,10 +41,16 @@ export function StoreShell({ children }: { children: ReactNode }) {
       className="storefront-dark min-h-dvh bg-[var(--store-bg)] text-slate-100"
       style={{ fontFamily: "var(--store-font)", "--store-bg": info.brandBackground, "--store-primary": info.brandSecondary, "--store-primary-light": info.brandPrimary, "--store-secondary": info.brandPrimary, "--store-accent": info.brandAccent } as CSSProperties}
     >
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[10000] focus:rounded-lg focus:bg-[#22D3EE] focus:px-4 focus:py-2 focus:text-xs focus:font-bold focus:text-[#080C16]"
+      >
+        Pular para o conteúdo principal
+      </a>
       <TopPromoBar />
       <StoreHeader />
       <CategoryNav />
-      <main className="min-h-[60vh]">{children}</main>
+      <main id="main-content" className="min-h-[60vh]">{children}</main>
       <StoreFooter />
       <EllaFab audience="public" />
       <FloatingWhatsApp />
@@ -525,24 +532,45 @@ function StoreFooter() {
               </Link>
             </li>
             <li>
-              <a
-                href={waLink("Olá! Gostaria de tirar uma dúvida sobre a política de privacidade da Decode Analytics.")}
-                target="_blank"
-                rel="noopener noreferrer"
+              <Link
+                to="/privacidade"
                 className="inline-flex min-h-11 items-center transition-colors hover:text-white"
               >
-                Dúvidas sobre privacidade
-              </a>
+                Política de Privacidade
+              </Link>
             </li>
             <li>
-              <a
-                href={waLink("Olá! Gostaria de informações sobre trocas, devoluções ou cancelamento de pedido.")}
-                target="_blank"
-                rel="noopener noreferrer"
+              <Link
+                to="/termos"
+                className="inline-flex min-h-11 items-center transition-colors hover:text-white"
+              >
+                Termos de Uso
+              </Link>
+            </li>
+            <li>
+              <Link
+                to="/reembolso"
                 className="inline-flex min-h-11 items-center transition-colors hover:text-white"
               >
                 Trocas, devoluções e cancelamentos
-              </a>
+              </Link>
+            </li>
+            <li>
+              <Link
+                to="/cookies"
+                className="inline-flex min-h-11 items-center transition-colors hover:text-white"
+              >
+                Política de Cookies
+              </Link>
+            </li>
+            <li>
+              <button
+                type="button"
+                onClick={openCookiePreferences}
+                className="inline-flex min-h-11 items-center transition-colors hover:text-white"
+              >
+                Gerenciar cookies
+              </button>
             </li>
           </ul>
         </div>
