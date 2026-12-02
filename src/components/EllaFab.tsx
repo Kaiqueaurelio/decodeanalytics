@@ -31,6 +31,7 @@ type DragState = {
   lastY: number;
   vx: number;
   vy: number;
+  smoothedSpeed: number;
   lastTime: number;
   lastDir: number;
   flipCount: number;
@@ -252,13 +253,42 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       const rect = containerRef.current?.getBoundingClientRect();
       if (!rect) return;
 
-      const stepX = (Math.random() > 0.5 ? 1 : -1) * (80 + Math.random() * 140);
-      const stepY = (Math.random() - 0.5) * 140;
-      const next = clampPosition(rect.left + stepX, rect.top + stepY, rect.width, rect.height);
-      setFacingLeft(next.left < rect.left);
+      const stepX = (Math.random() > 0.5 ? 1 : -1) * (90 + Math.random() * 140);
+      const stepY = (Math.random() - 0.5) * 110;
+      const target = clampPosition(rect.left + stepX, rect.top + stepY, rect.width, rect.height);
+      const startLeft = rect.left;
+      const startTop = rect.top;
+      const duration = 2000;
+      const startTime = performance.now();
+
+      setFacingLeft(target.left < startLeft);
       setPose("walk");
-      setPosition(next);
-      schedulePoseReset(1600);
+      setIsThrowing(true);
+
+      const stepPatrol = (now: number) => {
+        if (dragRef.current) {
+          setIsThrowing(false);
+          throwFrameRef.current = null;
+          return;
+        }
+        const t = Math.min(1, (now - startTime) / duration);
+        // Smooth easeInOutSine + subtle natural walking bob
+        const ease = -(Math.cos(Math.PI * t) - 1) / 2;
+        const stepBob = Math.sin(t * Math.PI * 6) * 2.5 * (1 - t);
+        setPosition({
+          left: startLeft + (target.left - startLeft) * ease,
+          top: startTop + (target.top - startTop) * ease - Math.abs(stepBob),
+        });
+        if (t < 1) {
+          throwFrameRef.current = requestAnimationFrame(stepPatrol);
+        } else {
+          throwFrameRef.current = null;
+          setIsThrowing(false);
+          setPose("idle");
+        }
+      };
+
+      throwFrameRef.current = requestAnimationFrame(stepPatrol);
     }, 12000);
 
     return () => window.clearInterval(patrolInterval);
@@ -369,6 +399,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       lastY: event.clientY,
       vx: 0,
       vy: 0,
+      smoothedSpeed: 0,
       lastTime: performance.now(),
       lastDir: 0,
       flipCount: 0,
@@ -399,7 +430,8 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     const dt = Math.max(8, now - drag.lastTime);
     const stepDx = event.clientX - drag.lastX;
     const stepDy = event.clientY - drag.lastY;
-    const speedPxPerMs = Math.hypot(stepDx, stepDy) / dt;
+    const instantSpeed = Math.hypot(stepDx, stepDy) / dt;
+    drag.smoothedSpeed = drag.smoothedSpeed * 0.72 + instantSpeed * 0.28;
     const vx = (stepDx / dt) * 16; // normalized px per frame
 
     if (!drag.moved) {
@@ -407,11 +439,17 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       didDragRef.current = true;
       setIsDragging(true);
       const quip = pickRandom(DRAG_QUIPS, dragQuipIndexRef);
-      const nextState = resolveMascotState({ isDragging: true, dragSpeedPxPerMs: speedPxPerMs });
+      const nextState = resolveMascotState({
+        isDragging: true,
+        dragSpeedPxPerMs: drag.smoothedSpeed,
+      });
       setPose(stateToPoseAsset(nextState));
       showBubbleMessage(quip);
     } else if (!drag.shaken) {
-      const nextState = resolveMascotState({ isDragging: true, dragSpeedPxPerMs: speedPxPerMs });
+      const nextState = resolveMascotState({
+        isDragging: true,
+        dragSpeedPxPerMs: drag.smoothedSpeed,
+      });
       setPose(stateToPoseAsset(nextState));
     }
 
@@ -443,8 +481,8 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       setFacingLeft(stepDx < 0);
     }
 
-    const nextTilt = Math.max(-18, Math.min(18, vx * 0.9));
-    setTiltDeg(nextTilt);
+    const targetTilt = Math.max(-15, Math.min(15, vx * 0.75));
+    setTiltDeg((prev) => prev * 0.6 + targetTilt * 0.4);
 
     const rect = containerRef.current?.getBoundingClientRect();
     setPosition(clampPosition(drag.left + totalDx, drag.top + totalDy, rect?.width, rect?.height));
