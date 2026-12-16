@@ -3,6 +3,8 @@ import ellaAvatar from "@/assets/ella-avatar.jpg";
 import { cn } from "@/lib/utils";
 
 interface EllaAvatarProps {
+  /** Foto alternativa (ex.: rosto do mascote); padrão é o avatar oficial. */
+  src?: string;
   size?: number;
   className?: string;
   imgClassName?: string;
@@ -23,6 +25,7 @@ interface EllaAvatarProps {
  *   a brand-tinted circle. Accessible via alt text.
  */
 export function EllaAvatar({
+  src: customSrc,
   size = 44,
   className,
   imgClassName,
@@ -43,12 +46,11 @@ export function EllaAvatar({
   }, []);
 
   const primarySrc = ellaAvatar || "/brand/ella-avatar.jpg";
+  const candidates = customSrc
+    ? [customSrc, primarySrc, "/brand/ella-avatar.jpg"]
+    : [primarySrc, "/brand/ella-avatar.jpg"];
   const src =
-    attempt === 0
-      ? primarySrc
-      : attempt === 1
-        ? "/brand/ella-avatar.jpg"
-        : `${primarySrc}?retry=${attempt}`;
+    attempt < candidates.length ? candidates[attempt] : `${candidates[0]}?retry=${attempt}`;
 
   const handleError = () => {
     if (attempt >= maxRetries) {

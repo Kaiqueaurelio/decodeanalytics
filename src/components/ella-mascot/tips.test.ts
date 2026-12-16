@@ -14,10 +14,13 @@ import {
 const PUBLIC_DIR = resolve(process.cwd(), "public");
 
 describe("Ella mascot assets and tips", () => {
-  it("maps every mascot pose and mood to an existing non-empty WebP asset", () => {
+  it("maps every mascot pose and mood to an existing non-empty asset", () => {
+    // Uma foto só (vestido azul) para todas as poses; rosto nos moods.
+    expect(new Set(Object.values(MASCOT_POSE_SRC)).size).toBe(1);
+    expect(new Set(Object.values(MASCOT_MOOD_SRC)).size).toBe(1);
     for (const src of [...Object.values(MASCOT_POSE_SRC), ...Object.values(MASCOT_MOOD_SRC)]) {
       expect(src.startsWith("/ella/")).toBe(true);
-      expect(src.endsWith(".webp")).toBe(true);
+      expect(src.endsWith(".svg")).toBe(true);
       const diskPath = resolve(PUBLIC_DIR, src.slice(1));
       expect(existsSync(diskPath)).toBe(true);
       expect(statSync(diskPath).size).toBeGreaterThan(1024);

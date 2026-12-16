@@ -20,6 +20,7 @@ import {
 } from "./ella-mascot/physics";
 import { resolveMascotState, stateToPoseAsset } from "./ella-mascot/controller";
 import {
+  ELLA_FACE_SRC,
   FLYING_QUIP,
   GRAB_QUIP,
   HELD_HIGH_QUIP,
@@ -81,8 +82,8 @@ type DragState = {
 };
 
 const EDGE_GAP = 12;
-const DEFAULT_WIDTH = 80;
-const DEFAULT_HEIGHT = 140;
+const DEFAULT_WIDTH = 76;
+const DEFAULT_HEIGHT = 144;
 const TIPS_MUTED_KEY = "ella-mascot-tips-muted-v1";
 
 function pickRandom<T>(items: T[], lastIndexRef?: { current: number }): T {
@@ -125,6 +126,9 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
   const motionRef = useRef<Motion>({ x: 16, y: 16, rotation: 0, tilt: 0, squashX: 1, squashY: 1 });
   const motionReadyRef = useRef(false);
   const placementRef = useRef<BubblePlacement>(placement);
+  // Com balão aberto o lado fica congelado: ele acompanha o mascote no
+  // voo sem pular de lado e ficar deslocado longe dela.
+  const placementFrozenRef = useRef(false);
   const expressionScaleRef = useRef(1);
   const draggingScaleRef = useRef(1);
   const squashSpringXRef = useRef<SpringState>({ value: 1, velocity: 0 });
@@ -187,6 +191,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
   const updateBubblePlacement = useCallback(
     (force = false) => {
       if (typeof window === "undefined") return;
+      if (placementFrozenRef.current && !force) return;
       const bounds = getMascotBounds();
       const centerX = motionRef.current.x + bounds.width / 2;
       const centerY = motionRef.current.y + bounds.height / 2;
@@ -322,6 +327,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       setBubble(null);
       setBubbleExiting(false);
       bubbleExitTimer.current = null;
+      placementFrozenRef.current = false;
     }, 190);
   }, []);
 
@@ -331,6 +337,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       clearTimer(bubbleExitTimer);
       setBubbleExiting(false);
       updateBubblePlacement(true);
+      placementFrozenRef.current = true;
       setBubble({ ...next, id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}` });
       if (autoHideMs && autoHideMs > 0) {
         bubbleHideTimer.current = window.setTimeout(() => {
@@ -509,6 +516,17 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     };
   }, [pathname, destination, tipsMuted, contextualTips, showBubbleMessage, schedulePoseReset]);
 
+  // O cartão de destaque também tem tempo de vida: some sozinho em 12s
+  // (sem cobrir a página por minutos) e entra no respiro das dicas.
+  useEffect(() => {
+    if (!spotlightProduct) return;
+    const timer = window.setTimeout(() => {
+      lastTipDismissedAtRef.current = Date.now();
+      setSpotlightProduct(null);
+    }, 7000);
+    return () => window.clearTimeout(timer);
+  }, [spotlightProduct]);
+
   // Autonomous full-screen patrol: Ella roams freely across the entire viewport
   useEffect(() => {
     if (
@@ -555,13 +573,24 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
           top: window.innerHeight - bounds.height - margin,
         },
       ];
-      const target = spots[Math.floor(Math.random() * spots.length)];
       const startLeft = motionRef.current.x;
       const startTop = motionRef.current.y;
-      const distance = Math.hypot(target.left - startLeft, target.top - startTop);
+      // Alvo sempre longe o bastante: nada de pular o ciclo e ficar
+      // parada em âncora por 20s esperando o próximo tick.
+      const scored = spots.map((spot) => ({
+        spot,
+        distance: Math.hypot(spot.left - startLeft, spot.top - startTop),
+      }));
+      const farSpots = scored.filter((entry) => entry.distance >= 140);
+      const chosen =
+        farSpots.length > 0
+          ? farSpots[Math.floor(Math.random() * farSpots.length)]
+          : scored.reduce((best, entry) => (entry.distance > best.distance ? entry : best));
+      const target = chosen.spot;
+      const distance = chosen.distance;
       if (distance < 60) return;
       const travelMs = Math.max(1600, Math.min(3400, distance * 4.2));
-      const lookMs = 700 + Math.random() * 700;
+      const lookMs = 450 + Math.random() * 550;
       const hopHeight = Math.random() > 0.4 ? 42 + Math.random() * 38 : 0;
       const direction = Math.sign(target.left - startLeft) || 1;
 
@@ -628,7 +657,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
           // Aterrissagem da patrulha: squash macio em vez de parada seca.
           applySquash(1.045, 0.955);
           setPose("crouch");
-          schedulePoseReset(520);
+          schedulePoseReset(700);
         }
       };
 
@@ -659,6 +688,8 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
 
     const triggerIdleHelp = () => {
       if (promptedThisVisit || dragRef.current || tipsMuted) return;
+      // Respiro: depois de fechar dica/cartão, nada de voltar logo.
+      if (Date.now() - lastTipDismissedAtRef.current < 60000) return;
       promptedThisVisit = true;
       const randomProduct =
         POPULAR_MASCOT_PRODUCTS[Math.floor(Math.random() * POPULAR_MASCOT_PRODUCTS.length)];
@@ -1297,7 +1328,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
             onKeyDown={handleMascotKeyDown}
             aria-label="Interagir com a mascote Ella"
             title="Arraste-me ou toque para falar com a Ella"
-            className="!min-h-0 relative block h-[122px] w-[70px] cursor-grab active:cursor-grabbing rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22D3EE] sm:h-[144px] sm:w-[82px]"
+            className="!min-h-0 relative block h-[122px] w-[64px] cursor-grab active:cursor-grabbing rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22D3EE] sm:h-[144px] sm:w-[76px]"
           >
             {!mascotImgFailed ? (
               <span key={displayedPose} className="ella-pose-enter block h-full w-full">
@@ -1314,6 +1345,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
             ) : (
               <div className="grid h-full w-full place-items-end justify-center pb-2">
                 <EllaAvatar
+                  src={ELLA_FACE_SRC}
                   size={58}
                   alt="Avatar de Ella — Assistente Virtual"
                   ringClassName="ring-2 ring-[#22D3EE]"
@@ -1333,6 +1365,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
           >
             <div className="relative flex items-center justify-center rounded-full bg-[#7C3AED] p-[2px] shadow-[0_6px_18px_rgba(124,58,237,0.55)]">
               <EllaAvatar
+                src={ELLA_FACE_SRC}
                 size={34}
                 alt="Avatar de Ella — Assistente Virtual"
                 ringClassName="ring-2 ring-[#0B1026]"

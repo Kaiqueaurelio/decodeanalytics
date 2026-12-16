@@ -51,21 +51,31 @@ export const POPULAR_MASCOT_PRODUCTS: MascotProductCard[] = [
 
 export type MascotMood = "happy" | "wink" | "celebrate" | "thinking" | "surprised" | "annoyed";
 
+/**
+ * Foto oficial do mascote: Ella de vestido azul, recorte transparente
+ * (SVG com WebP embutido, servido de /public). É uma foto só — quem se
+ * move é o corpo inteiro (patrulha/arrasto/arremesso/física); as poses
+ * viram classes de animação sobre a mesma imagem, sem deformar a foto.
+ */
+export const ELLA_MASCOT_SRC = "/ella/ella-azul.svg";
+/** Recorte do rosto da mesma foto, para selinho e avatar do balão. */
+export const ELLA_FACE_SRC = "/ella/ella-azul-rosto.svg";
+
 export const MASCOT_POSE_SRC: Record<MascotPose, string> = {
-  idle: "/ella/idle.webp",
-  walk: "/ella/walk.webp",
-  run: "/ella/run.webp",
-  jump: "/ella/jump.webp",
-  crouch: "/ella/crouch.webp",
+  idle: ELLA_MASCOT_SRC,
+  walk: ELLA_MASCOT_SRC,
+  run: ELLA_MASCOT_SRC,
+  jump: ELLA_MASCOT_SRC,
+  crouch: ELLA_MASCOT_SRC,
 };
 
 export const MASCOT_MOOD_SRC: Record<MascotMood, string> = {
-  happy: "/ella/happy.webp",
-  wink: "/ella/wink.webp",
-  celebrate: "/ella/celebrate.webp",
-  thinking: "/ella/thinking.webp",
-  surprised: "/ella/surprised.webp",
-  annoyed: "/ella/annoyed.webp",
+  happy: ELLA_FACE_SRC,
+  wink: ELLA_FACE_SRC,
+  celebrate: ELLA_FACE_SRC,
+  thinking: ELLA_FACE_SRC,
+  surprised: ELLA_FACE_SRC,
+  annoyed: ELLA_FACE_SRC,
 };
 
 export interface MascotMessage {
