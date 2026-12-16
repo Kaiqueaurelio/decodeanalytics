@@ -1,17 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { MessageCircle, Sparkles, X } from "lucide-react";
 import { EllaAvatar } from "./EllaAvatar";
 import { EllaSpeechBubble, type BubblePlacement } from "./ella-mascot/EllaSpeechBubble";
+import { EllaPixelMascot, type MascotExpression } from "./ella-mascot/EllaPixelMascot";
+import {
+  HARD_IMPACT_PX_S,
+  spinFromThrow,
+  stepPhysics,
+  type PhysicsBody,
+} from "./ella-mascot/physics";
 import { resolveMascotState, stateToPoseAsset } from "./ella-mascot/controller";
 import {
-  DRAG_QUIPS,
+  FLYING_QUIP,
+  GRAB_QUIP,
+  HELD_HIGH_QUIP,
+  IMPACT_QUIP,
   LAND_QUIPS,
   MASCOT_MOOD_SRC,
-  MASCOT_POSE_SRC,
+  PERFECT_LAND_QUIP,
   POPULAR_MASCOT_PRODUCTS,
   SHAKE_QUIPS,
-  TAP_QUIPS,
+  THROW_AGAIN_QUIP,
   getContextualTips,
   type MascotMessage,
   type MascotPose,
@@ -40,6 +50,9 @@ type DragState = {
   top: number;
   moved: boolean;
   shaken: boolean;
+  samples: Array<{ x: number; y: number; t: number }>;
+  startedAt: number;
+  heldHighShown: boolean;
 };
 
 const EDGE_GAP = 12;
@@ -59,6 +72,7 @@ function pickRandom<T>(items: T[], lastIndexRef?: { current: number }): T {
 
 export function EllaFab({ audience = "public" }: EllaFabProps) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const navigate = useNavigate();
   const destination = audience === "staff" ? "/ella" : "/assistente";
   const storageKey = `ella-mascot-pos-v3-${audience}`;
 
@@ -74,7 +88,8 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     (typeof POPULAR_MASCOT_PRODUCTS)[number] | null
   >(null);
   const [tipsMuted, setTipsMuted] = useState(false);
-  const [mascotImgFailed, setMascotImgFailed] = useState(false);
+  const [expression, setExpression] = useState<MascotExpression>("normal");
+  const [spinDeg, setSpinDeg] = useState(0);
   const [placement, setPlacement] = useState<BubblePlacement>(() => ({
     vertical: "above",
     horizontal: audience === "public" ? "right" : "left",
@@ -84,9 +99,13 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
   const dragRef = useRef<DragState | null>(null);
   const didDragRef = useRef(false);
   const tipIndexRef = useRef(0);
-  const dragQuipIndexRef = useRef(-1);
   const landQuipIndexRef = useRef(-1);
-  const tapQuipIndexRef = useRef(-1);
+  const throwCountRef = useRef(0);
+  const hardImpactRef = useRef(false);
+  const impactQuipAtRef = useRef(0);
+  const positionRef = useRef<Position | null>(null);
+  const expressionTimer = useRef<number | null>(null);
+  const heldHighTimer = useRef<number | null>(null);
 
   const poseResetTimer = useRef<number | null>(null);
   const bubbleHideTimer = useRef<number | null>(null);
@@ -155,6 +174,24 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     }, ms);
   }, []);
 
+  const prefersReducedMotion = useCallback(
+    () =>
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
+    [],
+  );
+
+  const setExpressionFor = useCallback((next: MascotExpression, ms?: number) => {
+    clearTimer(expressionTimer);
+    setExpression(next);
+    if (ms && ms > 0) {
+      expressionTimer.current = window.setTimeout(() => {
+        setExpression("normal");
+        expressionTimer.current = null;
+      }, ms);
+    }
+  }, []);
+
   // Load persisted position, mute preference & preload sprites
   useEffect(() => {
     try {
@@ -182,7 +219,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     }
 
     const preloadTimer = window.setTimeout(() => {
-      const urls = [...Object.values(MASCOT_POSE_SRC), ...Object.values(MASCOT_MOOD_SRC)];
+      const urls = Object.values(MASCOT_MOOD_SRC);
       urls.forEach((src) => {
         const img = new Image();
         img.src = src;
@@ -206,12 +243,15 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       clearTimer(poseResetTimer);
       clearTimer(bubbleHideTimer);
       clearTimer(resetDragClickTimer);
+      clearTimer(expressionTimer);
+      clearTimer(heldHighTimer);
       if (throwFrameRef.current !== null) cancelAnimationFrame(throwFrameRef.current);
     };
   }, [storageKey, clampPosition, syncBubblePlacement]);
 
   // Keep bubble placement synced whenever position changes
   useEffect(() => {
+    positionRef.current = position;
     syncBubblePlacement();
   }, [position, pathname, syncBubblePlacement]);
 
@@ -220,7 +260,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     if (pathname === destination || tipsMuted) return;
 
     const showTip = () => {
-      if (dragRef.current) return;
+      if (dragRef.current || throwFrameRef.current !== null) return;
       const tip = contextualTips[tipIndexRef.current % contextualTips.length];
       tipIndexRef.current += 1;
       if (tip.pose && tip.pose !== "idle") {
@@ -241,7 +281,14 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
 
   // Autonomous full-screen patrol: Ella roams freely across the entire viewport
   useEffect(() => {
-    if (pathname === destination || isDragging || showProducts || spotlightProduct) return;
+    if (
+      pathname === destination ||
+      isDragging ||
+      showProducts ||
+      spotlightProduct ||
+      bubble?.showActions
+    )
+      return;
     const reduced =
       typeof window !== "undefined" &&
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -258,16 +305,36 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       const rect = containerRef.current?.getBoundingClientRect();
       if (!rect) return;
 
-      const stepX = (Math.random() > 0.5 ? 1 : -1) * (90 + Math.random() * 140);
-      const stepY = (Math.random() - 0.5) * 110;
-      const target = clampPosition(rect.left + stepX, rect.top + stepY, rect.width, rect.height);
+      // Passeia pelas bordas e cantos; às vezes sai parcialmente da tela e volta.
+      const margin = 16;
+      const spots: Position[] = [
+        { left: margin, top: margin },
+        { left: window.innerWidth - rect.width - margin, top: margin },
+        { left: margin, top: window.innerHeight - rect.height - margin },
+        {
+          left: window.innerWidth - rect.width - margin,
+          top: window.innerHeight - rect.height - margin,
+        },
+        { left: -rect.width * 0.4, top: window.innerHeight * (0.25 + Math.random() * 0.5) },
+        {
+          left: window.innerWidth - rect.width * 0.6,
+          top: window.innerHeight * (0.25 + Math.random() * 0.5),
+        },
+        {
+          left: window.innerWidth * (0.15 + Math.random() * 0.7),
+          top: window.innerHeight - rect.height - margin,
+        },
+      ];
+      const target = spots[Math.floor(Math.random() * spots.length)];
       const startLeft = rect.left;
       const startTop = rect.top;
-      const duration = 2000;
+      const distance = Math.hypot(target.left - startLeft, target.top - startTop);
+      const duration = Math.max(1400, Math.min(3200, distance * 4));
       const startTime = performance.now();
+      const hopHeight = Math.random() > 0.45 ? 46 + Math.random() * 40 : 0;
 
       setFacingLeft(target.left < startLeft);
-      setPose("walk");
+      setPose(hopHeight > 0 ? "jump" : "walk");
       setIsThrowing(true);
 
       const stepPatrol = (now: number) => {
@@ -276,13 +343,17 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
           throwFrameRef.current = null;
           return;
         }
+        if (document.visibilityState === "hidden") {
+          throwFrameRef.current = requestAnimationFrame(stepPatrol);
+          return;
+        }
         const t = Math.min(1, (now - startTime) / duration);
-        // Smooth easeInOutSine + subtle natural walking bob
         const ease = -(Math.cos(Math.PI * t) - 1) / 2;
-        const stepBob = Math.sin(t * Math.PI * 6) * 2.5 * (1 - t);
+        const hop = Math.sin(t * Math.PI) * hopHeight;
+        const stepBob = hopHeight > 0 ? 0 : Math.abs(Math.sin(t * Math.PI * 6)) * 2.5 * (1 - t);
         setPosition({
           left: startLeft + (target.left - startLeft) * ease,
-          top: startTop + (target.top - startTop) * ease - Math.abs(stepBob),
+          top: startTop + (target.top - startTop) * ease - hop - stepBob,
         });
         if (t < 1) {
           throwFrameRef.current = requestAnimationFrame(stepPatrol);
@@ -303,6 +374,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     isDragging,
     showProducts,
     spotlightProduct,
+    bubble,
     clampPosition,
     schedulePoseReset,
   ]);
@@ -401,6 +473,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       cancelAnimationFrame(throwFrameRef.current);
       throwFrameRef.current = null;
       setIsThrowing(false);
+      setSpinDeg(0);
     }
     didDragRef.current = false;
 
@@ -421,7 +494,22 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       top: rect.top,
       moved: false,
       shaken: false,
+      samples: [{ x: event.clientX, y: event.clientY, t: performance.now() }],
+      startedAt: performance.now(),
+      heldHighShown: false,
     };
+
+    clearTimer(heldHighTimer);
+    heldHighTimer.current = window.setTimeout(() => {
+      const dragNow = dragRef.current;
+      const pos = positionRef.current;
+      if (dragNow?.moved && pos && pos.top < window.innerHeight * 0.28 && !dragNow.heldHighShown) {
+        dragNow.heldHighShown = true;
+        setExpressionFor("scared");
+        showBubbleMessage(HELD_HIGH_QUIP, 3600);
+      }
+      heldHighTimer.current = null;
+    }, 950);
 
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -447,17 +535,24 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     drag.smoothedSpeed = drag.smoothedSpeed * 0.72 + instantSpeed * 0.28;
     const vx = (stepDx / dt) * 16; // normalized px per frame
 
+    drag.samples.push({ x: event.clientX, y: event.clientY, t: now });
+    while (drag.samples.length > 2 && now - drag.samples[0].t > 140) drag.samples.shift();
+
     if (!drag.moved) {
       drag.moved = true;
       didDragRef.current = true;
       setIsDragging(true);
-      const quip = pickRandom(DRAG_QUIPS, dragQuipIndexRef);
-      const nextState = resolveMascotState({
-        isDragging: true,
-        dragSpeedPxPerMs: drag.smoothedSpeed,
-      });
-      setPose(stateToPoseAsset(nextState));
-      showBubbleMessage(quip);
+      setPose("jump");
+      setExpressionFor("scared");
+      showBubbleMessage(GRAB_QUIP, 2800);
+    } else if (
+      !drag.heldHighShown &&
+      drag.top + totalDy < window.innerHeight * 0.22 &&
+      now - drag.startedAt > 850
+    ) {
+      drag.heldHighShown = true;
+      setExpressionFor("scared");
+      showBubbleMessage(HELD_HIGH_QUIP, 3600);
     } else if (!drag.shaken) {
       const nextState = resolveMascotState({
         isDragging: true,
@@ -480,6 +575,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
         drag.shaken = true;
         const shakeQuip = pickRandom(SHAKE_QUIPS);
         setPose(shakeQuip.pose ?? "crouch");
+        setExpressionFor("dizzy", 2200);
         showBubbleMessage(shakeQuip);
       }
     }
@@ -504,76 +600,116 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
   function finishDrag(event?: React.PointerEvent<HTMLDivElement>) {
     const drag = dragRef.current;
     if (event && drag && event.pointerId !== drag.pointerId) return;
+    clearTimer(heldHighTimer);
 
     if (drag?.moved) {
       setIsDragging(false);
       setTiltDeg(0);
 
       const rect = containerRef.current?.getBoundingClientRect();
-      if (rect) {
-        const launchSpeed = Math.hypot(drag.vx, drag.vy);
-        if (launchSpeed > 4.5) {
-          // Throw / fling inertia across the screen
-          setIsThrowing(true);
-          let curLeft = rect.left;
-          let curTop = rect.top;
-          let vx = Math.max(-28, Math.min(28, drag.vx));
-          let vy = Math.max(-28, Math.min(28, drag.vy));
-          const bounds = getMascotBounds();
+      // Velocidade do arremesso a partir das amostras recentes (px/s).
+      const samples = drag.samples;
+      const first = samples[0];
+      const last = samples[samples.length - 1];
+      const spanMs = Math.max(16, last.t - first.t);
+      let vx = ((last.x - first.x) / spanMs) * 1000;
+      let vy = ((last.y - first.y) / spanMs) * 1000;
+      const speed = Math.hypot(vx, vy);
+      const MAX_THROW = 2600;
+      if (speed > MAX_THROW) {
+        vx = (vx / speed) * MAX_THROW;
+        vy = (vy / speed) * MAX_THROW;
+      }
 
-          const stepThrow = () => {
-            vx *= 0.92;
-            vy = vy * 0.92 + 0.45; // subtle gravity arc
-            let nextLeft = curLeft + vx;
-            let nextTop = curTop + vy;
+      const shouldThrow = rect && speed > 420 && !prefersReducedMotion();
 
-            const maxLeft = window.innerWidth - bounds.width - EDGE_GAP;
-            const maxTop = window.innerHeight - bounds.height - EDGE_GAP;
+      if (shouldThrow && rect) {
+        throwCountRef.current += 1;
+        hardImpactRef.current = false;
+        setIsThrowing(true);
+        setPose("jump");
+        setExpressionFor("flying");
+        showBubbleMessage(throwCountRef.current > 1 ? THROW_AGAIN_QUIP : FLYING_QUIP, 3000);
 
-            if (nextLeft <= EDGE_GAP || nextLeft >= maxLeft) {
-              vx = -vx * 0.55;
-              nextLeft = Math.max(EDGE_GAP, Math.min(nextLeft, maxLeft));
+        const bounds = getMascotBounds();
+        const physicsBounds = {
+          minX: EDGE_GAP,
+          maxX: Math.max(EDGE_GAP, window.innerWidth - bounds.width - EDGE_GAP),
+          minY: EDGE_GAP,
+          maxY: Math.max(EDGE_GAP, window.innerHeight - bounds.height - EDGE_GAP),
+        };
+        let body: PhysicsBody = {
+          x: rect.left,
+          y: rect.top,
+          vx,
+          vy,
+          rotation: 0,
+          angularVelocity: spinFromThrow(vx),
+        };
+        let lastFrame = performance.now();
+
+        const stepThrow = (now: number) => {
+          if (document.visibilityState === "hidden") {
+            // Pausa em aba de fundo sem salto de tempo ao voltar.
+            lastFrame = now;
+            throwFrameRef.current = requestAnimationFrame(stepThrow);
+            return;
+          }
+          const dt = (now - lastFrame) / 1000;
+          lastFrame = now;
+          const result = stepPhysics(body, physicsBounds, dt);
+          body = result.body;
+          setPosition({ left: body.x, top: body.y });
+          setSpinDeg(body.rotation);
+          if (Math.abs(body.vx) > 60) setFacingLeft(body.vx < 0);
+
+          if (result.impactSpeed > HARD_IMPACT_PX_S) {
+            hardImpactRef.current = true;
+            if (now - impactQuipAtRef.current > 1600) {
+              impactQuipAtRef.current = now;
+              setExpressionFor("dizzy", 2400);
+              showBubbleMessage(IMPACT_QUIP, 3400);
             }
-            if (nextTop <= EDGE_GAP || nextTop >= maxTop) {
-              vy = -vy * 0.45;
-              nextTop = Math.max(EDGE_GAP, Math.min(nextTop, maxTop));
-            }
+          }
 
-            curLeft = nextLeft;
-            curTop = nextTop;
-            setPosition({ left: curLeft, top: curTop });
+          if (!result.settled) {
+            throwFrameRef.current = requestAnimationFrame(stepThrow);
+            return;
+          }
 
-            if (Math.hypot(vx, vy) > 0.75) {
-              throwFrameRef.current = requestAnimationFrame(stepThrow);
-            } else {
-              throwFrameRef.current = null;
-              setIsThrowing(false);
-              setPose("crouch");
-              schedulePoseReset(560);
-              try {
-                localStorage.setItem(storageKey, JSON.stringify({ left: curLeft, top: curTop }));
-              } catch {
-                // Non-fatal if storage is blocked.
-              }
-            }
-          };
-
-          throwFrameRef.current = requestAnimationFrame(stepThrow);
-        } else {
-          const next = clampPosition(rect.left, rect.top, rect.width, rect.height);
-          setPosition(next);
+          throwFrameRef.current = null;
+          setIsThrowing(false);
+          setSpinDeg(0);
+          setPose("crouch");
+          schedulePoseReset(650);
+          if (hardImpactRef.current) {
+            setExpressionFor("dizzy", 2600);
+          } else {
+            setExpressionFor("cool", 3400);
+            showBubbleMessage(PERFECT_LAND_QUIP, 3600);
+          }
           try {
-            localStorage.setItem(storageKey, JSON.stringify(next));
+            localStorage.setItem(storageKey, JSON.stringify({ left: body.x, top: body.y }));
           } catch {
             // Non-fatal if storage is blocked.
           }
-          setPose("crouch");
-          schedulePoseReset(560);
-        }
-      }
+        };
 
-      const landQuip = pickRandom(LAND_QUIPS, landQuipIndexRef);
-      showBubbleMessage(landQuip, 3200);
+        throwFrameRef.current = requestAnimationFrame(stepThrow);
+      } else if (rect) {
+        const next = clampPosition(rect.left, rect.top, rect.width, rect.height);
+        setPosition(next);
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(next));
+        } catch {
+          // Non-fatal if storage is blocked.
+        }
+        setPose("crouch");
+        schedulePoseReset(560);
+        setExpressionFor("cool", 2600);
+        const landQuip = pickRandom(LAND_QUIPS, landQuipIndexRef);
+        showBubbleMessage(landQuip, 3200);
+      }
 
       resetDragClickTimer.current = window.setTimeout(() => {
         didDragRef.current = false;
@@ -625,10 +761,8 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       suppressClickIfDragged(event);
       return;
     }
-    const quip = pickRandom(TAP_QUIPS, tapQuipIndexRef);
-    setPose(quip.pose ?? "jump");
-    schedulePoseReset(1300);
-    showBubbleMessage(quip, 9000);
+    setExpressionFor("happy", 1200);
+    void navigate({ to: destination });
   }
 
   function handleMuteTips() {
@@ -810,10 +944,11 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
         <div
           className="relative"
           style={{
-            transform: `rotate(${tiltDeg.toFixed(1)}deg) scale(${isDragging ? 1.06 : 1}) scaleX(${facingLeft ? -1 : 1})`,
-            transition: isDragging
-              ? "transform 90ms linear"
-              : "transform 340ms cubic-bezier(0.22, 1, 0.36, 1)",
+            transform: `rotate(${(tiltDeg + spinDeg).toFixed(1)}deg) scale(${isDragging ? 1.06 : 1}) scaleX(${facingLeft ? -1 : 1})`,
+            transition:
+              isDragging || isThrowing
+                ? "transform 90ms linear"
+                : "transform 340ms cubic-bezier(0.22, 1, 0.36, 1)",
             transformOrigin: "center bottom",
           }}
         >
@@ -832,25 +967,13 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
             onKeyDown={handleMascotKeyDown}
             aria-label="Interagir com a mascote Ella"
             title="Arraste-me ou toque para falar com a Ella"
-            className="!min-h-0 relative block h-[122px] w-[70px] cursor-grab active:cursor-grabbing rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22D3EE] sm:h-[144px] sm:w-[82px]"
+            className="!min-h-0 relative block h-[104px] w-[74px] cursor-grab active:cursor-grabbing rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22D3EE] sm:h-[118px] sm:w-[84px]"
           >
-            {!mascotImgFailed ? (
-              <img
-                src={MASCOT_POSE_SRC[pose]}
-                alt="Mascote Ella Ribeiro"
-                onError={() => setMascotImgFailed(true)}
-                draggable={false}
-                className={`ella-pose-${pose} pointer-events-none h-full w-full object-contain object-bottom drop-shadow-[0_8px_16px_rgba(2,6,23,0.45)]`}
-              />
-            ) : (
-              <div className="grid h-full w-full place-items-end justify-center pb-2">
-                <EllaAvatar
-                  size={58}
-                  alt="Avatar de Ella — Assistente Virtual"
-                  ringClassName="ring-2 ring-[#22D3EE]"
-                />
-              </div>
-            )}
+            <EllaPixelMascot
+              expression={expression}
+              pose={pose}
+              className={`ella-pose-${pose} pointer-events-none h-full w-full drop-shadow-[0_8px_16px_rgba(2,6,23,0.45)]`}
+            />
           </button>
 
           {/* Attached circular chat trigger badge with online dot */}
@@ -862,7 +985,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
             className={`absolute top-0 ${badgeSideClass} z-10 block rounded-full transition-transform hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#22D3EE]/50`}
             draggable={false}
           >
-            <div className="relative flex items-center justify-center rounded-full bg-gradient-to-tr from-[#087CF0] via-[#22D3EE] to-[#7138F5] p-[2px] shadow-[0_6px_18px_rgba(8,124,240,0.55)]">
+            <div className="relative flex items-center justify-center rounded-full bg-[#7C3AED] p-[2px] shadow-[0_6px_18px_rgba(124,58,237,0.55)]">
               <EllaAvatar
                 size={34}
                 alt="Avatar de Ella — Assistente Virtual"
@@ -872,7 +995,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
               />
               <span
                 aria-hidden="true"
-                className="absolute -bottom-1 -right-1 grid h-4 w-4 place-items-center rounded-full bg-[#087CF0] text-white shadow ring-2 ring-[#0B1026]"
+                className="absolute -bottom-1 -right-1 grid h-4 w-4 place-items-center rounded-full bg-[#7C3AED] text-white shadow ring-2 ring-[#0B1026]"
               >
                 <MessageCircle className="h-2.5 w-2.5" />
               </span>

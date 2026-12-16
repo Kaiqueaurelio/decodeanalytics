@@ -51,7 +51,7 @@ export function EllaSpeechBubble({
       onPointerDown={stopPointer}
       className={`ella-bubble-pop absolute ${verticalClass} ${horizontalClass} z-20 ${
         isCompact ? "w-max max-w-[min(250px,calc(100vw-24px))]" : "w-[min(278px,calc(100vw-24px))]"
-      } rounded-2xl border border-[#22D3EE]/30 bg-[#0B1026]/95 ${
+      } rounded-2xl border border-[#8B5CF6]/50 bg-[#1B1140]/95 ${
         isCompact ? "px-3 py-2" : "p-3"
       } text-slate-100 shadow-[0_14px_34px_rgba(2,6,23,0.6)] backdrop-blur-xl`}
     >
@@ -92,7 +92,7 @@ export function EllaSpeechBubble({
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5 pl-11">
           <Link
             to={destination}
-            className="!min-h-0 inline-flex items-center justify-center rounded-full bg-gradient-to-r from-[#087CF0] via-[#22D3EE] to-[#7138F5] px-3 py-1.5 text-[11px] font-bold text-[#080C16] shadow-md transition hover:brightness-110 active:scale-95"
+            className="!min-h-0 inline-flex items-center justify-center rounded-full bg-[#7C3AED] px-3 py-1.5 text-[11px] font-bold text-white shadow-md transition hover:bg-[#8B5CF6] active:scale-95"
           >
             Perguntar à Ella
           </Link>
@@ -138,7 +138,7 @@ export function EllaSpeechBubble({
 
       <span
         aria-hidden="true"
-        className={`pointer-events-none absolute ${tailVerticalClass} ${tailHorizontalClass} h-3 w-3 rotate-45 border-[#22D3EE]/30 bg-[#0B1026]/95`}
+        className={`pointer-events-none absolute ${tailVerticalClass} ${tailHorizontalClass} h-3 w-3 rotate-45 border-[#8B5CF6]/50 bg-[#1B1140]/95`}
       />
     </div>
   );

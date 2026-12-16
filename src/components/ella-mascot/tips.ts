@@ -226,6 +226,49 @@ export const LAND_QUIPS: Omit<MascotMessage, "id">[] = [
   { text: "Gostei desse cantinho! ✨", mood: "celebrate", pose: "crouch", showActions: false },
 ];
 
+/** Frases da brincadeira de arrastar/arremessar (estilo do vídeo de referência). */
+export const GRAB_QUIP: Omit<MascotMessage, "id"> = {
+  text: "Cuidado comigo!",
+  mood: "surprised",
+  pose: "jump",
+  showActions: false,
+};
+
+export const FLYING_QUIP: Omit<MascotMessage, "id"> = {
+  text: "Tô voandooo! 🚀",
+  mood: "celebrate",
+  pose: "jump",
+  showActions: false,
+};
+
+export const THROW_AGAIN_QUIP: Omit<MascotMessage, "id"> = {
+  text: "De novo! 😆",
+  mood: "celebrate",
+  pose: "jump",
+  showActions: false,
+};
+
+export const IMPACT_QUIP: Omit<MascotMessage, "id"> = {
+  text: "Minha coluna de pixels... 😵",
+  mood: "annoyed",
+  pose: "crouch",
+  showActions: false,
+};
+
+export const PERFECT_LAND_QUIP: Omit<MascotMessage, "id"> = {
+  text: "Ufa! Aterrissagem perfeita 😎",
+  mood: "wink",
+  pose: "crouch",
+  showActions: false,
+};
+
+export const HELD_HIGH_QUIP: Omit<MascotMessage, "id"> = {
+  text: "Uoou! Me põe no chão! 😱",
+  mood: "surprised",
+  pose: "jump",
+  showActions: false,
+};
+
 export const TAP_QUIPS: Omit<MascotMessage, "id">[] = [
   { text: "Oi! Precisa de ajuda por aqui? 😊", mood: "happy", pose: "jump", showActions: true },
   { text: "Tô on-line e pronta para responder! ⚡", mood: "wink", pose: "walk", showActions: true },
