@@ -90,8 +90,7 @@ function PublicBriefing() {
       .filter((r): r is PromiseFulfilledResult<any> => r.status === "fulfilled")
       .map((r) => r.value);
     const firstFailure = results.find((r) => r.status === "rejected") as
-      | PromiseRejectedResult
-      | undefined;
+      PromiseRejectedResult | undefined;
     if (firstFailure) {
       // Rollback dos que subiram para não deixar arquivos órfãos no storage.
       if (uploaded.length) {
@@ -136,7 +135,9 @@ function PublicBriefing() {
         <Card className="p-8 text-center">
           <XCircle className="mx-auto h-10 w-10 text-destructive" />
           <h1 className="mt-3 text-xl font-bold">Link indisponível</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Solicite um novo link à Decode Analytics.</p>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Solicite um novo link à Decode Analytics.
+          </p>
         </Card>
       </PublicShell>
     );
@@ -240,13 +241,19 @@ function PublicBriefing() {
               <div className="mt-1 mb-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
                 <p className="font-semibold">💡 Dicas para melhor qualidade na impressão:</p>
                 <ul className="mt-1 list-disc space-y-0.5 pl-4">
-                  <li>Prefira <strong>PDF editável</strong> com fontes incorporadas (PDF/X-1a).</li>
-                  <li>Imagens em <strong>300 DPI</strong> no tamanho final, em <strong>CMYK</strong>.</li>
-                  <li>Deixe <strong>3mm de sangria</strong> além do corte.</li>
+                  <li>
+                    Prefira <strong>PDF editável</strong> com fontes incorporadas (PDF/X-1a).
+                  </li>
+                  <li>
+                    Imagens em <strong>300 DPI</strong> no tamanho final, em <strong>CMYK</strong>.
+                  </li>
+                  <li>
+                    Deixe <strong>3mm de sangria</strong> além do corte.
+                  </li>
                   <li>
                     Se a arte foi gerada por <strong>IA</strong> (Midjourney, DALL·E, ChatGPT) ou
-                    criada no <strong>Canva</strong>, escreva isso nas observações para
-                    conferirmos antes da produção.
+                    criada no <strong>Canva</strong>, escreva isso nas observações para conferirmos
+                    antes da produção.
                   </li>
                 </ul>
               </div>

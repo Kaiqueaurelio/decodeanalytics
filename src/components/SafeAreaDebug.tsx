@@ -59,26 +59,29 @@ export function SafeAreaDebug() {
     }
 
     const toggle = (value?: boolean) => {
-      const next = typeof value === "boolean" ? value : localStorage.getItem("debug:safe-area") !== "1";
+      const next =
+        typeof value === "boolean" ? value : localStorage.getItem("debug:safe-area") !== "1";
       if (next) localStorage.setItem("debug:safe-area", "1");
       else localStorage.removeItem("debug:safe-area");
       setEnabled(next);
-      // eslint-disable-next-line no-console
+
       console.info(`[SafeAreaDebug] ${next ? "ligado" : "desligado"}`);
       return next;
     };
-    (window as unknown as { __toggleSafeArea?: (v?: boolean) => boolean }).__toggleSafeArea = toggle;
+    (window as unknown as { __toggleSafeArea?: (v?: boolean) => boolean }).__toggleSafeArea =
+      toggle;
 
     const setThresh = (px: number) => {
       const n = Math.max(0, Math.round(Number(px) || 0));
       localStorage.setItem("debug:safe-area-threshold", String(n));
       setThreshold(n);
-      // eslint-disable-next-line no-console
+
       console.info(`[SafeAreaDebug] threshold = ${n}px`);
       return n;
     };
-    (window as unknown as { __setSafeAreaThreshold?: (px: number) => number }).__setSafeAreaThreshold =
-      setThresh;
+    (
+      window as unknown as { __setSafeAreaThreshold?: (px: number) => number }
+    ).__setSafeAreaThreshold = setThresh;
 
     // Aceita ?safeAreaThreshold=NN na URL
     const urlT = new URL(window.location.href).searchParams.get("safeAreaThreshold");
@@ -100,9 +103,7 @@ export function SafeAreaDebug() {
     const describe = (el: Element) => {
       const id = el.id ? `#${el.id}` : "";
       const cls =
-        el.classList.length > 0
-          ? "." + Array.from(el.classList).slice(0, 2).join(".")
-          : "";
+        el.classList.length > 0 ? "." + Array.from(el.classList).slice(0, 2).join(".") : "";
       return `${el.tagName.toLowerCase()}${id}${cls}`;
     };
 

@@ -39,7 +39,16 @@ export function StoreShell({ children }: { children: ReactNode }) {
   return (
     <div
       className="storefront-dark min-h-dvh bg-[var(--store-bg)] text-slate-100"
-      style={{ fontFamily: "var(--store-font)", "--store-bg": info.brandBackground, "--store-primary": info.brandSecondary, "--store-primary-light": info.brandPrimary, "--store-secondary": info.brandPrimary, "--store-accent": info.brandAccent } as CSSProperties}
+      style={
+        {
+          fontFamily: "var(--store-font)",
+          "--store-bg": info.brandBackground,
+          "--store-primary": info.brandSecondary,
+          "--store-primary-light": info.brandPrimary,
+          "--store-secondary": info.brandPrimary,
+          "--store-accent": info.brandAccent,
+        } as CSSProperties
+      }
     >
       <a
         href="#main-content"
@@ -50,7 +59,9 @@ export function StoreShell({ children }: { children: ReactNode }) {
       <TopPromoBar />
       <StoreHeader />
       <CategoryNav />
-      <main id="main-content" className="min-h-[60vh]">{children}</main>
+      <main id="main-content" className="min-h-[60vh]">
+        {children}
+      </main>
       <StoreFooter />
       <EllaFab audience="public" />
       <FloatingWhatsApp />
@@ -106,7 +117,18 @@ function StoreHeader() {
   const waLink = useWaLink();
   const { count } = useCart();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const menuCategories = pathname === "/" ? STORE_CATEGORIES.filter(({ slug }) => !["Manutenção de Computadores", "Social Media", "Design Gráfico", "Programação"].includes(slug)) : STORE_CATEGORIES;
+  const menuCategories =
+    pathname === "/"
+      ? STORE_CATEGORIES.filter(
+          ({ slug }) =>
+            ![
+              "Manutenção de Computadores",
+              "Social Media",
+              "Design Gráfico",
+              "Programação",
+            ].includes(slug),
+        )
+      : STORE_CATEGORIES;
   return (
     <header className="store-sticky-header sticky z-40 border-b border-[var(--store-border)] bg-[var(--store-surface)]/95 backdrop-blur transition-all duration-300">
       <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-3 px-3 py-2 sm:px-4 sm:py-3 md:gap-6 md:py-4">
@@ -210,7 +232,8 @@ function StoreHeader() {
             </SheetTrigger>
             <SheetContent
               side="left"
-              className="!w-[85%] sm:!w-80 !bg-[#0B1026] !text-white p-0 flex flex-col [&>button.absolute]:hidden" style={{ backgroundColor: "#0B1026", color: "#F8FAFC", opacity: 1, zIndex: 60 }}
+              className="!w-[85%] sm:!w-80 !bg-[#0B1026] !text-white p-0 flex flex-col [&>button.absolute]:hidden"
+              style={{ backgroundColor: "#0B1026", color: "#F8FAFC", opacity: 1, zIndex: 60 }}
             >
               <div className="flex items-center justify-between border-b border-white/10 bg-[#0B1026] px-6 py-5 text-white">
                 <div className="flex items-center gap-3">
@@ -220,9 +243,7 @@ function StoreHeader() {
                     className="h-10 w-auto brand-logo rounded-md bg-black p-1 object-contain"
                   />
                   <div className="leading-tight">
-                    <div className="text-sm font-extrabold text-cyan-300">
-                      {info.name}
-                    </div>
+                    <div className="text-sm font-extrabold text-cyan-300">{info.name}</div>
                     <div className="text-[9px] font-bold uppercase tracking-[0.15em] text-violet-300">
                       Design & Soluções
                     </div>
@@ -233,15 +254,30 @@ function StoreHeader() {
                 </SheetClose>
               </div>
 
-              <nav className="flex-1 overflow-y-auto bg-[#0B1026] py-2 text-white" style={{ color: "#F8FAFC", backgroundColor: "#0B1026" }}>
+              <nav
+                className="flex-1 overflow-y-auto bg-[#0B1026] py-2 text-white"
+                style={{ color: "#F8FAFC", backgroundColor: "#0B1026" }}
+              >
                 {/* Categorias */}
                 <div className="border-b border-white/10 bg-[#0B1026] px-6 py-4 text-white">
                   <h3 className="text-xs font-bold uppercase tracking-wide text-slate-300 mb-3">
                     {pathname === "/" ? "Soluções" : "Categorias"}
                   </h3>
                   <div className="space-y-2">
-                    <Link to="/produtos" onClick={() => setMobileMenuOpen(false)} className="block rounded-lg bg-[var(--store-primary)] px-3 py-2 text-sm font-bold text-white transition hover:bg-[var(--store-primary-light)]">Ver catálogo completo</Link>
-                    <Link to="/orcamento" onClick={() => setMobileMenuOpen(false)} className="block rounded-lg border border-[#22D3EE]/30 px-3 py-2 text-sm font-bold text-[#22D3EE] transition hover:bg-white/10">Solicitar orçamento</Link>
+                    <Link
+                      to="/produtos"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="block rounded-lg bg-[var(--store-primary)] px-3 py-2 text-sm font-bold text-white transition hover:bg-[var(--store-primary-light)]"
+                    >
+                      Ver catálogo completo
+                    </Link>
+                    <Link
+                      to="/orcamento"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="block rounded-lg border border-[#22D3EE]/30 px-3 py-2 text-sm font-bold text-[#22D3EE] transition hover:bg-white/10"
+                    >
+                      Solicitar orçamento
+                    </Link>
                     {menuCategories.map((c) => (
                       <Link
                         key={c.slug}
@@ -295,9 +331,7 @@ function StoreHeader() {
                     <MessageCircle className="h-4 w-4 text-[var(--store-success)]" />
                     <div>
                       <div className="font-semibold text-emerald-300">WhatsApp</div>
-                      <div className="text-xs text-slate-300">
-                        {info.whatsappDisplay}
-                      </div>
+                      <div className="text-xs text-slate-300">{info.whatsappDisplay}</div>
                     </div>
                   </a>
                 </div>
@@ -339,7 +373,10 @@ function StoreHeader() {
           Buscar produtos e serviços
         </label>
         <div className="relative mx-auto flex max-w-[1280px] items-center">
-          <Search aria-hidden="true" className="pointer-events-none absolute left-3 h-4 w-4 text-slate-500" />
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute left-3 h-4 w-4 text-slate-500"
+          />
           <input
             id="store-search-mobile"
             value={q}
@@ -363,12 +400,23 @@ function CategoryNav() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   if (pathname === "/") {
     const storefrontCategories = STORE_CATEGORIES.filter(
-      ({ slug }) => !["Manutenção de Computadores", "Social Media", "Design Gráfico", "Programação"].includes(slug),
+      ({ slug }) =>
+        !["Manutenção de Computadores", "Social Media", "Design Gráfico", "Programação"].includes(
+          slug,
+        ),
     );
     return (
-      <nav aria-label="Categorias de produtos" className="hidden border-b border-white/10 bg-[#080C1F] md:block">
+      <nav
+        aria-label="Categorias de produtos"
+        className="hidden border-b border-white/10 bg-[#080C1F] md:block"
+      >
         <div className="mx-auto flex max-w-[1280px] items-center gap-1 overflow-x-auto px-4 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <Link to="/produtos" className="shrink-0 rounded-full bg-[#087CF0] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#075BB5]">Todos os produtos</Link>
+          <Link
+            to="/produtos"
+            className="shrink-0 rounded-full bg-[#087CF0] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#075BB5]"
+          >
+            Todos os produtos
+          </Link>
           {storefrontCategories.slice(0, 8).map((category) => (
             <Link
               key={category.slug}
@@ -379,16 +427,33 @@ function CategoryNav() {
               {category.label}
             </Link>
           ))}
-          <a href="#contato" className="ml-auto shrink-0 rounded-full px-4 py-2 text-sm font-semibold text-[#22D3EE] transition hover:bg-white/10">Atendimento <span aria-hidden="true">↗</span></a>
+          <a
+            href="#contato"
+            className="ml-auto shrink-0 rounded-full px-4 py-2 text-sm font-semibold text-[#22D3EE] transition hover:bg-white/10"
+          >
+            Atendimento <span aria-hidden="true">↗</span>
+          </a>
         </div>
       </nav>
     );
   }
   return (
-    <nav aria-label="Categorias" className="hidden border-b border-[var(--store-border)] bg-[var(--store-surface)] md:block">
+    <nav
+      aria-label="Categorias"
+      className="hidden border-b border-[var(--store-border)] bg-[var(--store-surface)] md:block"
+    >
       <div className="mx-auto flex max-w-[1280px] gap-1 overflow-x-auto px-4 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {STORE_CATEGORIES.map((c) => (
-          <Link key={c.slug} to="/produtos" search={{ cat: c.slug }} className="shrink-0 rounded-full px-4 py-2 text-sm font-semibold text-[var(--store-text-muted)] transition-colors hover:bg-[var(--store-surface-soft)] hover:text-[var(--store-primary)]" activeProps={{ className: "shrink-0 rounded-full bg-[var(--store-primary)] px-4 py-2 text-sm font-semibold text-white" }}>
+          <Link
+            key={c.slug}
+            to="/produtos"
+            search={{ cat: c.slug }}
+            className="shrink-0 rounded-full px-4 py-2 text-sm font-semibold text-[var(--store-text-muted)] transition-colors hover:bg-[var(--store-surface-soft)] hover:text-[var(--store-primary)]"
+            activeProps={{
+              className:
+                "shrink-0 rounded-full bg-[var(--store-primary)] px-4 py-2 text-sm font-semibold text-white",
+            }}
+          >
             {c.label}
           </Link>
         ))}
@@ -419,7 +484,15 @@ function BusinessStatus() {
     const timer = window.setInterval(update, 60_000);
     return () => window.clearInterval(timer);
   }, []);
-  return <div className="mb-2 flex items-center gap-2 text-xs font-bold"><span className={`h-2 w-2 rounded-full ${open ? "bg-emerald-400" : "bg-slate-400"}`} /><span className={open ? "text-emerald-300" : "text-slate-300"}>{open === null ? "Horário de atendimento" : open ? "Aberto agora" : "Fechado agora"}</span><span className="font-normal text-white/50">· horário de Brasília</span></div>;
+  return (
+    <div className="mb-2 flex items-center gap-2 text-xs font-bold">
+      <span className={`h-2 w-2 rounded-full ${open ? "bg-emerald-400" : "bg-slate-400"}`} />
+      <span className={open ? "text-emerald-300" : "text-slate-300"}>
+        {open === null ? "Horário de atendimento" : open ? "Aberto agora" : "Fechado agora"}
+      </span>
+      <span className="font-normal text-white/50">· horário de Brasília</span>
+    </div>
+  );
 }
 
 function StoreFooter() {
@@ -476,7 +549,12 @@ function StoreFooter() {
               </li>
             ))}
           </ul>
-          <Link to="/produtos" className="mt-3 inline-flex min-h-10 items-center text-xs font-bold text-[var(--store-secondary)] hover:text-white">Ver catálogo completo <span aria-hidden="true">↗</span></Link>
+          <Link
+            to="/produtos"
+            className="mt-3 inline-flex min-h-10 items-center text-xs font-bold text-[var(--store-secondary)] hover:text-white"
+          >
+            Ver catálogo completo <span aria-hidden="true">↗</span>
+          </Link>
         </div>
         <div>
           <h3 className="text-sm font-bold uppercase tracking-wide text-[var(--store-secondary)]">
@@ -577,9 +655,7 @@ function StoreFooter() {
       </div>
       <div className="border-t border-white/10">
         <div className="mx-auto flex max-w-[1280px] flex-col items-center justify-between gap-2 px-4 py-4 text-xs text-white/50 md:flex-row">
-          <p>
-            © {new Date().getFullYear()} Decode Analytics. Todos os direitos reservados.
-          </p>
+          <p>© {new Date().getFullYear()} Decode Analytics. Todos os direitos reservados.</p>
           <p>Feito com cuidado para sua marca brilhar.</p>
         </div>
       </div>

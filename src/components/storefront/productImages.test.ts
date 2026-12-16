@@ -51,13 +51,15 @@ describe("resolveSmartImageSrc", () => {
   });
 
   it("prefers a non-empty primary URL", () => {
-    expect(resolveSmartImageSrc("/assets/product.jpg", "/assets/fallback.jpg"))
-      .toBe("/assets/product.jpg");
+    expect(resolveSmartImageSrc("/assets/product.jpg", "/assets/fallback.jpg")).toBe(
+      "/assets/product.jpg",
+    );
   });
 
   it("switches to fallback after the primary image fails", () => {
-    expect(resolveSmartImageSrc("/assets/broken.jpg", "/assets/fallback.jpg", true))
-      .toBe("/assets/fallback.jpg");
+    expect(resolveSmartImageSrc("/assets/broken.jpg", "/assets/fallback.jpg", true)).toBe(
+      "/assets/fallback.jpg",
+    );
   });
 
   it("returns no source only when both URLs are absent", () => {

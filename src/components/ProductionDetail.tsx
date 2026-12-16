@@ -17,8 +17,14 @@ import {
 import { Trash2, Send, UserCircle2, Clock } from "lucide-react";
 import { toast } from "sonner";
 import { brl, fmtDate, fmtDateTime, PRODUCTION_STATUS_LABEL } from "@/lib/format";
+import type { Database, Tables } from "@/integrations/supabase/types";
 
-const PROD_STATUSES = Object.keys(PRODUCTION_STATUS_LABEL);
+type ProductionStatus = Database["public"]["Enums"]["production_status"];
+type ProductionOrder = Tables<"orders"> & {
+  clients: Pick<Tables<"clients">, "name" | "whatsapp"> | null;
+};
+
+const PROD_STATUSES = Object.keys(PRODUCTION_STATUS_LABEL) as ProductionStatus[];
 
 export interface ProductionDetailProps {
   open: boolean;
@@ -33,13 +39,13 @@ export function ProductionDetail({
   orderId,
   onChanged,
 }: ProductionDetailProps) {
-  const db = supabase as any;
+  const db = supabase;
   const { user } = useAuth();
-  const [order, setOrder] = useState<any>(null);
-  const [updates, setUpdates] = useState<any[]>([]);
+  const [order, setOrder] = useState<ProductionOrder | null>(null);
+  const [updates, setUpdates] = useState<Tables<"production_updates">[]>([]);
   const [assignee, setAssignee] = useState("");
   const [note, setNote] = useState("");
-  const [newStatus, setNewStatus] = useState<string>("");
+  const [newStatus, setNewStatus] = useState<ProductionStatus | "">("");
   const [saving, setSaving] = useState(false);
 
   async function load() {
@@ -83,23 +89,20 @@ export function ProductionDetail({
     if (!orderId || !note.trim()) return toast.error("Escreva uma atualização");
     setSaving(true);
     const authorName = assignee || user?.email?.split("@")[0] || "Usuário";
-    const statusChanged = newStatus && newStatus !== order?.production_status;
+    const statusChanged = newStatus !== "" && newStatus !== order?.production_status;
     const { error } = await db.from("production_updates").insert({
       order_id: orderId,
       author_id: user?.id ?? null,
       author_name: authorName,
-      status: statusChanged ? (newStatus as any) : null,
+      status: statusChanged && newStatus ? newStatus : null,
       note: note.trim(),
     });
     if (error) {
       setSaving(false);
       return toast.error(error.message);
     }
-    if (statusChanged) {
-      await db
-        .from("orders")
-        .update({ production_status: newStatus as any })
-        .eq("id", orderId);
+    if (statusChanged && newStatus) {
+      await db.from("orders").update({ production_status: newStatus }).eq("id", orderId);
     }
     setNote("");
     setSaving(false);
@@ -211,7 +214,10 @@ export function ProductionDetail({
             />
             <div className="flex flex-col sm:flex-row gap-2">
               <div className="flex-1">
-                <Select value={newStatus} onValueChange={setNewStatus}>
+                <Select
+                  value={newStatus}
+                  onValueChange={(v) => setNewStatus(v as ProductionStatus)}
+                >
                   <SelectTrigger>
                     <SelectValue placeholder="Mudar status (opcional)" />
                   </SelectTrigger>

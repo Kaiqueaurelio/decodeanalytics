@@ -20,16 +20,22 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { PRODUCTION_STATUS_LABEL } from "@/lib/format";
 import { toast } from "sonner";
+import type { Database, Tables } from "@/integrations/supabase/types";
+
+type ProductionStatus = Database["public"]["Enums"]["production_status"];
 
 interface ProductionUpdateDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  order: any | null;
+  order: Pick<
+    Tables<"orders">,
+    "id" | "number" | "production_status" | "current_activity" | "title" | "progress"
+  > | null;
   onSaved: () => void;
 }
 
-const STATUSES = Object.keys(PRODUCTION_STATUS_LABEL).filter(
-  (status) => !["orcamento", "cancelado"].includes(status),
+const STATUSES = (Object.keys(PRODUCTION_STATUS_LABEL) as ProductionStatus[]).filter(
+  (status) => status !== "orcamento" && status !== "cancelado",
 );
 
 export function ProductionUpdateDialog({
@@ -39,7 +45,7 @@ export function ProductionUpdateDialog({
   onSaved,
 }: ProductionUpdateDialogProps) {
   const [saving, setSaving] = useState(false);
-  const [status, setStatus] = useState("arte_em_criacao");
+  const [status, setStatus] = useState<ProductionStatus>("arte_em_criacao");
   const [activity, setActivity] = useState("");
   const [note, setNote] = useState("");
   const [progress, setProgress] = useState(0);
@@ -60,14 +66,14 @@ export function ProductionUpdateDialog({
       setSaving(false);
       return toast.error("Sessão expirada");
     }
-    const { error } = await supabase.from("production_updates" as any).insert({
+    const { error } = await supabase.from("production_updates").insert({
       order_id: order.id,
       author_id: auth.user.id,
       status,
       activity: activity.trim(),
       note: note.trim() || null,
       progress,
-    } as any);
+    });
     setSaving(false);
     if (error) return toast.error(error.message);
     toast.success("Atualização registrada");
@@ -93,7 +99,7 @@ export function ProductionUpdateDialog({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <Label>Etapa</Label>
-              <Select value={status} onValueChange={setStatus}>
+              <Select value={status} onValueChange={(v) => setStatus(v as ProductionStatus)}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>

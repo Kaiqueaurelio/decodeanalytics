@@ -9,8 +9,50 @@ import { Badge } from "@/components/ui/badge";
 import { brl, fmtDate, fmtDateTime } from "@/lib/format";
 import { generateClosureReceiptPDF } from "@/lib/pdf";
 import { useCompanyInfo } from "@/hooks/useCompanyInfo";
-import { Printer, Download, Wallet, ArrowDownCircle, ArrowUpCircle, AlertTriangle, CheckCircle2, Sparkles, MinusCircle, Loader2 } from "lucide-react";
+import {
+  Printer,
+  Download,
+  Wallet,
+  ArrowDownCircle,
+  ArrowUpCircle,
+  AlertTriangle,
+  CheckCircle2,
+  Sparkles,
+  MinusCircle,
+  Loader2,
+} from "lucide-react";
 import { toast } from "sonner";
+import type { Json, Tables } from "@/integrations/supabase/types";
+import { errorMessage, isRecord } from "@/lib/utils";
+
+type ClosureByMethod = {
+  cash?: number;
+  pix?: number;
+  debit?: number;
+  credit?: number;
+  other?: number;
+};
+
+type ClosureRow = Omit<Tables<"cash_closures">, "by_method"> & {
+  by_method: ClosureByMethod;
+};
+
+/** Narrows the Json `by_method` column to numeric payment totals. */
+function parseByMethod(value: Json): ClosureByMethod {
+  if (!isRecord(value)) return {};
+  const num = (v: unknown): number | undefined => {
+    if (typeof v !== "number" && typeof v !== "string") return undefined;
+    const n = Number(v);
+    return Number.isNaN(n) ? undefined : n;
+  };
+  return {
+    cash: num(value.cash),
+    pix: num(value.pix),
+    debit: num(value.debit),
+    credit: num(value.credit),
+    other: num(value.other),
+  };
+}
 
 export const Route = createFileRoute("/_authenticated/closures")({ component: ClosuresPage });
 
@@ -24,13 +66,13 @@ function ClosuresPage() {
     queryKey: ["cash_closures"],
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("cash_closures" as any)
+        .from("cash_closures")
         .select("*")
         .order("closure_date", { ascending: false })
         .order("closed_at", { ascending: false })
         .limit(120);
       if (error) throw error;
-      return (data ?? []) as any[];
+      return (data ?? []).map((c): ClosureRow => ({ ...c, by_method: parseByMethod(c.by_method) }));
     },
   });
 
@@ -41,14 +83,16 @@ function ClosuresPage() {
     autoCloseMissingDays()
       .then((n) => {
         if (n > 0) {
-          toast.success(`${n} fechamento${n > 1 ? "s" : ""} automático${n > 1 ? "s" : ""} gerado${n > 1 ? "s" : ""}.`);
+          toast.success(
+            `${n} fechamento${n > 1 ? "s" : ""} automático${n > 1 ? "s" : ""} gerado${n > 1 ? "s" : ""}.`,
+          );
           qc.invalidateQueries({ queryKey: ["cash_closures"] });
         }
       })
       .catch((err) => console.error("[auto-close]", err));
   }, [qc]);
 
-  async function downloadPdf(c: any) {
+  async function downloadPdf(c: ClosureRow) {
     try {
       setDownloadingId(c.id || c.closure_date);
       await generateClosureReceiptPDF({
@@ -62,15 +106,15 @@ function ClosuresPage() {
         closure: c,
       });
       toast.success("Comprovante PDF baixado com sucesso!");
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("[downloadPdf] error", err);
-      toast.error(err?.message || "Erro ao gerar PDF.");
+      toast.error(errorMessage(err) || "Erro ao gerar PDF.");
     } finally {
       setDownloadingId(null);
     }
   }
 
-  function printOne(c: any) {
+  function printOne(c: ClosureRow) {
     const m = c.by_method || {};
     const escapeHtml = (value: unknown) =>
       String(value ?? "").replace(/[&<>"']/g, (character) => {
@@ -130,9 +174,9 @@ function ClosuresPage() {
 
   // Só mantém 1 registro por dia na visualização (o mais recente/manual). Isto
   // deixa o histórico sequencial e limpo mesmo quando o operador refaz um fechamento.
-  const byDay = new Map<string, any>();
+  const byDay = new Map<string, ClosureRow>();
   (data ?? []).forEach((c) => {
-    const key = c.closure_date as string;
+    const key = c.closure_date;
     const existing = byDay.get(key);
     if (!existing) {
       byDay.set(key, c);
@@ -149,7 +193,7 @@ function ClosuresPage() {
     }
   });
   const sorted = Array.from(byDay.values()).sort((a, b) =>
-    (b.closure_date as string).localeCompare(a.closure_date as string),
+    b.closure_date.localeCompare(a.closure_date),
   );
 
   return (
@@ -157,7 +201,8 @@ function ClosuresPage() {
       <div>
         <h1 className="text-2xl font-bold text-primary">Fechamentos de Caixa</h1>
         <p className="text-sm text-muted-foreground">
-          Histórico sequencial dos fechamentos do PDV. Dias esquecidos são fechados automaticamente ao abrir esta tela.
+          Histórico sequencial dos fechamentos do PDV. Dias esquecidos são fechados automaticamente
+          ao abrir esta tela.
         </p>
       </div>
 
@@ -186,19 +231,37 @@ function ClosuresPage() {
                 <div className="flex flex-col items-end gap-1">
                   {isAuto && (
                     <Badge variant="outline" className="border-sky-200 bg-sky-50 text-sky-700">
-                      <Sparkles className="w-3 h-3 mr-1" />Automático
+                      <Sparkles className="w-3 h-3 mr-1" />
+                      Automático
                     </Badge>
                   )}
                   {isEmpty ? (
-                    <Badge variant="outline" className="border-slate-200 bg-slate-50 text-slate-600">
-                      <MinusCircle className="w-3 h-3 mr-1" />Sem movimento
+                    <Badge
+                      variant="outline"
+                      className="border-slate-200 bg-slate-50 text-slate-600"
+                    >
+                      <MinusCircle className="w-3 h-3 mr-1" />
+                      Sem movimento
                     </Badge>
                   ) : (
-                    <Badge variant="outline" className={ok ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-amber-200 bg-amber-50 text-amber-800"}>
+                    <Badge
+                      variant="outline"
+                      className={
+                        ok
+                          ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                          : "border-amber-200 bg-amber-50 text-amber-800"
+                      }
+                    >
                       {ok ? (
-                        <><CheckCircle2 className="w-3 h-3 mr-1" />Bate</>
+                        <>
+                          <CheckCircle2 className="w-3 h-3 mr-1" />
+                          Bate
+                        </>
                       ) : (
-                        <><AlertTriangle className="w-3 h-3 mr-1" />Diferença</>
+                        <>
+                          <AlertTriangle className="w-3 h-3 mr-1" />
+                          Diferença
+                        </>
                       )}
                     </Badge>
                   )}
@@ -207,11 +270,17 @@ function ClosuresPage() {
 
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <div className="rounded-lg bg-emerald-50 p-2">
-                  <div className="flex items-center gap-1 text-emerald-700"><ArrowDownCircle className="w-3 h-3" />Entradas</div>
+                  <div className="flex items-center gap-1 text-emerald-700">
+                    <ArrowDownCircle className="w-3 h-3" />
+                    Entradas
+                  </div>
                   <p className="font-bold font-mono">{brl(c.total_in)}</p>
                 </div>
                 <div className="rounded-lg bg-red-50 p-2">
-                  <div className="flex items-center gap-1 text-red-700"><ArrowUpCircle className="w-3 h-3" />Saídas</div>
+                  <div className="flex items-center gap-1 text-red-700">
+                    <ArrowUpCircle className="w-3 h-3" />
+                    Saídas
+                  </div>
                   <p className="font-bold font-mono">{brl(c.total_out)}</p>
                 </div>
               </div>
@@ -229,12 +298,16 @@ function ClosuresPage() {
                 <Row label="Contado" value={c.counted_cash} muted />
                 <div className="flex justify-between font-bold pt-1">
                   <span>Diferença</span>
-                  <span className={ok ? "text-emerald-700" : "text-amber-700"}>{brl(c.difference)}</span>
+                  <span className={ok ? "text-emerald-700" : "text-amber-700"}>
+                    {brl(c.difference)}
+                  </span>
                 </div>
               </div>
 
               {c.notes && (
-                <p className="text-xs text-muted-foreground italic border-l-2 border-slate-200 pl-2">{c.notes}</p>
+                <p className="text-xs text-muted-foreground italic border-l-2 border-slate-200 pl-2">
+                  {c.notes}
+                </p>
               )}
 
               <div className="grid grid-cols-2 gap-2 pt-1">

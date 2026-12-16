@@ -1,4 +1,4 @@
-import { cn } from "@/lib/utils";
+import { cn, errorMessage } from "@/lib/utils";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, useMemo } from "react";
@@ -11,10 +11,33 @@ import { Card } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, FileSpreadsheet, Download, Upload, Repeat, Search, Layers } from "lucide-react";
+import {
+  Plus,
+  Pencil,
+  Trash2,
+  FileSpreadsheet,
+  Download,
+  Upload,
+  Repeat,
+  Search,
+  Layers,
+} from "lucide-react";
 import { brl, SERVICE_CATEGORIES } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/services")({ component: ServicesPage });
@@ -161,7 +184,7 @@ function ServicesPage() {
       const buf = await file.arrayBuffer();
       const wb = XLSX.read(buf, { type: "array" });
       const ws = wb.Sheets[wb.SheetNames[0]];
-      const rows = XLSX.utils.sheet_to_json<any>(ws, { defval: "" });
+      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: "" });
       if (!rows.length) {
         toast.error("Planilha vazia");
         return;
@@ -182,9 +205,13 @@ function ServicesPage() {
             .replace(/[^0-9,.-]/g, "")
             .replace(/\./g, "")
             .replace(",", ".");
-          const rawBilling = String(get("billing_type", "tipo_cobranca", "tipo", "modalidade") ?? "").toLowerCase();
+          const rawBilling = String(
+            get("billing_type", "tipo_cobranca", "tipo", "modalidade") ?? "",
+          ).toLowerCase();
           const billing_type =
-            rawBilling.includes("mensal") || rawBilling.includes("assinatura") || rawBilling.includes("recorrente")
+            rawBilling.includes("mensal") ||
+            rawBilling.includes("assinatura") ||
+            rawBilling.includes("recorrente")
               ? "assinatura_mensal"
               : "avulso";
 
@@ -193,13 +220,16 @@ function ServicesPage() {
             category,
             description: String(get("description", "descrição", "descricao") ?? "") || null,
             base_price: Number(rawPrice) || 0,
-            unit: String(get("unit", "unidade") ?? (billing_type === "assinatura_mensal" ? "mês" : "un")) || "un",
+            unit:
+              String(
+                get("unit", "unidade") ?? (billing_type === "assinatura_mensal" ? "mês" : "un"),
+              ) || "un",
             default_deadline_days: Number(get("default_deadline_days", "prazo", "dias")) || 3,
             billing_type,
             active: String(get("active", "ativo") ?? "true").toLowerCase() !== "false",
           };
         })
-        .filter(Boolean) as any[];
+        .filter((row): row is NonNullable<typeof row> => row !== null);
       if (!payload.length) {
         toast.error("Nenhuma linha válida (precisa coluna 'nome').");
         return;
@@ -211,8 +241,8 @@ function ServicesPage() {
       }
       toast.success(`${payload.length} produto(s) exportado(s)`);
       qc.invalidateQueries({ queryKey: ["services"] });
-    } catch (err: any) {
-      toast.error("Erro ao ler planilha: " + err.message);
+    } catch (err) {
+      toast.error("Erro ao ler planilha: " + errorMessage(err));
     } finally {
       setImporting(false);
       if (fileRef.current) fileRef.current.value = "";
@@ -238,7 +268,9 @@ function ServicesPage() {
         </Card>
         <Card className="p-4 border-border/60">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold uppercase text-muted-foreground">Serviços Avulsos</p>
+            <p className="text-xs font-semibold uppercase text-muted-foreground">
+              Serviços Avulsos
+            </p>
             <Layers className="w-4 h-4 text-muted-foreground" />
           </div>
           <p className="mt-1 text-2xl font-bold">{avulsoCount}</p>
@@ -257,7 +289,10 @@ function ServicesPage() {
               className="pl-9"
             />
           </div>
-          <Tabs value={billingFilter} onValueChange={(v) => setBillingFilter(v as any)}>
+          <Tabs
+            value={billingFilter}
+            onValueChange={(v) => setBillingFilter(v as "todos" | "avulso" | "assinatura")}
+          >
             <TabsList>
               <TabsTrigger value="todos">Todos</TabsTrigger>
               <TabsTrigger value="assinatura">Assinaturas</TabsTrigger>
@@ -283,7 +318,12 @@ function ServicesPage() {
           <Button variant="outline" size="sm" onClick={exportCurrent}>
             <Upload className="w-4 h-4 mr-1" /> Exportar
           </Button>
-          <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()} disabled={importing}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => fileRef.current?.click()}
+            disabled={importing}
+          >
             <FileSpreadsheet className="w-4 h-4 mr-1" /> {importing ? "Importando..." : "Importar"}
           </Button>
           <Dialog
@@ -349,7 +389,8 @@ function ServicesPage() {
                         <span>Assinatura Recorrente Mensal</span>
                       </div>
                       <p className="text-xs text-muted-foreground">
-                        Marque se este serviço possui mensalidade fixa e gera cobrança recorrente em contratos.
+                        Marque se este serviço possui mensalidade fixa e gera cobrança recorrente em
+                        contratos.
                       </p>
                     </div>
                     <Switch
@@ -359,14 +400,18 @@ function ServicesPage() {
                         setEdit({
                           ...edit,
                           billing_type: newBilling,
-                          unit: checked && (!edit?.unit || edit?.unit === "un") ? "mês" : edit?.unit,
+                          unit:
+                            checked && (!edit?.unit || edit?.unit === "un") ? "mês" : edit?.unit,
                         });
                       }}
                     />
                   </div>
                   {isRecurring(edit?.billing_type) && (
                     <div className="pt-1">
-                      <Badge variant="outline" className="bg-primary/10 text-primary border-primary/30 text-xs">
+                      <Badge
+                        variant="outline"
+                        className="bg-primary/10 text-primary border-primary/30 text-xs"
+                      >
                         ✓ Cobrança Mensal Vinculável a Contratos (/contracts)
                       </Badge>
                     </div>
@@ -385,7 +430,9 @@ function ServicesPage() {
 
                 <div className="grid grid-cols-3 gap-2">
                   <div>
-                    <Label>{isRecurring(edit?.billing_type) ? "Valor mensal *" : "Preço base *"}</Label>
+                    <Label>
+                      {isRecurring(edit?.billing_type) ? "Valor mensal *" : "Preço base *"}
+                    </Label>
                     <Input
                       type="number"
                       step="0.01"
@@ -407,7 +454,9 @@ function ServicesPage() {
                     <Input
                       type="number"
                       value={edit?.default_deadline_days ?? 3}
-                      onChange={(e) => setEdit({ ...edit, default_deadline_days: Number(e.target.value) })}
+                      onChange={(e) =>
+                        setEdit({ ...edit, default_deadline_days: Number(e.target.value) })
+                      }
                     />
                   </div>
                 </div>
@@ -442,7 +491,10 @@ function ServicesPage() {
                       {s.category}
                     </span>
                     {recurring ? (
-                      <Badge variant="outline" className="bg-primary/10 text-primary border-primary/30 text-xs flex items-center gap-1">
+                      <Badge
+                        variant="outline"
+                        className="bg-primary/10 text-primary border-primary/30 text-xs flex items-center gap-1"
+                      >
                         <Repeat className="w-3 h-3" /> Mensal
                       </Badge>
                     ) : (
@@ -450,7 +502,14 @@ function ServicesPage() {
                         Avulso
                       </Badge>
                     )}
-                    <span className={cn("text-xs font-semibold px-1.5 py-0.5 rounded", s.active ? "text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40" : "text-muted-foreground bg-muted")}>
+                    <span
+                      className={cn(
+                        "text-xs font-semibold px-1.5 py-0.5 rounded",
+                        s.active
+                          ? "text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40"
+                          : "text-muted-foreground bg-muted",
+                      )}
+                    >
                       {s.active ? "Ativo" : "Inativo"}
                     </span>
                   </div>
@@ -459,7 +518,9 @@ function ServicesPage() {
                   <div className="font-mono font-bold text-primary text-base">
                     {brl(s.base_price)}
                   </div>
-                  <span className="text-[11px] text-muted-foreground">/{s.unit || (recurring ? "mês" : "un")}</span>
+                  <span className="text-[11px] text-muted-foreground">
+                    /{s.unit || (recurring ? "mês" : "un")}
+                  </span>
                 </div>
               </div>
 
@@ -563,7 +624,9 @@ function ServicesPage() {
                       ) : (
                         <div className="font-mono font-medium">
                           {brl(s.base_price)}
-                          <span className="text-xs text-muted-foreground ml-1">/ {s.unit || "un"}</span>
+                          <span className="text-xs text-muted-foreground ml-1">
+                            / {s.unit || "un"}
+                          </span>
                         </div>
                       )}
                     </td>

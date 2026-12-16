@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import type { TablesInsert } from "@/integrations/supabase/types";
 
 // Local date helpers (Brazil timezone offset already handled by system clock)
 function toIsoDate(d: Date) {
@@ -40,12 +41,12 @@ export async function autoCloseMissingDays(): Promise<number> {
   const yesterdayIso = addDays(todayIso, -1);
 
   // Reference start: dia após o último fechamento OU primeira entrada.
-  const { data: lastClosure } = (await supabase
-    .from("cash_closures" as any)
+  const { data: lastClosure } = await supabase
+    .from("cash_closures")
     .select("closure_date")
     .order("closure_date", { ascending: false })
     .limit(1)
-    .maybeSingle()) as { data: { closure_date: string } | null };
+    .maybeSingle();
 
   let startDate: string | null = null;
   if (lastClosure?.closure_date) {
@@ -57,7 +58,7 @@ export async function autoCloseMissingDays(): Promise<number> {
       .order("entry_date", { ascending: true })
       .limit(1)
       .maybeSingle();
-    startDate = (firstEntry?.entry_date as string) || null;
+    startDate = firstEntry?.entry_date || null;
   }
 
   if (!startDate || startDate > yesterdayIso) return 0;
@@ -68,11 +69,11 @@ export async function autoCloseMissingDays(): Promise<number> {
 
   // Dias já fechados na janela (pode acontecer se o app foi aberto por vários usuários).
   const { data: existing } = await supabase
-    .from("cash_closures" as any)
+    .from("cash_closures")
     .select("closure_date")
     .gte("closure_date", startDate)
     .lte("closure_date", yesterdayIso);
-  const closed = new Set<string>((existing ?? []).map((r: any) => r.closure_date));
+  const closed = new Set<string>((existing ?? []).map((r) => r.closure_date));
 
   // Movimento por dia na janela.
   const { data: entries } = await supabase
@@ -82,11 +83,16 @@ export async function autoCloseMissingDays(): Promise<number> {
     .lte("entry_date", yesterdayIso);
 
   const days = new Map<string, DayBucket>();
-  (entries ?? []).forEach((e: any) => {
-    const d = e.entry_date as string;
+  (entries ?? []).forEach((e) => {
+    const d = e.entry_date;
     let b = days.get(d);
     if (!b) {
-      b = { total_in: 0, total_out: 0, by_method: { cash: 0, pix: 0, debit: 0, credit: 0, other: 0 }, entries_count: 0 };
+      b = {
+        total_in: 0,
+        total_out: 0,
+        by_method: { cash: 0, pix: 0, debit: 0, credit: 0, other: 0 },
+        entries_count: 0,
+      };
       days.set(d, b);
     }
     const amt = Number(e.amount || 0);
@@ -100,16 +106,15 @@ export async function autoCloseMissingDays(): Promise<number> {
     }
   });
 
-  const rows: any[] = [];
+  const rows: TablesInsert<"cash_closures">[] = [];
   for (let d = startDate; d <= yesterdayIso; d = addDays(d, 1)) {
     if (closed.has(d)) continue;
-    const b: DayBucket =
-      days.get(d) ?? {
-        total_in: 0,
-        total_out: 0,
-        by_method: { cash: 0, pix: 0, debit: 0, credit: 0, other: 0 },
-        entries_count: 0,
-      };
+    const b: DayBucket = days.get(d) ?? {
+      total_in: 0,
+      total_out: 0,
+      by_method: { cash: 0, pix: 0, debit: 0, credit: 0, other: 0 },
+      entries_count: 0,
+    };
     const cashExpected = b.by_method.cash || 0;
     rows.push({
       closure_date: d,
@@ -122,13 +127,16 @@ export async function autoCloseMissingDays(): Promise<number> {
       total_out: b.total_out,
       by_method: b.by_method,
       entries_count: b.entries_count,
-      notes: b.entries_count === 0 ? "Fechamento automático — sem movimento" : "Fechamento automático de fim de dia",
+      notes:
+        b.entries_count === 0
+          ? "Fechamento automático — sem movimento"
+          : "Fechamento automático de fim de dia",
     });
   }
 
   if (!rows.length) return 0;
 
-  const { error } = await supabase.from("cash_closures" as any).insert(rows);
+  const { error } = await supabase.from("cash_closures").insert(rows);
   if (error) {
     console.error("[autoCloseMissingDays] insert failed", error);
     return 0;

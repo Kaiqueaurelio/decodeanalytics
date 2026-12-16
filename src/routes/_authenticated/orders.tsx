@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import type { Database, Tables } from "@/integrations/supabase/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -61,6 +62,9 @@ export const Route = createFileRoute("/_authenticated/orders")({
   component: OrdersPage,
 });
 
+type LifecycleTab = "todas" | "producao" | "concluidas" | "arquivadas";
+type ProductionStatus = Database["public"]["Enums"]["production_status"];
+
 function OrdersPage() {
   const qc = useQueryClient();
   const [segment, setSegment] = useState("all");
@@ -72,20 +76,18 @@ function OrdersPage() {
   const [paymentStatus, setPaymentStatus] = useState("all");
   const [deadlineFilter, setDeadlineFilter] = useState("all");
   const [responsibleFilter, setResponsibleFilter] = useState("all");
-  const [lifecycleTab, setLifecycleTab] = useState<
-    "todas" | "producao" | "concluidas" | "arquivadas"
-  >("todas");
+  const [lifecycleTab, setLifecycleTab] = useState<LifecycleTab>("todas");
 
   const { data: rawOrders } = useQuery({
     queryKey: ["orders", showCompleted, lifecycleTab],
     queryFn: async () => {
       let q = supabase
-        .from("orders" as any)
+        .from("orders")
         .select(
           "*, clients(name), assignee:profiles!orders_assigned_to_fkey(name:full_name,email), service_contracts(number, title)",
         )
         .order("created_at", { ascending: false })
-        .limit(200) as any;
+        .limit(200);
       // If a lifecycle tab targets concluídas/arquivadas we must include them
       const forceAll = lifecycleTab !== "todas" && lifecycleTab !== "producao";
       if (!showCompleted && !forceAll) {
@@ -93,14 +95,17 @@ function OrdersPage() {
       }
       const { data, error } = await q;
       if (error) throw error;
-      return (data ?? []) as any[];
+      return data ?? [];
     },
   });
 
   const { data: team } = useQuery({
     queryKey: ["profiles-team"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("profiles").select("id,name:full_name,email").order("full_name");
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("id,name:full_name,email")
+        .order("full_name");
       if (error) throw error;
       return data ?? [];
     },
@@ -112,7 +117,7 @@ function OrdersPage() {
     const todayIso = toIsoDate();
     const nextWeekIso = addIsoDays(todayIso, 7);
 
-    return rows.filter((r: any) => {
+    return rows.filter((r) => {
       const matchesSearch =
         !term ||
         (r.clients?.name ?? "").toLowerCase().includes(term) ||
@@ -180,14 +185,14 @@ function OrdersPage() {
     return {
       todas: rows.length,
       producao: rows.filter(
-        (r: any) =>
+        (r) =>
           r.production_status !== "entregue" &&
           r.production_status !== "cancelado" &&
           r.production_status !== "pausado",
       ).length,
-      concluidas: rows.filter((r: any) => r.production_status === "entregue").length,
+      concluidas: rows.filter((r) => r.production_status === "entregue").length,
       arquivadas: rows.filter(
-        (r: any) => r.production_status === "cancelado" || r.production_status === "pausado",
+        (r) => r.production_status === "cancelado" || r.production_status === "pausado",
       ).length,
     };
   }, [rawOrders]);
@@ -195,14 +200,13 @@ function OrdersPage() {
   const deadlineCounts = useMemo(() => {
     const rows = rawOrders ?? [];
     const openOs = rows.filter(
-      (r: any) => r.production_status !== "entregue" && r.production_status !== "cancelado",
+      (r) => r.production_status !== "entregue" && r.production_status !== "cancelado",
     );
     return {
-      atrasado: openOs.filter((r: any) => isOverdue(r)).length,
-      no_prazo: openOs.filter((r: any) => !!r.deadline && !isOverdue(r)).length,
-      sem_prazo: openOs.filter((r: any) => !r.deadline).length,
+      atrasado: openOs.filter((r) => isOverdue(r)).length,
+      no_prazo: openOs.filter((r) => !!r.deadline && !isOverdue(r)).length,
+      sem_prazo: openOs.filter((r) => !r.deadline).length,
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rawOrders]);
 
   const activeChips: { key: string; label: string; onClear: () => void }[] = [];
@@ -250,8 +254,8 @@ function OrdersPage() {
     const name =
       responsibleFilter === "unassigned"
         ? "Sem responsável"
-        : (team ?? []).find((m: any) => m.id === responsibleFilter)?.name ||
-          (team ?? []).find((m: any) => m.id === responsibleFilter)?.email ||
+        : (team ?? []).find((m) => m.id === responsibleFilter)?.name ||
+          (team ?? []).find((m) => m.id === responsibleFilter)?.email ||
           "Responsável";
     activeChips.push({
       key: "resp",
@@ -275,17 +279,17 @@ function OrdersPage() {
     qc.invalidateQueries({ queryKey: ["orders"] });
   }
 
-  async function quickStatus(id: string, number: number, status: string, label: string) {
+  async function quickStatus(id: string, number: number, status: ProductionStatus, label: string) {
     const { error } = await supabase
       .from("orders")
-      .update({ production_status: status as any })
+      .update({ production_status: status })
       .eq("id", id);
     if (error) return toast.error(error.message);
     toast.success(`OS #${number} ${label}`);
     qc.invalidateQueries({ queryKey: ["orders"] });
   }
 
-  function isOverdue(o: any) {
+  function isOverdue(o: Pick<Tables<"orders">, "deadline" | "production_status">) {
     return (
       typeof o.deadline === "string" &&
       o.deadline < toIsoDate() &&
@@ -380,7 +384,7 @@ function OrdersPage() {
             <SelectContent>
               <SelectItem value="all">Todos os responsáveis</SelectItem>
               <SelectItem value="unassigned">Sem responsável</SelectItem>
-              {(team ?? []).map((m: any) => (
+              {(team ?? []).map((m) => (
                 <SelectItem key={m.id} value={m.id}>
                   {m.name || m.email}
                 </SelectItem>
@@ -406,7 +410,7 @@ function OrdersPage() {
           </Button>
         ))}
       </div>
-      <Tabs value={lifecycleTab} onValueChange={(v) => setLifecycleTab(v as any)}>
+      <Tabs value={lifecycleTab} onValueChange={(v) => setLifecycleTab(v as LifecycleTab)}>
         <TabsList className="h-auto w-full flex-wrap justify-start gap-1 sm:w-auto">
           <TabsTrigger value="todas" className="text-xs">
             Todas <span className="ml-1 text-muted-foreground">({counts.todas})</span>
@@ -520,7 +524,7 @@ function OrdersPage() {
       )}
       {/* Lista em cards touch-friendly para Mobile */}
       <div className="grid gap-3 sm:hidden">
-        {(filtered ?? []).map((o: any) => (
+        {(filtered ?? []).map((o) => (
           <Card key={o.id} className="p-4 space-y-3">
             <div className="flex items-start justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -571,7 +575,9 @@ function OrdersPage() {
               </div>
               <div className="col-span-2">
                 <div className="flex items-center justify-between text-[11px] text-muted-foreground mb-1">
-                  <span>Responsável: {o.assignee?.name || o.assignee?.email || "Sem responsável"}</span>
+                  <span>
+                    Responsável: {o.assignee?.name || o.assignee?.email || "Sem responsável"}
+                  </span>
                   <span>{o.progress || 0}%</span>
                 </div>
                 <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
@@ -583,7 +589,9 @@ function OrdersPage() {
             <div className="flex items-center justify-between pt-2 border-t border-border/60">
               <div>
                 <span className="text-[11px] text-muted-foreground block">Total</span>
-                <span className="font-mono font-bold text-base text-foreground">{brl(o.total)}</span>
+                <span className="font-mono font-bold text-base text-foreground">
+                  {brl(o.total)}
+                </span>
               </div>
               <div className="flex items-center gap-1">
                 {o.production_status !== "em_producao" &&
@@ -666,7 +674,7 @@ function OrdersPage() {
               </tr>
             </thead>
             <tbody>
-              {(filtered ?? []).map((o: any) => (
+              {(filtered ?? []).map((o) => (
                 <tr key={o.id} className="border-t hover:bg-muted/30">
                   <td className="p-3 font-mono">#{o.number}</td>
                   <td className="p-3 font-medium">

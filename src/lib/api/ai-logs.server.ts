@@ -1,5 +1,7 @@
 // Registra eventos e falhas do gateway de IA em ai_provider_logs.
 // Roda apenas em servidor (usa supabaseAdmin para bypass de RLS).
+import type { Json } from "@/integrations/supabase/types";
+import { isRecord } from "@/lib/utils";
 
 export type AiLogInput = {
   provider: string;
@@ -13,43 +15,62 @@ export type AiLogInput = {
   duration_ms?: number;
   user_id?: string | null;
   ip?: string | null;
-  extra?: Record<string, unknown>;
+  extra?: Record<string, Json>;
 };
 
-export function classifyAiError(err: any): {
+function prop(value: unknown, key: string): unknown {
+  return isRecord(value) ? value[key] : undefined;
+}
+
+function numberProp(value: unknown, key: string): number | undefined {
+  const found = prop(value, key);
+  return typeof found === "number" ? found : undefined;
+}
+
+export function classifyAiError(err: unknown): {
   http_status?: number;
   error_type: string;
   error_message: string;
 } {
+  const cause = prop(err, "cause");
   const raw =
-    err?.responseBody ??
-    err?.cause?.responseBody ??
-    err?.data?.error?.message ??
-    err?.message ??
+    prop(err, "responseBody") ??
+    prop(cause, "responseBody") ??
+    prop(prop(prop(err, "data"), "error"), "message") ??
+    prop(err, "message") ??
     String(err);
-  const message = typeof raw === "string" ? raw.slice(0, 1000) : JSON.stringify(raw).slice(0, 1000);
+  const message =
+    typeof raw === "string"
+      ? raw.slice(0, 1000)
+      : (JSON.stringify(raw) ?? String(raw)).slice(0, 1000);
   const status: number | undefined =
-    err?.statusCode ??
-    err?.status ??
-    err?.response?.status ??
-    err?.cause?.statusCode ??
+    numberProp(err, "statusCode") ??
+    numberProp(err, "status") ??
+    numberProp(prop(err, "response"), "status") ??
+    numberProp(cause, "statusCode") ??
     undefined;
 
   let type = "unknown";
-  const name = String(err?.name ?? "").toLowerCase();
+  const code = prop(err, "code");
+  const name = String(prop(err, "name") ?? "").toLowerCase();
   const msgLower = String(message).toLowerCase();
 
   if (name.includes("abort") || msgLower.includes("timeout") || msgLower.includes("timed out")) {
     type = "timeout";
   } else if (
-    err?.code === "ECONNRESET" ||
-    err?.code === "ENOTFOUND" ||
-    err?.code === "ECONNREFUSED" ||
+    code === "ECONNRESET" ||
+    code === "ENOTFOUND" ||
+    code === "ECONNREFUSED" ||
     msgLower.includes("network") ||
     msgLower.includes("fetch failed")
   ) {
     type = "network";
-  } else if (status === 401 || status === 403 || msgLower.includes("unauthorized") || msgLower.includes("api key")) {
+  } else if (
+    status === 401 ||
+    status === 403 ||
+    msgLower.includes("unauthorized") ||
+    msgLower.includes("api key")
+  ) {
     type = "auth";
   } else if (status === 429 || msgLower.includes("rate limit")) {
     type = "rate_limit";
@@ -67,7 +88,7 @@ export function classifyAiError(err: any): {
 export async function logAiEvent(input: AiLogInput): Promise<void> {
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    await supabaseAdmin.from("ai_provider_logs" as any).insert({
+    await supabaseAdmin.from("ai_provider_logs").insert({
       provider: input.provider,
       model: input.model ?? null,
       endpoint: input.endpoint,
@@ -79,7 +100,7 @@ export async function logAiEvent(input: AiLogInput): Promise<void> {
       duration_ms: input.duration_ms ?? null,
       user_id: input.user_id ?? null,
       ip: input.ip ?? null,
-      extra: (input.extra as any) ?? null,
+      extra: input.extra ?? null,
     });
   } catch (e) {
     // Nunca deixar log de erro quebrar a resposta principal.

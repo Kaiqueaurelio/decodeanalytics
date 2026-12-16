@@ -22,7 +22,7 @@ import remarkGfm from "remark-gfm";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { cn } from "@/lib/utils";
+import { cn, isRecord } from "@/lib/utils";
 import { ellaChat } from "@/lib/api/ella.functions";
 import { EllaAvatar } from "@/components/EllaAvatar";
 
@@ -30,7 +30,7 @@ export const Route = createFileRoute("/_authenticated/ella")({
   component: EllaPage,
 });
 
-type ToolActivity = { name: string; input: any; output: any };
+type ToolActivity = { name: string; input: unknown; output: unknown };
 type Attachment = {
   name: string;
   mimeType: string;
@@ -141,7 +141,7 @@ const TOOL_LABELS: Record<string, string> = {
 
 function ToolChip({ t }: { t: ToolActivity }) {
   const [open, setOpen] = useState(false);
-  const isErr = t.output && typeof t.output === "object" && (t.output as any).error;
+  const isErr = isRecord(t.output) && Boolean(t.output.error);
   return (
     <div
       className={cn(
@@ -323,7 +323,7 @@ function EllaPage() {
     setAttachments([]);
     setLoading(true);
     try {
-      const data: any = await chat({
+      const data = (await chat({
         data: {
           message: content || "Realize a análise técnica dos arquivos anexados.",
           conversationHistory: history,
@@ -333,7 +333,7 @@ function EllaPage() {
             dataBase64: a.dataBase64,
           })),
         },
-      });
+      })) as { response: string; toolActivity: ToolActivity[] };
       setMessages((prev) => [
         ...prev,
         {
@@ -383,20 +383,33 @@ function EllaPage() {
         >
           <Wrench className="h-4 w-4" />
           <span className="hidden sm:inline">Ações rápidas</span>
-          <ChevronDown className={cn("h-4 w-4 transition-transform", quickActionsOpen && "rotate-180")} />
+          <ChevronDown
+            className={cn("h-4 w-4 transition-transform", quickActionsOpen && "rotate-180")}
+          />
         </Button>
       </header>
 
       {quickActionsOpen && (
-        <section id="ella-admin-quick-actions" className="shrink-0 space-y-3 rounded-xl border bg-muted/20 p-3 sm:p-4">
+        <section
+          id="ella-admin-quick-actions"
+          className="shrink-0 space-y-3 rounded-xl border bg-muted/20 p-3 sm:p-4"
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-semibold">Central de ações da administradora</h2>
-              <p className="text-xs text-muted-foreground">Escolha uma área ou envie uma sugestão pronta para a Ella.</p>
+              <p className="text-xs text-muted-foreground">
+                Escolha uma área ou envie uma sugestão pronta para a Ella.
+              </p>
             </div>
-            <span className="rounded-full bg-primary/10 px-2 py-1 text-[11px] font-medium text-primary">Uso interno</span>
+            <span className="rounded-full bg-primary/10 px-2 py-1 text-[11px] font-medium text-primary">
+              Uso interno
+            </span>
           </div>
-          <div className="flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Categorias de ações da Ella">
+          <div
+            className="flex gap-1.5 overflow-x-auto pb-1"
+            role="tablist"
+            aria-label="Categorias de ações da Ella"
+          >
             {QUICK_ACTION_GROUPS.map((group) => (
               <button
                 key={group.id}
@@ -416,7 +429,10 @@ function EllaPage() {
             ))}
           </div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="tabpanel">
-            {(QUICK_ACTION_GROUPS.find((group) => group.id === quickActionGroup) ?? QUICK_ACTION_GROUPS[0]).actions.map((action) => (
+            {(
+              QUICK_ACTION_GROUPS.find((group) => group.id === quickActionGroup) ??
+              QUICK_ACTION_GROUPS[0]
+            ).actions.map((action) => (
               <button
                 key={action}
                 type="button"
@@ -505,8 +521,6 @@ function EllaPage() {
         )}
         <div ref={endRef} />
       </div>
-
-
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-2 pt-2 border-t">
         {attachments.length > 0 && (

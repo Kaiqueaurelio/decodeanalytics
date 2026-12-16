@@ -32,10 +32,7 @@ function detectPlatform(): string {
   return "desktop";
 }
 
-export function emitAuthTelemetry(
-  event: AuthTelemetryEvent,
-  extra: Record<string, unknown> = {},
-) {
+export function emitAuthTelemetry(event: AuthTelemetryEvent, extra: Record<string, unknown> = {}) {
   if (typeof window === "undefined") return;
   const vv = window.visualViewport;
   const detail: AuthTelemetryDetail = {

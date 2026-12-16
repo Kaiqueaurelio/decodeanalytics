@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { CONSENT_VERSION, hasAnalyticsConsent, readCookieConsent, saveCookieConsent } from "./consent";
+import {
+  CONSENT_VERSION,
+  hasAnalyticsConsent,
+  readCookieConsent,
+  saveCookieConsent,
+} from "./consent";
 
 describe("cookie consent", () => {
   it("returns null when no consent is stored (SSR-safe)", () => {

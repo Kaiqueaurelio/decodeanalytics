@@ -1,14 +1,7 @@
 import type { MascotPose } from "./tips";
 
 export type MascotState =
-  | "idle"
-  | "walking"
-  | "running"
-  | "thinking"
-  | "greeting"
-  | "success"
-  | "reaction"
-  | "error";
+  "idle" | "walking" | "running" | "thinking" | "greeting" | "success" | "reaction" | "error";
 
 export interface MascotSignals {
   hasError?: boolean;

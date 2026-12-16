@@ -2,6 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import type { Json } from "@/integrations/supabase/types";
+import { isRecord } from "@/lib/utils";
 
 const TokenSchema = z.object({ token: z.string().min(40).max(80) });
 const SendSchema = z.object({ contractId: z.string().uuid() });
@@ -18,22 +20,72 @@ function hashToken(token: string) {
 
 async function getAdmin() {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  return supabaseAdmin as any;
+  return supabaseAdmin;
+}
+
+/** Shape returned by the get_public_service_contract RPC (jsonb). */
+export type PublicServiceContract = {
+  number: number;
+  version: number;
+  title: string;
+  client_name: string;
+  service_name: string;
+  content: string;
+  amount: number;
+  billing_mode: string;
+  sent_at: string;
+};
+
+function parsePublicServiceContract(value: Json): PublicServiceContract | null {
+  if (!isRecord(value)) return null;
+  const {
+    number,
+    version,
+    title,
+    client_name,
+    service_name,
+    content,
+    amount,
+    billing_mode,
+    sent_at,
+  } = value;
+  if (
+    typeof number !== "number" ||
+    typeof version !== "number" ||
+    typeof title !== "string" ||
+    typeof client_name !== "string" ||
+    typeof service_name !== "string" ||
+    typeof content !== "string" ||
+    typeof amount !== "number" ||
+    typeof billing_mode !== "string" ||
+    typeof sent_at !== "string"
+  ) {
+    return null;
+  }
+  return {
+    number,
+    version,
+    title,
+    client_name,
+    service_name,
+    content,
+    amount,
+    billing_mode,
+    sent_at,
+  };
 }
 
 export const sendServiceContract = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((value: unknown) => SendSchema.parse(value))
   .handler(async ({ data, context }) => {
-    const { data: roles, error: roleError } = await (context.supabase as any)
+    const { data: roles, error: roleError } = await context.supabase
       .from("user_roles")
       .select("role")
       .eq("user_id", context.userId);
     if (
       roleError ||
-      !(roles ?? []).some((row: { role: string }) =>
-        ["administrador", "atendente"].includes(row.role),
-      )
+      !(roles ?? []).some((row) => row.role === "administrador" || row.role === "atendente")
     ) {
       throw new Error("Você não tem permissão para enviar contratos.");
     }
@@ -106,7 +158,7 @@ export const getPublicServiceContract = createServerFn({ method: "GET" })
       p_token_hash: hashToken(data.token),
     });
     if (error) throw new Error("Não foi possível carregar o contrato.");
-    return contract ?? null;
+    return parsePublicServiceContract(contract);
   });
 
 export const respondToPublicServiceContract = createServerFn({ method: "POST" })
@@ -118,8 +170,8 @@ export const respondToPublicServiceContract = createServerFn({ method: "POST" })
     const { data: accepted, error } = await admin.rpc("respond_to_public_service_contract", {
       p_token_hash: hashToken(data.token),
       p_decision: data.decision,
-      p_approval_name: data.decision === "aprovado" ? data.name.trim() : null,
-      p_reason: data.decision === "recusado" ? data.reason.trim() || null : null,
+      p_approval_name: data.decision === "aprovado" ? data.name.trim() : "",
+      p_reason: data.decision === "recusado" ? data.reason.trim() : "",
     });
     if (error) throw new Error("Não foi possível registrar sua resposta.");
     if (!accepted) throw new Error("Este link expirou ou o contrato já recebeu uma resposta.");

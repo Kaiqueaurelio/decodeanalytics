@@ -25,7 +25,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       } else if (window.matchMedia?.("(prefers-color-scheme: dark)").matches) {
         initial = "dark";
       }
-    } catch {}
+    } catch {
+      // localStorage/matchMedia unavailable (privacy mode): keep the default theme.
+    }
     setThemeState(initial);
     applyTheme(initial);
   }, []);
@@ -35,7 +37,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     applyTheme(t);
     try {
       localStorage.setItem(STORAGE_KEY, t);
-    } catch {}
+    } catch {
+      // Persisting the theme is best-effort; the in-memory theme still applies.
+    }
   };
 
   return (

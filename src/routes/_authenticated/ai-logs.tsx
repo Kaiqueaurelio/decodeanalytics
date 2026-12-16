@@ -14,7 +14,8 @@ import {
 } from "@/components/ui/select";
 import { Activity, AlertTriangle, CheckCircle2, RefreshCw, Copy } from "lucide-react";
 import { toast } from "sonner";
-import { cn } from "@/lib/utils";
+import { cn, errorMessage } from "@/lib/utils";
+import type { Json } from "@/integrations/supabase/types";
 import { EllaAvatar } from "@/components/EllaAvatar";
 
 export const Route = createFileRoute("/_authenticated/ai-logs")({
@@ -34,7 +35,7 @@ type LogRow = {
   error_message: string | null;
   duration_ms: number | null;
   ip: string | null;
-  extra: any;
+  extra: Json | null;
 };
 
 const ERROR_LABELS: Record<string, string> = {
@@ -58,7 +59,7 @@ function AiLogsPage() {
     queryKey: ["ai_provider_logs", statusFilter, endpointFilter],
     queryFn: async () => {
       let q = supabase
-        .from("ai_provider_logs" as any)
+        .from("ai_provider_logs")
         .select(
           "id,occurred_at,provider,model,endpoint,trace_id,status,http_status,error_type,error_message,duration_ms,ip,extra",
         )
@@ -89,9 +90,9 @@ function AiLogsPage() {
       setHealth({ status: res.status, ok: res.ok });
       if (res.ok) toast.success("Gateway respondeu 200 OK");
       else toast.error(`Gateway respondeu ${res.status}`);
-    } catch (e: any) {
+    } catch (e) {
       setHealth({ status: 0, ok: false });
-      toast.error(`Falha de rede: ${e?.message ?? e}`);
+      toast.error(`Falha de rede: ${errorMessage(e)}`);
     } finally {
       setCheckingHealth(false);
     }
@@ -102,11 +103,7 @@ function AiLogsPage() {
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-black tracking-tight flex items-center gap-3">
-            <EllaAvatar
-              size={40}
-              alt="Assistente"
-              ringClassName="ring-2 ring-primary/30"
-            />
+            <EllaAvatar size={40} alt="Assistente" ringClassName="ring-2 ring-primary/30" />
             Registros do assistente
           </h1>
           <p className="text-sm text-muted-foreground">
@@ -114,11 +111,7 @@ function AiLogsPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            onClick={runHealthCheck}
-            disabled={checkingHealth}
-          >
+          <Button variant="outline" onClick={runHealthCheck} disabled={checkingHealth}>
             <Activity className="h-4 w-4 mr-2" />
             {checkingHealth ? "Verificando…" : "Health check"}
           </Button>
@@ -137,8 +130,8 @@ function AiLogsPage() {
             <AlertTriangle className="h-5 w-5 text-red-600" />
           )}
           <div className="text-sm">
-            <strong>/api/public/ai-health</strong>{" "}
-            → HTTP {health.status || "sem resposta"} {health.ok ? "(gateway disponível)" : "(indisponível)"}
+            <strong>/api/public/ai-health</strong> → HTTP {health.status || "sem resposta"}{" "}
+            {health.ok ? "(gateway disponível)" : "(indisponível)"}
           </div>
         </Card>
       )}
@@ -154,8 +147,13 @@ function AiLogsPage() {
         <div className="flex flex-wrap items-center gap-3 mb-4">
           <div className="grid gap-1">
             <label className="text-xs text-muted-foreground">Status</label>
-            <Select value={statusFilter} onValueChange={(v: any) => setStatusFilter(v)}>
-              <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
+            <Select
+              value={statusFilter}
+              onValueChange={(v) => setStatusFilter(v as "all" | "error" | "success")}
+            >
+              <SelectTrigger className="w-40">
+                <SelectValue />
+              </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Todos</SelectItem>
                 <SelectItem value="error">Somente falhas</SelectItem>
@@ -165,8 +163,13 @@ function AiLogsPage() {
           </div>
           <div className="grid gap-1">
             <label className="text-xs text-muted-foreground">Endpoint</label>
-            <Select value={endpointFilter} onValueChange={(v: any) => setEndpointFilter(v)}>
-              <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
+            <Select
+              value={endpointFilter}
+              onValueChange={(v) => setEndpointFilter(v as "all" | "/ella" | "/assistente")}
+            >
+              <SelectTrigger className="w-44">
+                <SelectValue />
+              </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Todos</SelectItem>
                 <SelectItem value="/ella">/ella (admin)</SelectItem>
@@ -187,18 +190,29 @@ function AiLogsPage() {
           {(data ?? []).map((r) => (
             <Card key={r.id} className="p-3 space-y-2 text-xs">
               <div className="flex items-center justify-between">
-                <span className="font-mono text-[11px] font-semibold text-primary">{r.endpoint}</span>
+                <span className="font-mono text-[11px] font-semibold text-primary">
+                  {r.endpoint}
+                </span>
                 {r.status === "success" ? (
-                  <Badge variant="secondary" className="bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border-0 text-[10px]">
+                  <Badge
+                    variant="secondary"
+                    className="bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border-0 text-[10px]"
+                  >
                     sucesso
                   </Badge>
                 ) : (
-                  <Badge variant="destructive" className="text-[10px]">falha</Badge>
+                  <Badge variant="destructive" className="text-[10px]">
+                    falha
+                  </Badge>
                 )}
               </div>
               <div className="flex items-center justify-between text-muted-foreground text-[11px]">
-                <span>{r.provider} / {r.model ?? "—"}</span>
-                <span className="font-mono font-medium">{(r as any).latency_ms != null ? `${(r as any).latency_ms} ms` : "—"}</span>
+                <span>
+                  {r.provider} / {r.model ?? "—"}
+                </span>
+                <span className="font-mono font-medium">
+                  {r.duration_ms != null ? `${r.duration_ms} ms` : "—"}
+                </span>
               </div>
               <div className="text-[11px] text-muted-foreground">
                 {new Date(r.occurred_at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}
@@ -230,15 +244,25 @@ function AiLogsPage() {
             </thead>
             <tbody>
               {isLoading && (
-                <tr><td colSpan={9} className="py-6 text-center text-muted-foreground">Carregando…</td></tr>
+                <tr>
+                  <td colSpan={9} className="py-6 text-center text-muted-foreground">
+                    Carregando…
+                  </td>
+                </tr>
               )}
               {!isLoading && (data ?? []).length === 0 && (
-                <tr><td colSpan={9} className="py-6 text-center text-muted-foreground">Nenhum registro.</td></tr>
+                <tr>
+                  <td colSpan={9} className="py-6 text-center text-muted-foreground">
+                    Nenhum registro.
+                  </td>
+                </tr>
               )}
               {(data ?? []).map((r) => (
                 <tr key={r.id} className="border-b last:border-0 align-top">
                   <td className="py-2 pr-3 whitespace-nowrap">
-                    {new Date(r.occurred_at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}
+                    {new Date(r.occurred_at).toLocaleString("pt-BR", {
+                      timeZone: "America/Sao_Paulo",
+                    })}
                   </td>
                   <td className="py-2 pr-3 font-mono text-xs">{r.endpoint}</td>
                   <td className="py-2 pr-3">
@@ -247,7 +271,10 @@ function AiLogsPage() {
                   </td>
                   <td className="py-2 pr-3">
                     {r.status === "success" ? (
-                      <Badge variant="secondary" className="bg-emerald-100 text-emerald-800 border-0">
+                      <Badge
+                        variant="secondary"
+                        className="bg-emerald-100 text-emerald-800 border-0"
+                      >
                         sucesso
                       </Badge>
                     ) : (
@@ -255,10 +282,12 @@ function AiLogsPage() {
                     )}
                   </td>
                   <td className="py-2 pr-3">
-                    {r.error_type ? ERROR_LABELS[r.error_type] ?? r.error_type : "—"}
+                    {r.error_type ? (ERROR_LABELS[r.error_type] ?? r.error_type) : "—"}
                   </td>
                   <td className="py-2 pr-3">{r.http_status ?? "—"}</td>
-                  <td className="py-2 pr-3">{r.duration_ms != null ? `${r.duration_ms} ms` : "—"}</td>
+                  <td className="py-2 pr-3">
+                    {r.duration_ms != null ? `${r.duration_ms} ms` : "—"}
+                  </td>
                   <td className="py-2 pr-3">
                     <button
                       className="font-mono text-xs text-primary hover:underline inline-flex items-center gap-1"

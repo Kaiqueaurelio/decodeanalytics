@@ -16,7 +16,9 @@ export async function fetchWithTimeout(
   try {
     const response = await fetch(input, {
       ...restInit,
-      signal: restInit.signal ? AbortSignal.any([restInit.signal, controller.signal]) : controller.signal,
+      signal: restInit.signal
+        ? AbortSignal.any([restInit.signal, controller.signal])
+        : controller.signal,
     });
     return response;
   } finally {

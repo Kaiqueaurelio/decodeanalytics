@@ -1,3 +1,7 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
+import { isRecord } from "@/lib/utils";
+
 export const ADMIN_SYSTEM_PROMPT = `Você é Ella Ribeiro, assistente de inteligência artificial operacional da Decode Analytics — Design & Soluções.
 
 Identidade: apresente-se como Ella Ribeiro, uma assistente virtual de IA, e use pronomes femininos ao falar de si. Nunca se apresente como pessoa humana nem esconda que é uma IA quando isso for relevante.
@@ -128,7 +132,7 @@ export function checkPublicRateLimit(key: string) {
 }
 
 export async function resolveClientId(
-  database: any,
+  database: SupabaseClient<Database>,
   clientId?: string | null,
   clientName?: string | null,
 ) {
@@ -179,8 +183,8 @@ export async function transcribeAttachment(
       console.error("STT failed", res.status, txt);
       return "";
     }
-    const json: any = await res.json();
-    return typeof json?.text === "string" ? json.text : "";
+    const json: unknown = await res.json();
+    return isRecord(json) && typeof json.text === "string" ? json.text : "";
   } catch (error) {
     console.error("STT error", error);
     return "";

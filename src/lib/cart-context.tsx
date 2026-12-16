@@ -34,11 +34,15 @@ function loadCart(): CartItem[] {
     return parsed.filter((item): item is CartItem => {
       if (!item || typeof item !== "object") return false;
       const cartItem = item as Partial<CartItem>;
-      return typeof cartItem.id === "string" &&
+      return (
+        typeof cartItem.id === "string" &&
         typeof cartItem.name === "string" &&
-        typeof cartItem.price === "number" && Number.isFinite(cartItem.price) &&
-        typeof cartItem.quantity === "number" && Number.isFinite(cartItem.quantity) &&
-        cartItem.quantity > 0;
+        typeof cartItem.price === "number" &&
+        Number.isFinite(cartItem.price) &&
+        typeof cartItem.quantity === "number" &&
+        Number.isFinite(cartItem.quantity) &&
+        cartItem.quantity > 0
+      );
     });
   } catch {
     return [];
@@ -74,21 +78,16 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const count = items.reduce((sum, item) => sum + item.quantity, 0);
   const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
 
-  const addItem = useCallback(
-    (newItem: Omit<CartItem, "quantity"> & { quantity?: number }) => {
-      const qty = Math.max(1, newItem.quantity ?? 1);
-      setItems((current) => {
-        const existing = current.find((i) => i.id === newItem.id);
-        if (existing) {
-          return current.map((i) =>
-            i.id === newItem.id ? { ...i, quantity: i.quantity + qty } : i,
-          );
-        }
-        return [...current, { ...newItem, quantity: qty }];
-      });
-    },
-    [],
-  );
+  const addItem = useCallback((newItem: Omit<CartItem, "quantity"> & { quantity?: number }) => {
+    const qty = Math.max(1, newItem.quantity ?? 1);
+    setItems((current) => {
+      const existing = current.find((i) => i.id === newItem.id);
+      if (existing) {
+        return current.map((i) => (i.id === newItem.id ? { ...i, quantity: i.quantity + qty } : i));
+      }
+      return [...current, { ...newItem, quantity: qty }];
+    });
+  }, []);
 
   const removeItem = useCallback((id: string) => {
     setItems((current) => current.filter((i) => i.id !== id));
@@ -105,7 +104,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const clear = useCallback(() => setItems([]), []);
 
   return (
-    <CartContext.Provider value={{ items, count, total, addItem, removeItem, updateQuantity, clear }}>
+    <CartContext.Provider
+      value={{ items, count, total, addItem, removeItem, updateQuantity, clear }}
+    >
       {children}
     </CartContext.Provider>
   );

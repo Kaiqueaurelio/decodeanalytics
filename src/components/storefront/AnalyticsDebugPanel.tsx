@@ -24,11 +24,8 @@ const EVENT_TONE: Record<string, string> = {
 };
 
 export function AnalyticsDebugPanel() {
-  // Render só em dev.
-  if (!import.meta.env.DEV) return null;
-
   const [open, setOpen] = useState<boolean>(() => {
-    if (typeof window === "undefined") return false;
+    if (!import.meta.env.DEV || typeof window === "undefined") return false;
     return window.localStorage.getItem(STORAGE_KEY) === "1";
   });
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -37,6 +34,7 @@ export function AnalyticsDebugPanel() {
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    if (!import.meta.env.DEV) return;
     return subscribeAnalytics((payload) => {
       const entry: Entry = {
         id: ++idRef.current,
@@ -52,7 +50,7 @@ export function AnalyticsDebugPanel() {
   }, []);
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
+    if (import.meta.env.DEV && typeof window !== "undefined") {
       window.localStorage.setItem(STORAGE_KEY, open ? "1" : "0");
     }
   }, [open]);
@@ -71,6 +69,9 @@ export function AnalyticsDebugPanel() {
     for (const e of entries) c[e.event] = (c[e.event] ?? 0) + 1;
     return c;
   }, [entries]);
+
+  // Render só em dev (após os hooks, para manter a ordem estável).
+  if (!import.meta.env.DEV) return null;
 
   const toggle = (id: number) =>
     setEntries((prev) => prev.map((e) => (e.id === id ? { ...e, expanded: !e.expanded } : e)));

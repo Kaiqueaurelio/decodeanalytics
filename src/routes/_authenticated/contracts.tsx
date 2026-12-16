@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import type { Tables } from "@/integrations/supabase/types";
 import { useAuth } from "@/lib/auth";
 import { brl, fmtDate } from "@/lib/format";
 import { sendServiceContract } from "@/lib/api/contracts.functions";
@@ -112,13 +113,21 @@ const emptyForm = (): FormState => ({
   confidentiality_clause: DEFAULT_CONFIDENTIALITY,
 });
 
+type ContractRow = Tables<"service_contracts"> & {
+  clients: Pick<Tables<"clients">, "name" | "whatsapp"> | null;
+  services: Pick<Tables<"services">, "name"> | null;
+};
+
 function templateText(
   template: string,
   clause: string,
   form: FormState,
-  client: any,
-  service: any,
-  company: any,
+  client: Pick<Tables<"clients">, "name" | "document"> | null | undefined,
+  service: Pick<Tables<"services">, "name"> | null | undefined,
+  company:
+    | Pick<Tables<"company_settings">, "name" | "document" | "address" | "whatsapp">
+    | null
+    | undefined,
   number: number,
   version: number,
 ) {
@@ -154,7 +163,7 @@ function ContractsPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
   const [detailId, setDetailId] = useState<string | null>(null);
-  const [editing, setEditing] = useState<any>(null);
+  const [editing, setEditing] = useState<ContractRow | null>(null);
   const [orderId, setOrderId] = useState<string | null>(null);
   const [sendingId, setSendingId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
@@ -168,10 +177,10 @@ function ContractsPage() {
   const { data: rows, isLoading } = useQuery({
     queryKey: ["service-contracts"],
     queryFn: async () => {
-      const { data, error } = await (supabase
-        .from("service_contracts" as any)
+      const { data, error } = await supabase
+        .from("service_contracts")
         .select("*, clients(name,email,document,whatsapp), services(name,category)")
-        .order("updated_at", { ascending: false }) as any);
+        .order("updated_at", { ascending: false });
       if (error) throw error;
       return data ?? [];
     },
@@ -202,10 +211,10 @@ function ContractsPage() {
   const { data: templates = [] } = useQuery({
     queryKey: ["service-contract-templates"],
     queryFn: async () => {
-      const { data, error } = await (supabase
-        .from("service_contract_templates" as any)
+      const { data, error } = await supabase
+        .from("service_contract_templates")
         .select("*")
-        .order("name") as any);
+        .order("name");
       if (error) throw error;
       return data ?? [];
     },
@@ -222,15 +231,12 @@ function ContractsPage() {
     },
   });
   const templatesByService = useMemo(
-    () =>
-      new Map(
-        templates.filter((item: any) => item.active).map((item: any) => [item.service_id, item]),
-      ),
+    () => new Map(templates.filter((item) => item.active).map((item) => [item.service_id, item])),
     [templates],
   );
   const filtered = useMemo(
     () =>
-      (rows ?? []).filter((row: any) => {
+      (rows ?? []).filter((row) => {
         const term = search.trim().toLowerCase();
         const matchesStatus =
           status === "todos"
@@ -258,7 +264,7 @@ function ContractsPage() {
     setForm(emptyForm());
     setCreateOpen(true);
   }
-  function editContract(item: any) {
+  function editContract(item: ContractRow) {
     if (["aprovado", "suspenso", "encerrado"].includes(item.status))
       return toast.error("Este contrato está bloqueado para edição.");
     setEditing(item);
@@ -267,7 +273,10 @@ function ContractsPage() {
       client_id: item.client_id,
       service_id: item.service_id,
       title: item.title,
-      billing_mode: item.billing_mode,
+      billing_mode:
+        item.billing_mode === "por_demanda" || item.billing_mode === "misto"
+          ? item.billing_mode
+          : "mensal_fixo",
       amount: String(item.amount ?? ""),
       start_date: item.start_date ?? "",
       end_date: item.end_date ?? "",
@@ -282,9 +291,8 @@ function ContractsPage() {
     event.preventDefault();
     const client = clients.find((item) => item.id === form.client_id),
       service = services.find((item) => item.id === form.service_id),
-      template = templatesByService.get(form.service_id) as any;
-    if (!client || !service)
-      return toast.error("Selecione cliente e serviço.");
+      template = templatesByService.get(form.service_id);
+    if (!client || !service) return toast.error("Selecione cliente e serviço.");
     if (!form.title.trim() || !form.scope.trim())
       return toast.error("Informe o título e o escopo do serviço.");
     if (form.end_date && form.start_date && form.end_date < form.start_date)
@@ -304,43 +312,37 @@ function ContractsPage() {
       notes: form.notes.trim() || null,
     };
     const bodyTemplate = template?.body_template || DEFAULT_BODY;
-    const clause = form.confidentiality_clause?.trim() || template?.confidentiality_clause || DEFAULT_CONFIDENTIALITY;
+    const clause =
+      form.confidentiality_clause?.trim() ||
+      template?.confidentiality_clause ||
+      DEFAULT_CONFIDENTIALITY;
     const textFor = (number: number) =>
-      templateText(
-        bodyTemplate,
-        clause,
-        form,
-        client,
-        service,
-        company,
-        number,
-        version,
-      );
+      templateText(bodyTemplate, clause, form, client, service, company, number, version);
     let savedId = editing?.id;
     if (editing) {
-      const { error } = await (supabase
-        .from("service_contracts" as any)
+      const { error } = await supabase
+        .from("service_contracts")
         .update({
           ...payload,
           contract_text: textFor(editing.number),
           // Editing a sent agreement invalidates its approval link until the revised version is sent.
           status: editing.status === "enviado" ? "rascunho" : editing.status,
         })
-        .eq("id", editing.id) as any);
+        .eq("id", editing.id);
       if (error) return toast.error(error.message);
     } else {
-      const { data, error } = await (supabase
-        .from("service_contracts" as any)
-        .insert({ ...payload, contract_text: "", created_by: user?.id })
+      const { data, error } = await supabase
+        .from("service_contracts")
+        .insert({ ...payload, contract_text: "", created_by: user?.id ?? null })
         .select("id,number")
-        .single() as any);
+        .single();
       if (error || !data)
         return toast.error(error?.message ?? "Não foi possível criar o contrato.");
       savedId = data.id;
-      const { error: textError } = await (supabase
-        .from("service_contracts" as any)
+      const { error: textError } = await supabase
+        .from("service_contracts")
         .update({ contract_text: textFor(data.number) })
-        .eq("id", data.id) as any);
+        .eq("id", data.id);
       if (textError)
         return toast.error(`Contrato criado, mas falhou salvar seu texto: ${textError.message}`);
     }
@@ -352,47 +354,51 @@ function ContractsPage() {
       editing ? "Contrato atualizado; envie a nova versão para aprovação." : "Rascunho criado.",
     );
   }
-  async function activateContract(item: any) {
+  async function activateContract(item: ContractRow) {
     if (!confirm(`Confirmar ativação direta do contrato #${item.number}?`)) return;
-    const { error } = await (supabase
-      .from("service_contracts" as any)
+    const { error } = await supabase
+      .from("service_contracts")
       .update({
         status: "aprovado",
         responded_at: new Date().toISOString(),
         approval_name: "Aprovação direta pela equipe",
       })
-      .eq("id", item.id) as any);
+      .eq("id", item.id);
     if (error) return toast.error(error.message);
     toast.success("Contrato ativado com sucesso!");
     await qc.invalidateQueries({ queryKey: ["service-contracts"] });
   }
-  async function togglePauseContract(item: any) {
+  async function togglePauseContract(item: ContractRow) {
     const isPaused = item.status === "suspenso" || item.status === "pausado";
     const nextStatus = isPaused ? "aprovado" : "suspenso";
-    const { error } = await (supabase
-      .from("service_contracts" as any)
+    const { error } = await supabase
+      .from("service_contracts")
       .update({ status: nextStatus })
-      .eq("id", item.id) as any);
+      .eq("id", item.id);
     if (error) return toast.error(error.message);
     toast.success(isPaused ? "Assinatura reativada!" : "Assinatura pausada.");
     await qc.invalidateQueries({ queryKey: ["service-contracts"] });
   }
-  async function terminateContract(item: any) {
+  async function terminateContract(item: ContractRow) {
     if (!confirm(`Encerrar em definitivo o contrato #${item.number}?`)) return;
-    const { error } = await (supabase
-      .from("service_contracts" as any)
+    const { error } = await supabase
+      .from("service_contracts")
       .update({ status: "encerrado" })
-      .eq("id", item.id) as any);
+      .eq("id", item.id);
     if (error) return toast.error(error.message);
     toast.success("Contrato encerrado.");
     await qc.invalidateQueries({ queryKey: ["service-contracts"] });
   }
-  async function sendWhatsAppOrLink(item: any) {
+  async function sendWhatsAppOrLink(item: ContractRow) {
     const phone = item.clients?.whatsapp?.replace(/\D/g, "");
     if (["aprovado", "ativo"].includes(item.status)) {
       const msg = `Olá, ${item.clients?.name}! Segue o comprovante do seu contrato ativo #${item.number} (${item.title}):\n• Serviço: ${item.services?.name || "Serviço"}\n• Mensalidade: ${brl(item.amount)}/mês\n• Vencimento: todo dia ${item.due_day || 10}\n• Cláusula de Confidencialidade e Não Reutilização de Peças assegurada.\nDecode Analytics`;
       if (phone) {
-        window.open(`https://wa.me/55${phone.replace(/^55/, "")}?text=${encodeURIComponent(msg)}`, "_blank", "noopener,noreferrer");
+        window.open(
+          `https://wa.me/55${phone.replace(/^55/, "")}?text=${encodeURIComponent(msg)}`,
+          "_blank",
+          "noopener,noreferrer",
+        );
         toast.success("WhatsApp aberto para envio.");
       } else {
         await navigator.clipboard.writeText(msg);
@@ -406,18 +412,18 @@ function ContractsPage() {
     event.preventDefault();
     if (!templateForm.service_id || !templateForm.name.trim() || !templateForm.body_template.trim())
       return toast.error("Escolha o serviço e preencha o modelo.");
-    const { error } = await (supabase
-      .from("service_contract_templates" as any)
+    const { error } = await supabase
+      .from("service_contract_templates")
       .upsert(
-        { ...templateForm, name: templateForm.name.trim(), created_by: user?.id },
+        { ...templateForm, name: templateForm.name.trim(), created_by: user?.id ?? null },
         { onConflict: "service_id" },
-      ) as any);
+      );
     if (error) return toast.error(error.message);
     setTemplateOpen(false);
     await qc.invalidateQueries({ queryKey: ["service-contract-templates"] });
     toast.success("Modelo salvo para este serviço.");
   }
-  async function sendLink(item: any) {
+  async function sendLink(item: ContractRow) {
     setSendingId(item.id);
     try {
       const { token } = await sendServiceContract({ data: { contractId: item.id } });
@@ -426,7 +432,7 @@ function ContractsPage() {
       const phone = item.clients?.whatsapp?.replace(/\D/g, "");
       if (phone)
         window.open(
-          `https://wa.me/${phone}?text=${encodeURIComponent(`Olá, ${item.clients.name}! Segue o contrato ${item.number} para análise e aprovação: ${link}`)}`,
+          `https://wa.me/${phone}?text=${encodeURIComponent(`Olá, ${item.clients?.name ?? "cliente"}! Segue o contrato ${item.number} para análise e aprovação: ${link}`)}`,
           "_blank",
           "noopener,noreferrer",
         );
@@ -444,8 +450,8 @@ function ContractsPage() {
     }
   }
 
-  const activeCount = rows?.filter((r: any) => r.status === "aprovado").length ?? 0;
-  const waitingCount = rows?.filter((r: any) => r.status === "enviado").length ?? 0;
+  const activeCount = rows?.filter((r) => r.status === "aprovado").length ?? 0;
+  const waitingCount = rows?.filter((r) => r.status === "enviado").length ?? 0;
   return (
     <div className="space-y-6">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -532,7 +538,7 @@ function ContractsPage() {
         </div>
         {/* Mobile View: Cards */}
         <div className="grid gap-2.5 p-3 sm:hidden">
-          {filtered.map((item: any) => (
+          {filtered.map((item) => (
             <Card key={item.id} className="p-3.5 border-border/70 space-y-2.5">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0 flex-1">
@@ -584,11 +590,7 @@ function ContractsPage() {
                   Ver Termo
                 </Button>
                 {["aprovado", "ativo"].includes(item.status) && (
-                  <Button
-                    size="sm"
-                    className="h-8 text-xs"
-                    onClick={() => setOrderId(item.id)}
-                  >
+                  <Button size="sm" className="h-8 text-xs" onClick={() => setOrderId(item.id)}>
                     Nova OS
                   </Button>
                 )}
@@ -603,12 +605,22 @@ function ContractsPage() {
                   </Button>
                 )}
                 {canManage && ["aprovado", "ativo"].includes(item.status) && (
-                  <Button size="sm" variant="ghost" className="h-8 text-xs" onClick={() => togglePauseContract(item)}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 text-xs"
+                    onClick={() => togglePauseContract(item)}
+                  >
                     Pausar
                   </Button>
                 )}
                 {canManage && ["suspenso", "pausado"].includes(item.status) && (
-                  <Button size="sm" variant="ghost" className="h-8 text-xs text-emerald-600" onClick={() => togglePauseContract(item)}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 text-xs text-emerald-600"
+                    onClick={() => togglePauseContract(item)}
+                  >
                     Reativar
                   </Button>
                 )}
@@ -635,7 +647,7 @@ function ContractsPage() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((item: any) => (
+              {filtered.map((item) => (
                 <tr key={item.id} className="border-t hover:bg-muted/30">
                   <td className="p-3">
                     <button
@@ -769,7 +781,8 @@ function ContractsPage() {
                   value={form.service_id}
                   onValueChange={(v) => {
                     const svc = services.find((s) => s.id === v);
-                    const isMonthly = (svc as any)?.billing_type === "assinatura_mensal" || (svc as any)?.billing_type === "mensal";
+                    const isMonthly =
+                      svc?.billing_type === "assinatura_mensal" || svc?.billing_type === "mensal";
                     setForm({
                       ...form,
                       service_id: v,
@@ -779,7 +792,7 @@ function ContractsPage() {
                           : form.title,
                       amount: form.amount || String(svc?.base_price ?? ""),
                       billing_mode: isMonthly ? "mensal_fixo" : form.billing_mode,
-                      scope: form.scope || (svc as any)?.description || "",
+                      scope: form.scope || svc?.description || "",
                     });
                   }}
                 >
@@ -787,11 +800,14 @@ function ContractsPage() {
                     <SelectValue placeholder="Selecione o serviço" />
                   </SelectTrigger>
                   <SelectContent>
-                    {services.map((s: any) => {
-                      const isMonthly = s.billing_type === "assinatura_mensal" || s.billing_type === "mensal";
+                    {services.map((s) => {
+                      const isMonthly =
+                        s.billing_type === "assinatura_mensal" || s.billing_type === "mensal";
                       return (
                         <SelectItem key={s.id} value={s.id}>
-                          {isMonthly ? "🔄 " : ""}{s.name} · {s.category} ({brl(s.base_price)}{isMonthly ? "/mês" : ""})
+                          {isMonthly ? "🔄 " : ""}
+                          {s.name} · {s.category} ({brl(s.base_price)}
+                          {isMonthly ? "/mês" : ""})
                         </SelectItem>
                       );
                     })}
@@ -849,7 +865,8 @@ function ContractsPage() {
                   onChange={(e) => setForm({ ...form, end_date: e.target.value })}
                 />
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Deixe em branco para vigência por tempo indeterminado, até o cliente solicitar o cancelamento.
+                  Deixe em branco para vigência por tempo indeterminado, até o cliente solicitar o
+                  cancelamento.
                 </p>
               </div>
               <div>
@@ -886,7 +903,8 @@ function ContractsPage() {
                   <span>Cláusula de Confidencialidade e Não Reutilização das Peças</span>
                 </div>
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  Garante que materiais e conteúdos desenvolvidos especificamente para este cliente permanecerão sob sigilo e não serão reutilizados ou repassados a terceiros.
+                  Garante que materiais e conteúdos desenvolvidos especificamente para este cliente
+                  permanecerão sob sigilo e não serão reutilizados ou repassados a terceiros.
                 </p>
                 <Textarea
                   rows={3}
@@ -916,7 +934,7 @@ function ContractsPage() {
               <Select
                 value={templateForm.service_id}
                 onValueChange={(v) => {
-                  const current = templates.find((t: any) => t.service_id === v) as any;
+                  const current = templates.find((t) => t.service_id === v);
                   const svc = services.find((s) => s.id === v);
                   setTemplateForm(
                     current
@@ -1057,13 +1075,13 @@ function ContractDetails({
 }: {
   id: string | null;
   onOpenChange: (v: boolean) => void;
-  onEdit: (c: any) => void;
-  onSend: (c: any) => void;
+  onEdit: (c: ContractRow) => void;
+  onSend: (c: ContractRow) => void;
   sendingId: string | null;
-  onWhatsApp?: (c: any) => void;
-  onTogglePause?: (c: any) => void;
-  onTerminate?: (c: any) => void;
-  onActivate?: (c: any) => void;
+  onWhatsApp?: (c: ContractRow) => void;
+  onTogglePause?: (c: ContractRow) => void;
+  onTerminate?: (c: ContractRow) => void;
+  onActivate?: (c: ContractRow) => void;
   onSaved: () => void;
   onCreateOrder: (id: string) => void;
 }) {
@@ -1074,11 +1092,11 @@ function ContractDetails({
     queryKey: ["service-contract", id],
     enabled: Boolean(id),
     queryFn: async () => {
-      const { data, error } = await (supabase
-        .from("service_contracts" as any)
+      const { data, error } = await supabase
+        .from("service_contracts")
         .select("*,clients(name,whatsapp),services(name)")
         .eq("id", id!)
-        .single() as any);
+        .single();
       if (error) throw error;
       return data;
     },
@@ -1087,11 +1105,11 @@ function ContractDetails({
     queryKey: ["service-contract-versions", id],
     enabled: Boolean(id),
     queryFn: async () => {
-      const { data, error } = await (supabase
-        .from("service_contract_versions" as any)
+      const { data, error } = await supabase
+        .from("service_contract_versions")
         .select("*")
         .eq("contract_id", id!)
-        .order("version", { ascending: false }) as any);
+        .order("version", { ascending: false });
       if (error) throw error;
       return data ?? [];
     },
@@ -1100,11 +1118,11 @@ function ContractDetails({
     queryKey: ["service-contract-orders", id],
     enabled: Boolean(id),
     queryFn: async () => {
-      const { data, error } = await (supabase
-        .from("orders" as any)
+      const { data, error } = await supabase
+        .from("orders")
         .select("id,number,title,production_status,total,performed_on")
         .eq("service_contract_id", id!)
-        .order("created_at", { ascending: false }) as any);
+        .order("created_at", { ascending: false });
       if (error) throw error;
       return data ?? [];
     },
@@ -1113,11 +1131,11 @@ function ContractDetails({
     queryKey: ["service-contract-receivables", id],
     enabled: Boolean(id),
     queryFn: async () => {
-      const { data, error } = await (supabase
-        .from("receivables" as any)
+      const { data, error } = await supabase
+        .from("receivables")
         .select("id,amount,due_date,competence_month,status")
         .eq("service_contract_id", id!)
-        .order("competence_month", { ascending: false }) as any);
+        .order("competence_month", { ascending: false });
       if (error) throw error;
       return data ?? [];
     },
@@ -1125,7 +1143,7 @@ function ContractDetails({
   async function addCharge(e: FormEvent) {
     e.preventDefault();
     if (!contract || !amount) return toast.error("Informe o valor.");
-    const { error } = await (supabase.from("receivables" as any).insert({
+    const { error } = await supabase.from("receivables").insert({
       client_id: contract.client_id,
       service_contract_id: contract.id,
       amount: Number(amount.replace(",", ".")) || 0,
@@ -1133,7 +1151,7 @@ function ContractDetails({
       competence_month: month ? `${month}-01` : null,
       notes: `Contrato #${contract.number} · ${contract.title}`,
       status: "pendente",
-    }) as any);
+    });
     if (error) return toast.error(error.message);
     setAmount("");
     setDue("");
@@ -1212,7 +1230,7 @@ function ContractDetails({
                 <Card className="p-4">
                   <h2 className="mb-3 font-semibold">Versões</h2>
                   <div className="space-y-2">
-                    {versions.map((v: any) => (
+                    {versions.map((v) => (
                       <div
                         key={v.id}
                         className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"
@@ -1263,7 +1281,11 @@ function ContractDetails({
                             ? "Gerar nova versão e link"
                             : "Gerar link de aprovação"}
                         </Button>
-                        <Button variant="outline" className="w-full" onClick={() => onEdit(contract)}>
+                        <Button
+                          variant="outline"
+                          className="w-full"
+                          onClick={() => onEdit(contract)}
+                        >
                           Editar rascunho
                         </Button>
                         <Button
@@ -1331,7 +1353,7 @@ function ContractDetails({
                     <span className="text-xs text-muted-foreground">{orders.length}</span>
                   </div>
                   <div className="space-y-2">
-                    {orders.map((o: any) => (
+                    {orders.map((o) => (
                       <div
                         key={o.id}
                         className="flex justify-between gap-2 rounded-lg border p-3 text-sm"
@@ -1387,7 +1409,7 @@ function ContractDetails({
                     </Button>
                   </form>
                   <div className="mt-4 space-y-2">
-                    {charges.slice(0, 8).map((c: any) => (
+                    {charges.slice(0, 8).map((c) => (
                       <div key={c.id} className="flex justify-between border-t pt-2 text-sm">
                         <span>
                           {c.competence_month ? fmtDate(c.competence_month) : "Sem competência"} ·{" "}

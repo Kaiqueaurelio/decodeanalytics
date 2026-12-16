@@ -17,6 +17,9 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { brl, fmtDate } from "@/lib/format";
+import { errorMessage } from "@/lib/utils";
+import type { Tables } from "@/integrations/supabase/types";
+import type { PostgrestError } from "@supabase/supabase-js";
 import { toast } from "sonner";
 import {
   CalendarClock,
@@ -43,6 +46,42 @@ export const Route = createFileRoute("/_authenticated/subscriptions")({
 
 type StatusFilter = "todos" | "ativo" | "pendente" | "vencido";
 
+// company_settings.pix_key/company_name não constam em types.ts.
+type CompanyPixRow = {
+  pix_key: string | null;
+  whatsapp: string | null;
+  company_name: string | null;
+};
+
+type ContractRow = Tables<"service_contracts"> & {
+  clients: Pick<Tables<"clients">, "id" | "name" | "document" | "email" | "whatsapp"> | null;
+  services: { name: string; category: string } | null;
+};
+
+type ReceivableRow = Tables<"receivables"> & {
+  clients: Pick<Tables<"clients">, "id" | "name" | "document" | "email" | "whatsapp"> | null;
+  service_contracts: Pick<
+    Tables<"service_contracts">,
+    "id" | "title" | "number" | "amount" | "due_day" | "status"
+  > | null;
+};
+
+type ContractWithBilling = ContractRow & {
+  receivablesCount: number;
+  nextReceivable: ReceivableRow | null;
+  nextDueDate: string;
+  isOverdue: boolean;
+  activeStatus: string;
+};
+
+type GenerateBatchResult = { created_count: number; total_amount: number };
+
+// RPC settle_receivable_and_cash não consta em types.ts (Functions).
+type SettleReceivableRpc = (
+  fn: "settle_receivable_and_cash",
+  args: { p_receivable_id: string; p_payment_method: string },
+) => Promise<{ data: unknown; error: PostgrestError | null }>;
+
 export function SubscriptionsPage() {
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
@@ -61,7 +100,7 @@ export function SubscriptionsPage() {
         .from("company_settings")
         .select("pix_key,whatsapp,company_name")
         .maybeSingle();
-      return data;
+      return data as unknown as CompanyPixRow | null;
     },
   });
 
@@ -69,14 +108,12 @@ export function SubscriptionsPage() {
   const { data: contracts = [], isLoading: loadingContracts } = useQuery({
     queryKey: ["subscriptions-contracts"],
     queryFn: async () => {
-      const { data, error } = await (supabase
-        .from("service_contracts" as any)
-        .select(
-          "*, clients(id,name,document,email,whatsapp), services(name,category)",
-        )
-        .order("updated_at", { ascending: false }) as any);
+      const { data, error } = await supabase
+        .from("service_contracts")
+        .select("*, clients(id,name,document,email,whatsapp), services(name,category)")
+        .order("updated_at", { ascending: false });
       if (error) throw error;
-      return (data ?? []) as any[];
+      return (data ?? []) as ContractRow[];
     },
   });
 
@@ -84,15 +121,15 @@ export function SubscriptionsPage() {
   const { data: receivables = [], isLoading: loadingReceivables } = useQuery({
     queryKey: ["subscriptions-receivables"],
     queryFn: async () => {
-      const { data, error } = await (supabase
-        .from("receivables" as any)
+      const { data, error } = await supabase
+        .from("receivables")
         .select(
           "*, clients(id,name,document,email,whatsapp), service_contracts(id,title,number,amount,due_day,status)",
         )
         .not("service_contract_id", "is", null)
-        .order("due_date", { ascending: true }) as any);
+        .order("due_date", { ascending: true });
       if (error) throw error;
-      return (data ?? []) as any[];
+      return (data ?? []) as ReceivableRow[];
     },
   });
 
@@ -102,7 +139,9 @@ export function SubscriptionsPage() {
     return contracts.map((c) => {
       const contractRecs = receivables.filter((r) => r.service_contract_id === c.id);
       const pendingRecs = contractRecs.filter((r) => r.status === "pendente");
-      const nextPending = pendingRecs.sort((a, b) => (a.due_date || "").localeCompare(b.due_date || ""))[0];
+      const nextPending = pendingRecs.sort((a, b) =>
+        (a.due_date || "").localeCompare(b.due_date || ""),
+      )[0];
       const isOverdue = nextPending && nextPending.due_date && nextPending.due_date < todayStr;
 
       // Calcular próximo vencimento se não houver cobrança pendente lançada
@@ -158,20 +197,21 @@ export function SubscriptionsPage() {
       if (!matchesSearch) return false;
       if (statusFilter === "ativo") return c.activeStatus === "ativo" && !c.isOverdue;
       if (statusFilter === "vencido") return c.isOverdue;
-      if (statusFilter === "pendente") return c.activeStatus === "pendente" || c.activeStatus === "em_revisao";
+      if (statusFilter === "pendente")
+        return c.activeStatus === "pendente" || c.activeStatus === "em_revisao";
       return true;
     });
   }, [contractsWithBilling, search, statusFilter]);
 
   // Enviar link de cobrança / PIX via WhatsApp com link pronto
-  function sendPaymentLink(c: any, rec?: any) {
+  function sendPaymentLink(c: ContractWithBilling, rec?: ReceivableRow | null) {
     const phone = String(c.clients?.whatsapp || "").replace(/\D/g, "");
     if (!phone) {
       toast.error("Cliente sem WhatsApp cadastrado. Atualize o telefone no cadastro.");
       return;
     }
 
-    const pixKey = (company as any)?.pix_key?.trim();
+    const pixKey = company?.pix_key?.trim();
     const amount = rec ? rec.amount : c.amount;
     const dueDate = rec?.due_date || c.nextDueDate;
     const formattedDue = dueDate ? fmtDate(dueDate) : "a combinar";
@@ -198,7 +238,7 @@ export function SubscriptionsPage() {
 
   // Copiar chave PIX
   function copyPixKey() {
-    const key = (company as any)?.pix_key?.trim();
+    const key = company?.pix_key?.trim();
     if (!key) return toast.error("Chave PIX não configurada em Configurações.");
     navigator.clipboard.writeText(key);
     toast.success("Chave PIX copiada para a área de transferência!");
@@ -213,11 +253,12 @@ export function SubscriptionsPage() {
 
     setGenerating(true);
     try {
-      const { data, error } = await (supabase.rpc as any)(
-        "generate_monthly_contract_receivables",
-        { p_year: year, p_month: month },
-      );
+      const { data: rpcData, error } = await supabase.rpc("generate_monthly_contract_receivables", {
+        p_year: year,
+        p_month: month,
+      });
       if (error) throw error;
+      const data = rpcData as unknown as GenerateBatchResult;
 
       toast.success(
         `Cobranças geradas! ${data.created_count} nova(s) fatura(s) lançada(s) totalizando ${brl(data.total_amount)}.`,
@@ -225,18 +266,19 @@ export function SubscriptionsPage() {
       setBatchOpen(false);
       qc.invalidateQueries({ queryKey: ["subscriptions-receivables"] });
       qc.invalidateQueries({ queryKey: ["receivables"] });
-    } catch (err: any) {
-      toast.error(err.message || "Falha ao gerar cobranças recorrentes.");
+    } catch (err: unknown) {
+      toast.error(errorMessage(err) || "Falha ao gerar cobranças recorrentes.");
     } finally {
       setGenerating(false);
     }
   }
 
   // Baixa rápida de fatura recebida
-  async function markAsPaid(rec: any) {
+  async function markAsPaid(rec: ReceivableRow) {
     if (!confirm(`Confirmar recebimento de ${brl(rec.amount)} para ${rec.clients?.name}?`)) return;
 
-    const { error } = await (supabase.rpc as any)("settle_receivable_and_cash", {
+    const settleRpc = supabase.rpc as unknown as SettleReceivableRpc;
+    const { error } = await settleRpc("settle_receivable_and_cash", {
       p_receivable_id: rec.id,
       p_payment_method: "pix",
     });
@@ -262,7 +304,8 @@ export function SubscriptionsPage() {
                 Clientes Recorrentes & Cobranças Programadas
               </h1>
               <p className="text-xs text-muted-foreground sm:text-sm">
-                Acompanhamento mensal de assinaturas ativas, próximos vencimentos e envio automático de links de pagamento.
+                Acompanhamento mensal de assinaturas ativas, próximos vencimentos e envio automático
+                de links de pagamento.
               </p>
             </div>
           </div>
@@ -299,9 +342,7 @@ export function SubscriptionsPage() {
             </span>
             <DollarSign className="h-4 w-4 text-emerald-400" />
           </div>
-          <p className="mt-2 text-2xl font-black text-emerald-400 sm:text-3xl">
-            {brl(stats.mrr)}
-          </p>
+          <p className="mt-2 text-2xl font-black text-emerald-400 sm:text-3xl">{brl(stats.mrr)}</p>
           <p className="mt-1 text-[11px] text-slate-400">
             {stats.activeSubscriptionsCount} assinaturas ativas
           </p>
@@ -317,9 +358,7 @@ export function SubscriptionsPage() {
           <p className="mt-2 text-2xl font-black text-cyan-400 sm:text-3xl">
             {stats.activeClientsCount}
           </p>
-          <p className="mt-1 text-[11px] text-slate-400">
-            pagam mensalmente
-          </p>
+          <p className="mt-1 text-[11px] text-slate-400">pagam mensalmente</p>
         </Card>
 
         <Card className="border-white/10 bg-[#0B1026] p-4 text-white shadow-lg">
@@ -332,9 +371,7 @@ export function SubscriptionsPage() {
           <p className="mt-2 text-2xl font-black text-white sm:text-3xl">
             {brl(stats.pendingTotal)}
           </p>
-          <p className="mt-1 text-[11px] text-slate-400">
-            a receber este mês
-          </p>
+          <p className="mt-1 text-[11px] text-slate-400">a receber este mês</p>
         </Card>
 
         <Card className="border-white/10 bg-[#0B1026] p-4 text-white shadow-lg">
@@ -344,12 +381,8 @@ export function SubscriptionsPage() {
             </span>
             <AlertTriangle className="h-4 w-4 text-rose-400" />
           </div>
-          <p className="mt-2 text-2xl font-black text-rose-400 sm:text-3xl">
-            {stats.overdueCount}
-          </p>
-          <p className="mt-1 text-[11px] text-slate-400">
-            necessitam cobrança
-          </p>
+          <p className="mt-2 text-2xl font-black text-rose-400 sm:text-3xl">{stats.overdueCount}</p>
+          <p className="mt-1 text-[11px] text-slate-400">necessitam cobrança</p>
         </Card>
       </div>
 
@@ -389,7 +422,10 @@ export function SubscriptionsPage() {
             <p className="text-xs mt-1 max-w-sm mx-auto">
               Cadastre contratos de prestação recorrente em "Contratos" ou crie serviços mensais.
             </p>
-            <Link to="/contracts" className="mt-4 inline-flex items-center text-xs font-bold text-cyan-400 hover:underline">
+            <Link
+              to="/contracts"
+              className="mt-4 inline-flex items-center text-xs font-bold text-cyan-400 hover:underline"
+            >
               Ir para tela de Contratos →
             </Link>
           </Card>
@@ -431,7 +467,9 @@ export function SubscriptionsPage() {
                     </div>
 
                     <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-300">
-                      <span>Plano: <strong>{c.title}</strong></span>
+                      <span>
+                        Plano: <strong>{c.title}</strong>
+                      </span>
                       {c.services?.name && <span>Serviço: {c.services.name}</span>}
                       {c.clients?.whatsapp && (
                         <span className="text-cyan-300">📱 {c.clients.whatsapp}</span>
@@ -455,7 +493,9 @@ export function SubscriptionsPage() {
                       <p className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">
                         Próximo Vencimento
                       </p>
-                      <p className={`text-sm font-bold flex items-center sm:justify-end gap-1 ${hasOverdue ? "text-rose-400" : "text-white"}`}>
+                      <p
+                        className={`text-sm font-bold flex items-center sm:justify-end gap-1 ${hasOverdue ? "text-rose-400" : "text-white"}`}
+                      >
                         <CalendarClock className="h-3.5 w-3.5" />
                         {c.nextDueDate ? fmtDate(c.nextDueDate) : `Dia ${c.due_day || 10}`}
                       </p>
@@ -519,10 +559,16 @@ export function SubscriptionsPage() {
             </div>
 
             <div className="rounded-xl border border-white/10 bg-white/5 p-3 text-xs text-slate-300 space-y-1">
-              <p>• Contratos ativos elegíveis: <strong>{stats.activeSubscriptionsCount}</strong></p>
-              <p>• Previsão total a faturar: <strong className="text-emerald-400">{brl(stats.mrr)}</strong></p>
+              <p>
+                • Contratos ativos elegíveis: <strong>{stats.activeSubscriptionsCount}</strong>
+              </p>
+              <p>
+                • Previsão total a faturar:{" "}
+                <strong className="text-emerald-400">{brl(stats.mrr)}</strong>
+              </p>
               <p className="text-slate-400 text-[11px] pt-1">
-                Cobranças já lançadas anteriormente para o mesmo mês serão ignoradas automaticamente para evitar duplicidade.
+                Cobranças já lançadas anteriormente para o mesmo mês serão ignoradas automaticamente
+                para evitar duplicidade.
               </p>
             </div>
           </div>

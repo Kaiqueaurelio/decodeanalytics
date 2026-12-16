@@ -36,6 +36,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { OSStatusBadge, lifecycleFor } from "@/components/OSStatusBadge";
+import type { Tables } from "@/integrations/supabase/types";
 
 export const Route = createFileRoute("/_authenticated/production")({ component: ProductionBoard });
 
@@ -50,6 +51,10 @@ const COLUMNS = [
   "entregue",
 ] as const;
 type ProdStatus = (typeof COLUMNS)[number];
+type ProductionOrder = Tables<"orders"> & {
+  clients: Pick<Tables<"clients">, "name" | "whatsapp"> | null;
+  assignee: { id: string; name: string | null; email: string | null } | null;
+};
 
 const STATUS_TONE: Record<string, string> = {
   aguardando_arte: "border-slate-200 bg-slate-50 text-slate-700",
@@ -72,36 +77,35 @@ function timeAgo(value?: string | null) {
   return `Há ${Math.floor(hours / 24)} dias`;
 }
 
-
 function ProductionBoard() {
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
   const [person, setPerson] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [view, setView] = useState<"detailed" | "kanban">("detailed");
-  const [selected, setSelected] = useState<any | null>(null);
+  const [selected, setSelected] = useState<ProductionOrder | null>(null);
   const [updateOpen, setUpdateOpen] = useState(false);
   const [showDelivered, setShowDelivered] = useState(false);
 
   const { data } = useQuery({
     queryKey: ["production-board", showDelivered],
     queryFn: async () => {
-      const statuses = showDelivered
-        ? (COLUMNS as readonly string[])
-        : (COLUMNS.filter((s) => s !== "entregue") as readonly string[]);
+      const statuses: ProdStatus[] = showDelivered
+        ? [...COLUMNS]
+        : COLUMNS.filter((s) => s !== "entregue");
       const [ordersResult, profilesResult] = await Promise.all([
         supabase
           .from("orders")
           .select(
             "*, clients(name,whatsapp), assignee:profiles!orders_assigned_to_fkey(id,name:full_name,email)",
           )
-          .in("production_status", statuses as any)
+          .in("production_status", statuses)
           .order("urgent", { ascending: false })
           .order("deadline", { ascending: true }),
         supabase.from("profiles").select("id,name:full_name,email").order("full_name"),
       ]);
       if (ordersResult.error) throw ordersResult.error;
-      return { orders: (ordersResult.data ?? []) as any[], team: profilesResult.data ?? [] };
+      return { orders: ordersResult.data ?? [], team: profilesResult.data ?? [] };
     },
   });
 
@@ -109,13 +113,14 @@ function ProductionBoard() {
     queryKey: ["production-updates", selected?.id],
     enabled: !!selected,
     queryFn: async () => {
+      if (!selected) return [];
       const { data, error } = await supabase
-        .from("production_updates" as any)
+        .from("production_updates")
         .select("*, author:profiles!production_updates_author_id_fkey(name:full_name,email)")
         .eq("order_id", selected.id)
         .order("created_at", { ascending: false });
       if (error) throw error;
-      return (data ?? []) as any[];
+      return data ?? [];
     },
   });
 
@@ -304,9 +309,7 @@ function ProductionBoard() {
                       <DetailItem
                         icon={UserRound}
                         label="Responsável"
-                        value={
-                          order.assignee?.name || order.assignee?.email || "Não atribuído"
-                        }
+                        value={order.assignee?.name || order.assignee?.email || "Não atribuído"}
                         warning={!order.assigned_to}
                       />
                       <DetailItem
@@ -572,7 +575,7 @@ function ProductionBoard() {
                         </div>
                         <p className="text-xs text-muted-foreground mt-1">
                           {update.author?.name || update.author?.email} ·{" "}
-                          {PRODUCTION_STATUS_LABEL[update.status]} · {update.progress}%
+                          {PRODUCTION_STATUS_LABEL[update.status ?? ""] ?? ""} · {update.progress}%
                         </p>
                         {update.note && <p className="text-sm mt-2">{update.note}</p>}
                       </div>

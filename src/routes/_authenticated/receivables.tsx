@@ -16,6 +16,9 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { brl, fmtDate } from "@/lib/format";
+import { errorMessage } from "@/lib/utils";
+import type { Tables } from "@/integrations/supabase/types";
+import type { PostgrestError } from "@supabase/supabase-js";
 import { toast } from "sonner";
 import {
   Check,
@@ -29,52 +32,83 @@ import {
   Sparkles,
   Repeat,
   Loader2,
+  type LucideIcon,
 } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/receivables")({ component: Page });
 
 type Bucket = "overdue" | "today" | "week" | "month" | "future" | "paid";
 
-const BUCKET_META: Record<Bucket, { label: string; tone: string; icon: any; help: string }> = {
-  overdue: {
-    label: "Vencidas",
-    tone: "border-red-200 bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300 dark:border-red-800",
-    icon: AlertTriangle,
-    help: "Cobrar com urgência",
-  },
-  today: {
-    label: "Vencem hoje",
-    tone: "border-amber-200 bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800",
-    icon: Clock,
-    help: "Acompanhe o dia",
-  },
-  week: {
-    label: "Próximos 7 dias",
-    tone: "border-blue-200 bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800",
-    icon: CalendarClock,
-    help: "Semana atual",
-  },
-  month: {
-    label: "Este mês",
-    tone: "border-violet-200 bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-800",
-    icon: Calendar,
-    help: "Vencimentos do mês",
-  },
-  future: {
-    label: "Futuros",
-    tone: "border-slate-200 bg-slate-50 text-slate-700 dark:bg-slate-900/40 dark:text-slate-300 dark:border-slate-800",
-    icon: Calendar,
-    help: "Mais para frente",
-  },
-  paid: {
-    label: "Recebidos",
-    tone: "border-emerald-200 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800",
-    icon: CheckCircle2,
-    help: "Já pagos",
-  },
+// company_settings.pix_key não consta em types.ts; linha local com os campos usados.
+type CompanyPixRow = { pix_key: string | null; whatsapp: string | null };
+
+type ReceivableRow = Tables<"receivables"> & {
+  clients: { name: string; whatsapp: string | null } | null;
+  orders: { number: number } | null;
+  service_contracts: {
+    id: string;
+    number: number;
+    title: string;
+    due_day: number | null;
+  } | null;
 };
 
-function bucketOf(r: any): Bucket {
+type EnrichedReceivable = ReceivableRow & { bucket: Bucket };
+
+type ActiveContractRow = Pick<
+  Tables<"service_contracts">,
+  "id" | "number" | "title" | "amount" | "due_day" | "client_id" | "start_date" | "end_date"
+> & { clients: { name: string } | null };
+
+type GenerateBatchResult = { created_count?: number; skipped_count?: number };
+
+// RPC settle_receivable_and_cash não consta em types.ts (Functions).
+type SettleReceivableRpc = (
+  fn: "settle_receivable_and_cash",
+  args: { p_receivable_id: string; p_payment_method: string },
+) => Promise<{ data: { already_paid?: boolean } | null; error: PostgrestError | null }>;
+
+const BUCKET_META: Record<Bucket, { label: string; tone: string; icon: LucideIcon; help: string }> =
+  {
+    overdue: {
+      label: "Vencidas",
+      tone: "border-red-200 bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300 dark:border-red-800",
+      icon: AlertTriangle,
+      help: "Cobrar com urgência",
+    },
+    today: {
+      label: "Vencem hoje",
+      tone: "border-amber-200 bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800",
+      icon: Clock,
+      help: "Acompanhe o dia",
+    },
+    week: {
+      label: "Próximos 7 dias",
+      tone: "border-blue-200 bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800",
+      icon: CalendarClock,
+      help: "Semana atual",
+    },
+    month: {
+      label: "Este mês",
+      tone: "border-violet-200 bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-800",
+      icon: Calendar,
+      help: "Vencimentos do mês",
+    },
+    future: {
+      label: "Futuros",
+      tone: "border-slate-200 bg-slate-50 text-slate-700 dark:bg-slate-900/40 dark:text-slate-300 dark:border-slate-800",
+      icon: Calendar,
+      help: "Mais para frente",
+    },
+    paid: {
+      label: "Recebidos",
+      tone: "border-emerald-200 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800",
+      icon: CheckCircle2,
+      help: "Já pagos",
+    },
+  };
+
+function bucketOf(r: Pick<ReceivableRow, "status" | "due_date">): Bucket {
   if (r.status === "pago") return "paid";
   if (!r.due_date) return "future";
   const today = new Date();
@@ -106,19 +140,21 @@ function Page() {
         .limit(1)
         .maybeSingle();
       if (error) throw error;
-      return data;
+      return data as unknown as CompanyPixRow | null;
     },
   });
 
   const { data } = useQuery({
     queryKey: ["receivables"],
     queryFn: async () => {
-      const { data, error } = await (supabase
-        .from("receivables" as any)
-        .select("*, clients(name, whatsapp), orders(number), service_contracts(id, number, title, due_day)")
-        .order("due_date", { ascending: true }) as any);
+      const { data, error } = await supabase
+        .from("receivables")
+        .select(
+          "*, clients(name, whatsapp), orders(number), service_contracts(id, number, title, due_day)",
+        )
+        .order("due_date", { ascending: true });
       if (error) throw error;
-      return (data ?? []) as any[];
+      return (data ?? []) as ReceivableRow[];
     },
   });
 
@@ -126,14 +162,16 @@ function Page() {
   const { data: activeContracts = [] } = useQuery({
     queryKey: ["active-contracts-for-billing"],
     queryFn: async () => {
-      const { data, error } = await (supabase
-        .from("service_contracts" as any)
-        .select("id, number, title, amount, due_day, client_id, start_date, end_date, clients(name)")
+      const { data, error } = await supabase
+        .from("service_contracts")
+        .select(
+          "id, number, title, amount, due_day, client_id, start_date, end_date, clients(name)",
+        )
         .in("status", ["aprovado", "ativo"])
         .in("billing_mode", ["mensal_fixo", "misto"])
-        .order("number") as any);
-      if (error) return [];
-      return data ?? [];
+        .order("number");
+      if (error) return [] as ActiveContractRow[];
+      return (data ?? []) as ActiveContractRow[];
     },
     enabled: batchOpen,
   });
@@ -147,7 +185,7 @@ function Page() {
         .filter((r) => r.service_contract_id && r.competence_month?.startsWith(targetMonth))
         .map((r) => r.service_contract_id),
     );
-    return activeContracts.filter((c: any) => {
+    return activeContracts.filter((c) => {
       if (existingContractIds.has(c.id)) return false;
       const monthStart = `${targetMonth}-01`;
       const [year, month] = targetMonth.split("-").map(Number);
@@ -160,7 +198,7 @@ function Page() {
   }, [activeContracts, data, targetMonth]);
 
   const totalUnbilledAmount = useMemo(
-    () => unbilledContracts.reduce((acc: number, c: any) => acc + Number(c.amount || 0), 0),
+    () => unbilledContracts.reduce((acc: number, c) => acc + Number(c.amount || 0), 0),
     [unbilledContracts],
   );
 
@@ -173,11 +211,12 @@ function Page() {
     const p_month = Number(monthStr);
 
     try {
-      const { data: rpcRes, error } = await (supabase.rpc as any)(
-        "generate_monthly_contract_receivables",
-        { p_year, p_month },
-      );
+      const { data: rpcData, error } = await supabase.rpc("generate_monthly_contract_receivables", {
+        p_year,
+        p_month,
+      });
       if (error) throw error;
+      const rpcRes = rpcData as unknown as GenerateBatchResult | null;
 
       toast.success(
         `${rpcRes?.created_count ?? 0} fatura(s) gerada(s) para ${String(p_month).padStart(2, "0")}/${p_year}. ${rpcRes?.skipped_count ?? 0} já existiam.`,
@@ -185,19 +224,22 @@ function Page() {
       setBatchOpen(false);
       await qc.invalidateQueries({ queryKey: ["receivables"] });
       await qc.invalidateQueries({ queryKey: ["active-contracts-for-billing"] });
-    } catch (err: any) {
-      toast.error("Não foi possível gerar as faturas: " + (err?.message || "erro inesperado"));
+    } catch (err: unknown) {
+      toast.error("Não foi possível gerar as faturas: " + (errorMessage(err) || "erro inesperado"));
     } finally {
       setGenerating(false);
     }
   }
 
-  function chargeByWhatsApp(r: any) {
+  function chargeByWhatsApp(r: ReceivableRow) {
     const phone = String(r.clients?.whatsapp || "").replace(/\D/g, "");
     if (!phone) return toast.error("Cadastre o WhatsApp do cliente para enviar a cobrança.");
-    const pixKey = (company as any)?.pix_key?.trim();
+    const pixKey = company?.pix_key?.trim();
     const competence = r.competence_month
-      ? new Date(`${r.competence_month}T00:00:00`).toLocaleDateString("pt-BR", { month: "long", year: "numeric" })
+      ? new Date(`${r.competence_month}T00:00:00`).toLocaleDateString("pt-BR", {
+          month: "long",
+          year: "numeric",
+        })
       : "";
     const message = [
       `Olá, ${r.clients?.name || "tudo bem"}! Segue a cobrança da Decode Analytics.`,
@@ -207,7 +249,9 @@ function Page() {
       r.due_date ? `Vencimento: ${fmtDate(r.due_date)}` : "",
       pixKey ? `Chave PIX: ${pixKey}` : "Solicite a chave PIX para concluir o pagamento.",
       "Após o pagamento, envie o comprovante por aqui. Obrigado!",
-    ].filter(Boolean).join("\\n");
+    ]
+      .filter(Boolean)
+      .join("\\n");
     window.open(
       `https://wa.me/55${phone.replace(/^55/, "")}?text=${encodeURIComponent(message)}`,
       "_blank",
@@ -215,10 +259,11 @@ function Page() {
     );
   }
 
-  async function markPaid(r: any) {
+  async function markPaid(r: ReceivableRow) {
     if (!confirm(`Confirmar recebimento de ${brl(r.amount)} e lançar baixa no caixa?`)) return;
 
-    const { data: paymentData, error: paymentError } = await (supabase.rpc as any)(
+    const settleRpc = supabase.rpc as unknown as SettleReceivableRpc;
+    const { data: paymentData, error: paymentError } = await settleRpc(
       "settle_receivable_and_cash",
       { p_receivable_id: r.id, p_payment_method: r.payment_method || "pix" },
     );
@@ -243,7 +288,7 @@ function Page() {
   );
 
   const buckets = useMemo(() => {
-    const acc: Record<Bucket, { rows: any[]; total: number }> = {
+    const acc: Record<Bucket, { rows: EnrichedReceivable[]; total: number }> = {
       overdue: { rows: [], total: 0 },
       today: { rows: [], total: 0 },
       week: { rows: [], total: 0 },
@@ -288,7 +333,7 @@ function Page() {
   });
 
   const grouped = useMemo(() => {
-    const g: Record<Bucket, any[]> = {
+    const g: Record<Bucket, EnrichedReceivable[]> = {
       overdue: [],
       today: [],
       week: [],
@@ -450,7 +495,7 @@ function Page() {
                                 className="bg-primary/10 text-primary border-primary/30 text-[10px] flex items-center gap-1"
                               >
                                 <Repeat className="w-2.5 h-2.5" />
-                                Contrato #{r.service_contracts.number}
+                                Contrato #{r.service_contracts?.number}
                               </Badge>
                             ) : r.orders?.number ? (
                               <Badge variant="outline" className="text-[10px]">
@@ -582,7 +627,7 @@ function Page() {
                 <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                   Contratos que serão lançados:
                 </p>
-                {unbilledContracts.map((c: any) => (
+                {unbilledContracts.map((c) => (
                   <div
                     key={c.id}
                     className="flex justify-between text-xs p-1.5 rounded-lg bg-card border"

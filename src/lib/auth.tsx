@@ -62,10 +62,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const validRoles = (roleRows ?? [])
           .map((row: { role?: string }) => row.role)
           .filter((role: string | undefined): role is AppRole =>
-            Boolean(role && [
-              "administrador", "admin", "super_admin", "atendente",
-              "producao", "financeiro", "vendedor", "aguardando_aprovacao", "viewer"
-            ].includes(role))
+            Boolean(
+              role &&
+              [
+                "administrador",
+                "admin",
+                "super_admin",
+                "atendente",
+                "producao",
+                "financeiro",
+                "vendedor",
+                "aguardando_aprovacao",
+                "viewer",
+              ].includes(role),
+            ),
           );
         setRoles(validRoles);
       } catch (error) {

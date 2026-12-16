@@ -10,6 +10,15 @@ import { Card } from "@/components/ui/card";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { DEFAULT_COMPANY_DOCUMENT } from "@/lib/format";
+import type { Tables } from "@/integrations/supabase/types";
+
+// `pix_key` is edited in this form but is missing from the generated
+// Supabase types for company_settings, so it is declared locally.
+// `default_deadline_days` holds the raw input string while editing.
+type CompanySettingsForm = Omit<Partial<Tables<"company_settings">>, "default_deadline_days"> & {
+  default_deadline_days?: number | string | null;
+  pix_key?: string | null;
+};
 
 const DEFAULT_DOCUMENT = DEFAULT_COMPANY_DOCUMENT;
 
@@ -22,10 +31,10 @@ function Page() {
     queryFn: async () => {
       const { data, error } = await supabase.from("company_settings").select("*").limit(1).single();
       if (error) throw error;
-      return data as any;
+      return data;
     },
   });
-  const [form, setForm] = useState<any>({});
+  const [form, setForm] = useState<CompanySettingsForm>({});
   useEffect(() => {
     if (data) setForm({ ...data, document: data.document?.trim() || DEFAULT_DOCUMENT });
   }, [data]);
@@ -55,12 +64,11 @@ function Page() {
         contact_title: form.contact_title,
         contact_description: form.contact_description,
       })
-      .eq("id", form.id);
+      .eq("id", form.id ?? "");
     if (error) return toast.error(error.message);
     toast.success("Configurações salvas");
     qc.invalidateQueries({ queryKey: ["company_settings"] });
   }
-
 
   if (isError) {
     return (
@@ -71,7 +79,12 @@ function Page() {
             Verifique sua conexão e tente carregar os dados novamente.
           </p>
           <div>
-            <Button type="button" variant="outline" disabled={isFetching} onClick={() => void refetch()}>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isFetching}
+              onClick={() => void refetch()}
+            >
               {isFetching ? "Carregando..." : "Tentar novamente"}
             </Button>
           </div>
@@ -151,8 +164,8 @@ function Page() {
               <span className="min-w-0 flex-1 text-sm">
                 <span className="font-medium">Exibir preços na landing page</span>
                 <span className="mt-0.5 block text-muted-foreground">
-                  Desmarque para ocultar todos os valores no site público. Os clientes verão
-                  “Sob consulta” e serão direcionados ao WhatsApp para orçamento.
+                  Desmarque para ocultar todos os valores no site público. Os clientes verão “Sob
+                  consulta” e serão direcionados ao WhatsApp para orçamento.
                 </span>
               </span>
             </label>
@@ -160,8 +173,15 @@ function Page() {
           <div className="md:col-span-2 rounded-xl border p-4">
             <Label>Logo da empresa</Label>
             <div className="mt-3 flex items-center gap-4">
-              <img src="/brand/decode-logo.png" alt="Logo oficial Decode Analytics" className="h-20 w-20 rounded-xl bg-black object-contain p-2" />
-              <p className="text-sm text-muted-foreground">Logo oficial Decode Analytics. O aplicativo não permite substituir por imagens antigas ou externas.</p>
+              <img
+                src="/brand/decode-logo.png"
+                alt="Logo oficial Decode Analytics"
+                className="h-20 w-20 rounded-xl bg-black object-contain p-2"
+              />
+              <p className="text-sm text-muted-foreground">
+                Logo oficial Decode Analytics. O aplicativo não permite substituir por imagens
+                antigas ou externas.
+              </p>
             </div>
           </div>
           <div className="md:col-span-2">
@@ -183,7 +203,9 @@ function Page() {
         <h2 className="font-semibold text-primary pt-6">Textos da Landing Page</h2>
         <div className="space-y-6">
           <Card className="p-4 bg-muted/30">
-            <h3 className="text-sm font-bold uppercase tracking-wider mb-4 opacity-70">Seção Hero (Topo)</h3>
+            <h3 className="text-sm font-bold uppercase tracking-wider mb-4 opacity-70">
+              Seção Hero (Topo)
+            </h3>
             <div className="grid gap-4">
               <div>
                 <Label>Título Principal (Aceita HTML como &lt;br /&gt;)</Label>
@@ -219,7 +241,9 @@ function Page() {
           </Card>
 
           <Card className="p-4 bg-muted/30">
-            <h3 className="text-sm font-bold uppercase tracking-wider mb-4 opacity-70">Seção Mais Pedidos (Bento)</h3>
+            <h3 className="text-sm font-bold uppercase tracking-wider mb-4 opacity-70">
+              Seção Mais Pedidos (Bento)
+            </h3>
             <div className="grid gap-4">
               <div>
                 <Label>Kicker (Texto pequeno acima do título)</Label>
@@ -246,7 +270,9 @@ function Page() {
           </Card>
 
           <Card className="p-4 bg-muted/30">
-            <h3 className="text-sm font-bold uppercase tracking-wider mb-4 opacity-70">Como Funciona & Contato</h3>
+            <h3 className="text-sm font-bold uppercase tracking-wider mb-4 opacity-70">
+              Como Funciona & Contato
+            </h3>
             <div className="grid gap-4">
               <div>
                 <Label>Título "Como Funciona"</Label>
@@ -273,7 +299,9 @@ function Page() {
           </Card>
         </div>
 
-        <Button onClick={save} className="w-full md:w-auto h-12 px-8">Salvar Alterações</Button>
+        <Button onClick={save} className="w-full md:w-auto h-12 px-8">
+          Salvar Alterações
+        </Button>
       </Card>
     </div>
   );

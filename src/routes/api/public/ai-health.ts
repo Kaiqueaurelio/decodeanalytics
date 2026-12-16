@@ -9,13 +9,13 @@ export const Route = createFileRoute("/api/public/ai-health")({
     handlers: {
       GET: async () => {
         const configured = Boolean(
-          process.env.NVIDIA_API_KEY || process.env.GEMINI_API_KEY || process.env.LOVABLE_API_KEY
+          process.env.NVIDIA_API_KEY || process.env.GEMINI_API_KEY || process.env.LOVABLE_API_KEY,
         );
         const gatewayName = process.env.NVIDIA_API_KEY
           ? "nvidia"
           : process.env.GEMINI_API_KEY
-          ? "gemini"
-          : "lovable";
+            ? "gemini"
+            : "lovable";
         return new Response(null, {
           status: configured ? 200 : 503,
           headers: {
@@ -26,13 +26,13 @@ export const Route = createFileRoute("/api/public/ai-health")({
       },
       HEAD: async () => {
         const configured = Boolean(
-          process.env.NVIDIA_API_KEY || process.env.GEMINI_API_KEY || process.env.LOVABLE_API_KEY
+          process.env.NVIDIA_API_KEY || process.env.GEMINI_API_KEY || process.env.LOVABLE_API_KEY,
         );
         const gatewayName = process.env.NVIDIA_API_KEY
           ? "nvidia"
           : process.env.GEMINI_API_KEY
-          ? "gemini"
-          : "lovable";
+            ? "gemini"
+            : "lovable";
         return new Response(null, {
           status: configured ? 200 : 503,
           headers: { "cache-control": "no-store", "x-ai-gateway": gatewayName },

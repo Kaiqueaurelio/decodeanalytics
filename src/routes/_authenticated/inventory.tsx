@@ -18,13 +18,26 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { brl } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import type { PostgrestError } from "@supabase/supabase-js";
 
 export const Route = createFileRoute("/_authenticated/inventory")({
   component: InventoryPage,
@@ -101,9 +114,57 @@ const EMPTY_ITEM: ItemForm = {
   active: true,
 };
 
+type InventoryStatusFilter = "todos" | "baixo" | "zerado" | "ok";
+type MovementType = InventoryMovement["type"];
+
+type InventoryItemInsert = Omit<InventoryItem, "id" | "updated_at" | "services"> & {
+  created_by: string | null;
+};
+type InventoryItemUpdate = Partial<Omit<InventoryItem, "id" | "services">>;
+type InventoryMovementInsert = Omit<InventoryMovement, "id" | "created_at" | "inventory_items"> & {
+  created_by: string | null;
+};
+
+// inventory_items/inventory_movements não constam em types.ts: builder local
+// tipado com as linhas acima, só com os métodos usados nesta tela.
+interface InventoryFilter extends PromiseLike<{ error: PostgrestError | null }> {
+  eq(column: string, value: string): InventoryFilter;
+}
+interface InventorySelect<Row> extends PromiseLike<{
+  data: Row[] | null;
+  error: PostgrestError | null;
+}> {
+  order(column: string, options?: { ascending?: boolean }): InventorySelect<Row>;
+  limit(count: number): InventorySelect<Row>;
+}
+interface InventoryTable<Row, Insert, Update> {
+  select(columns: string): InventorySelect<Row>;
+  insert(payload: Insert): PromiseLike<{ error: PostgrestError | null }>;
+  update(payload: Update): InventoryFilter;
+  delete(): InventoryFilter;
+}
+
+const inventoryItemsTable = () =>
+  (
+    supabase as unknown as {
+      from(
+        table: "inventory_items",
+      ): InventoryTable<InventoryItem, InventoryItemInsert, InventoryItemUpdate>;
+    }
+  ).from("inventory_items");
+
+const inventoryMovementsTable = () =>
+  (
+    supabase as unknown as {
+      from(
+        table: "inventory_movements",
+      ): InventoryTable<InventoryMovement, InventoryMovementInsert, never>;
+    }
+  ).from("inventory_movements");
+
 const EMPTY_MOVEMENT = {
   itemId: "",
-  type: "entrada" as "entrada" | "saida" | "ajuste",
+  type: "entrada" as MovementType,
   quantity: "",
   reason: "",
   reference: "",
@@ -123,7 +184,7 @@ function formatQty(value: number, unit: string) {
 function InventoryPage() {
   const qc = useQueryClient();
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<"todos" | "baixo" | "zerado" | "ok">("todos");
+  const [status, setStatus] = useState<InventoryStatusFilter>("todos");
   const [itemOpen, setItemOpen] = useState(false);
   const [movementOpen, setMovementOpen] = useState(false);
   const [itemForm, setItemForm] = useState<ItemForm>(EMPTY_ITEM);
@@ -149,42 +210,41 @@ function InventoryPage() {
   } = useQuery({
     queryKey: ["inventory_items"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("inventory_items" as any)
+      const { data, error } = await inventoryItemsTable()
         .select("*, services(name, category, base_price)")
         .order("name");
       if (error) throw error;
-      return (data ?? []) as unknown as InventoryItem[];
+      return data ?? [];
     },
   });
 
   const { data: movements = [] } = useQuery({
     queryKey: ["inventory_movements"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("inventory_movements" as any)
+      const { data, error } = await inventoryMovementsTable()
         .select("*, inventory_items(name, sku)")
         .order("created_at", { ascending: false })
         .limit(30);
       if (error) throw error;
-      return (data ?? []) as unknown as InventoryMovement[];
+      return data ?? [];
     },
   });
 
   const filteredItems = useMemo(() => {
     const term = query.trim().toLowerCase();
     return items.filter((item) => {
-      const matchesTerm = !term
-        || [item.name, item.sku, item.location, item.services?.category]
+      const matchesTerm =
+        !term ||
+        [item.name, item.sku, item.location, item.services?.category]
           .filter(Boolean)
           .some((value) => String(value).toLowerCase().includes(term));
       const isZero = Number(item.current_quantity) <= 0;
       const isLow = Number(item.current_quantity) <= Number(item.min_quantity);
       const matchesStatus =
-        status === "todos"
-        || (status === "zerado" && isZero)
-        || (status === "baixo" && isLow && !isZero)
-        || (status === "ok" && !isLow && !isZero);
+        status === "todos" ||
+        (status === "zerado" && isZero) ||
+        (status === "baixo" && isLow && !isZero) ||
+        (status === "ok" && !isLow && !isZero);
       return matchesTerm && matchesStatus;
     });
   }, [items, query, status]);
@@ -192,7 +252,9 @@ function InventoryPage() {
   const summary = useMemo(() => {
     const totalItems = items.length;
     const lowItems = items.filter(
-      (item) => Number(item.current_quantity) <= Number(item.min_quantity) && Number(item.current_quantity) > 0,
+      (item) =>
+        Number(item.current_quantity) <= Number(item.min_quantity) &&
+        Number(item.current_quantity) > 0,
     ).length;
     const zeroItems = items.filter((item) => Number(item.current_quantity) <= 0).length;
     const totalValue = items.reduce(
@@ -224,7 +286,7 @@ function InventoryPage() {
     setItemOpen(true);
   }
 
-  function openMovement(item?: InventoryItem, type: "entrada" | "saida" | "ajuste" = "entrada") {
+  function openMovement(item?: InventoryItem, type: MovementType = "entrada") {
     setMovement({
       ...EMPTY_MOVEMENT,
       itemId: item?.id || "",
@@ -250,8 +312,8 @@ function InventoryPage() {
 
     const { data: userData } = await supabase.auth.getUser();
     const result = itemForm.id
-      ? await supabase.from("inventory_items" as any).update(payload).eq("id", itemForm.id)
-      : await supabase.from("inventory_items" as any).insert({
+      ? await inventoryItemsTable().update(payload).eq("id", itemForm.id)
+      : await inventoryItemsTable().insert({
           ...payload,
           created_by: userData.user?.id ?? null,
         });
@@ -265,7 +327,7 @@ function InventoryPage() {
 
   async function deleteItem(item: InventoryItem) {
     if (!confirm(`Excluir "${item.name}" do estoque?`)) return;
-    const { error } = await supabase.from("inventory_items" as any).delete().eq("id", item.id);
+    const { error } = await inventoryItemsTable().delete().eq("id", item.id);
     if (error) return toast.error(error.message);
     toast.success("Item removido do estoque.");
     qc.invalidateQueries({ queryKey: ["inventory_items"] });
@@ -291,13 +353,10 @@ function InventoryPage() {
     if (next < 0) return toast.error("A saida deixaria o estoque negativo.");
 
     const { data: userData } = await supabase.auth.getUser();
-    const update = await supabase
-      .from("inventory_items" as any)
-      .update({ current_quantity: next })
-      .eq("id", item.id);
+    const update = await inventoryItemsTable().update({ current_quantity: next }).eq("id", item.id);
     if (update.error) return toast.error(update.error.message);
 
-    const insert = await supabase.from("inventory_movements" as any).insert({
+    const insert = await inventoryMovementsTable().insert({
       inventory_item_id: item.id,
       type: movement.type,
       quantity: movement.type === "ajuste" ? Math.abs(next - previous) : quantity,
@@ -320,9 +379,24 @@ function InventoryPage() {
     <div className="space-y-4">
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <SummaryCard label="Itens no estoque" value={String(summary.totalItems)} icon={Boxes} />
-        <SummaryCard label="Estoque baixo" value={String(summary.lowItems)} icon={AlertTriangle} tone="amber" />
-        <SummaryCard label="Zerados" value={String(summary.zeroItems)} icon={RefreshCcw} tone="red" />
-        <SummaryCard label="Valor em estoque" value={brl(summary.totalValue)} icon={CheckCircle2} tone="green" />
+        <SummaryCard
+          label="Estoque baixo"
+          value={String(summary.lowItems)}
+          icon={AlertTriangle}
+          tone="amber"
+        />
+        <SummaryCard
+          label="Zerados"
+          value={String(summary.zeroItems)}
+          icon={RefreshCcw}
+          tone="red"
+        />
+        <SummaryCard
+          label="Valor em estoque"
+          value={brl(summary.totalValue)}
+          icon={CheckCircle2}
+          tone="green"
+        />
       </section>
 
       <Card className="overflow-hidden border-border/80">
@@ -353,7 +427,10 @@ function InventoryPage() {
               placeholder="Buscar por item, SKU, local ou categoria..."
             />
           </div>
-          <Select value={status} onValueChange={(value: any) => setStatus(value)}>
+          <Select
+            value={status}
+            onValueChange={(value) => setStatus(value as InventoryStatusFilter)}
+          >
             <SelectTrigger>
               <SelectValue />
             </SelectTrigger>
@@ -368,7 +445,8 @@ function InventoryPage() {
 
         {error ? (
           <div className="p-6 text-sm font-semibold text-destructive">
-            Nao consegui carregar o estoque. Confirme se a migration de estoque ja foi aplicada no Supabase.
+            Nao consegui carregar o estoque. Confirme se a migration de estoque ja foi aplicada no
+            Supabase.
           </div>
         ) : isLoading ? (
           <div className="p-6 text-sm text-muted-foreground">Carregando estoque...</div>
@@ -397,11 +475,20 @@ function InventoryPage() {
         {movements.map((move) => (
           <Card key={move.id} className="p-3 space-y-2">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-foreground">{move.inventory_items?.name || "Item"}</span>
+              <span className="font-semibold text-foreground">
+                {move.inventory_items?.name || "Item"}
+              </span>
               <MovementBadge type={move.type} />
             </div>
             <div className="flex items-center justify-between text-xs text-muted-foreground pt-1 border-t">
-              <span>{new Date(move.created_at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span>
+              <span>
+                {new Date(move.created_at).toLocaleString("pt-BR", {
+                  day: "2-digit",
+                  month: "2-digit",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </span>
               <div className="font-mono">
                 <span>{move.previous_quantity}</span>
                 <span className="mx-1">→</span>
@@ -456,7 +543,9 @@ function InventoryPage() {
                   </td>
                   <td className="p-3 text-right">{move.previous_quantity}</td>
                   <td className="p-3 text-right font-bold">{move.new_quantity}</td>
-                  <td className="p-3 text-muted-foreground">{move.reason || move.reference || "-"}</td>
+                  <td className="p-3 text-muted-foreground">
+                    {move.reason || move.reference || "-"}
+                  </td>
                 </tr>
               ))}
               {!movements.length && (
@@ -506,39 +595,70 @@ function InventoryPage() {
             </div>
             <div>
               <Label>Nome *</Label>
-              <Input value={itemForm.name} onChange={(event) => setItemForm({ ...itemForm, name: event.target.value })} />
+              <Input
+                value={itemForm.name}
+                onChange={(event) => setItemForm({ ...itemForm, name: event.target.value })}
+              />
             </div>
             <div>
               <Label>SKU / Codigo</Label>
-              <Input value={itemForm.sku} onChange={(event) => setItemForm({ ...itemForm, sku: event.target.value })} />
+              <Input
+                value={itemForm.sku}
+                onChange={(event) => setItemForm({ ...itemForm, sku: event.target.value })}
+              />
             </div>
             <div>
               <Label>Quantidade atual</Label>
-              <Input inputMode="decimal" value={itemForm.current_quantity} onChange={(event) => setItemForm({ ...itemForm, current_quantity: event.target.value })} />
+              <Input
+                inputMode="decimal"
+                value={itemForm.current_quantity}
+                onChange={(event) =>
+                  setItemForm({ ...itemForm, current_quantity: event.target.value })
+                }
+              />
             </div>
             <div>
               <Label>Estoque minimo</Label>
-              <Input inputMode="decimal" value={itemForm.min_quantity} onChange={(event) => setItemForm({ ...itemForm, min_quantity: event.target.value })} />
+              <Input
+                inputMode="decimal"
+                value={itemForm.min_quantity}
+                onChange={(event) => setItemForm({ ...itemForm, min_quantity: event.target.value })}
+              />
             </div>
             <div>
               <Label>Unidade</Label>
-              <Input value={itemForm.unit} onChange={(event) => setItemForm({ ...itemForm, unit: event.target.value })} />
+              <Input
+                value={itemForm.unit}
+                onChange={(event) => setItemForm({ ...itemForm, unit: event.target.value })}
+              />
             </div>
             <div>
               <Label>Custo unitario</Label>
-              <Input inputMode="decimal" value={itemForm.cost_price} onChange={(event) => setItemForm({ ...itemForm, cost_price: event.target.value })} />
+              <Input
+                inputMode="decimal"
+                value={itemForm.cost_price}
+                onChange={(event) => setItemForm({ ...itemForm, cost_price: event.target.value })}
+              />
             </div>
             <div>
               <Label>Localizacao</Label>
-              <Input value={itemForm.location} onChange={(event) => setItemForm({ ...itemForm, location: event.target.value })} />
+              <Input
+                value={itemForm.location}
+                onChange={(event) => setItemForm({ ...itemForm, location: event.target.value })}
+              />
             </div>
             <div className="md:col-span-2">
               <Label>Observacoes</Label>
-              <Textarea value={itemForm.notes} onChange={(event) => setItemForm({ ...itemForm, notes: event.target.value })} />
+              <Textarea
+                value={itemForm.notes}
+                onChange={(event) => setItemForm({ ...itemForm, notes: event.target.value })}
+              />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setItemOpen(false)}>Cancelar</Button>
+            <Button variant="outline" onClick={() => setItemOpen(false)}>
+              Cancelar
+            </Button>
             <Button onClick={saveItem}>Salvar item</Button>
           </DialogFooter>
         </DialogContent>
@@ -552,7 +672,10 @@ function InventoryPage() {
           <div className="space-y-3">
             <div>
               <Label>Item</Label>
-              <Select value={movement.itemId} onValueChange={(value) => setMovement({ ...movement, itemId: value })}>
+              <Select
+                value={movement.itemId}
+                onValueChange={(value) => setMovement({ ...movement, itemId: value })}
+              >
                 <SelectTrigger>
                   <SelectValue placeholder="Selecione um item" />
                 </SelectTrigger>
@@ -568,7 +691,12 @@ function InventoryPage() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <Label>Tipo</Label>
-                <Select value={movement.type} onValueChange={(value: any) => setMovement({ ...movement, type: value })}>
+                <Select
+                  value={movement.type}
+                  onValueChange={(value) =>
+                    setMovement({ ...movement, type: value as MovementType })
+                  }
+                >
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
@@ -581,20 +709,34 @@ function InventoryPage() {
               </div>
               <div>
                 <Label>{movement.type === "ajuste" ? "Nova quantidade" : "Quantidade"}</Label>
-                <Input inputMode="decimal" value={movement.quantity} onChange={(event) => setMovement({ ...movement, quantity: event.target.value })} />
+                <Input
+                  inputMode="decimal"
+                  value={movement.quantity}
+                  onChange={(event) => setMovement({ ...movement, quantity: event.target.value })}
+                />
               </div>
             </div>
             <div>
               <Label>Motivo</Label>
-              <Input value={movement.reason} onChange={(event) => setMovement({ ...movement, reason: event.target.value })} placeholder="Compra, venda, perda, conferencia..." />
+              <Input
+                value={movement.reason}
+                onChange={(event) => setMovement({ ...movement, reason: event.target.value })}
+                placeholder="Compra, venda, perda, conferencia..."
+              />
             </div>
             <div>
               <Label>Referencia</Label>
-              <Input value={movement.reference} onChange={(event) => setMovement({ ...movement, reference: event.target.value })} placeholder="NF, OS, fornecedor..." />
+              <Input
+                value={movement.reference}
+                onChange={(event) => setMovement({ ...movement, reference: event.target.value })}
+                placeholder="NF, OS, fornecedor..."
+              />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setMovementOpen(false)}>Cancelar</Button>
+            <Button variant="outline" onClick={() => setMovementOpen(false)}>
+              Cancelar
+            </Button>
             <Button onClick={applyMovement}>Registrar</Button>
           </DialogFooter>
         </DialogContent>
@@ -623,7 +765,9 @@ function SummaryCard({
   return (
     <Card className="flex min-w-0 items-center justify-between gap-3 p-4">
       <div className="min-w-0">
-        <p className="text-xs font-extrabold uppercase tracking-wide text-muted-foreground">{label}</p>
+        <p className="text-xs font-extrabold uppercase tracking-wide text-muted-foreground">
+          {label}
+        </p>
         <p className="mt-1 truncate text-2xl font-black text-brand-blue">{value}</p>
       </div>
       <span className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-xl", tones[tone])}>
@@ -656,11 +800,17 @@ function InventoryCard({
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="truncate font-extrabold text-brand-blue">{item.name}</h3>
             {zero ? (
-              <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-700">Zerado</span>
+              <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-700">
+                Zerado
+              </span>
             ) : low ? (
-              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700">Baixo</span>
+              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700">
+                Baixo
+              </span>
             ) : (
-              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">OK</span>
+              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
+                OK
+              </span>
             )}
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
@@ -669,10 +819,22 @@ function InventoryCard({
           </p>
         </div>
         <div className="flex shrink-0 gap-1">
-          <Button variant="ghost" size="icon" aria-label="Editar item de estoque" onClick={onEdit} className="h-8 w-8">
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Editar item de estoque"
+            onClick={onEdit}
+            className="h-8 w-8"
+          >
             <Pencil className="h-4 w-4" />
           </Button>
-          <Button variant="ghost" size="icon" aria-label="Excluir item de estoque" onClick={onDelete} className="h-8 w-8 text-destructive">
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Excluir item de estoque"
+            onClick={onDelete}
+            className="h-8 w-8 text-destructive"
+          >
             <Trash2 className="h-4 w-4" />
           </Button>
         </div>

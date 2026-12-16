@@ -69,8 +69,10 @@ test.describe("EllaAvatar fallback (falha de rede)", () => {
     }
     const mascot = fab.locator('img[alt="Mascote Decode Analytics"]');
     await expect(mascot).toBeVisible();
-    await expect.poll(async () => mascot.evaluate((el: HTMLImageElement) => el.naturalWidth), {
-      timeout: 10_000,
-    }).toBeGreaterThan(0);
+    await expect
+      .poll(async () => mascot.evaluate((el: HTMLImageElement) => el.naturalWidth), {
+        timeout: 10_000,
+      })
+      .toBeGreaterThan(0);
   });
 });
