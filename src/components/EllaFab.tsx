@@ -711,181 +711,181 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
         ref={containerRef}
         className="fixed z-[9999] touch-none select-none"
         style={{
-        ...(position
-          ? { left: position.left, top: position.top }
-          : {
-              bottom:
-                audience === "public"
-                  ? "calc(env(safe-area-inset-bottom) + 1.25rem)"
-                  : "calc(env(safe-area-inset-bottom) + 5.25rem)",
-              ...(audience === "public"
-                ? { left: "calc(env(safe-area-inset-left) + 1rem)" }
-                : { right: "calc(env(safe-area-inset-right) + 1rem)" }),
-            }),
-        cursor: isDragging ? "grabbing" : "grab",
-        touchAction: "none",
-        userSelect: "none",
-        transition:
-          isDragging || isThrowing
-            ? "none"
-            : "left 1200ms cubic-bezier(0.22, 1, 0.36, 1), top 1200ms cubic-bezier(0.22, 1, 0.36, 1)",
-      }}
-      onPointerDown={startDrag}
-      onPointerMove={moveDrag}
-      onPointerUp={finishDrag}
-      onPointerCancel={finishDrag}
-    >
-      {bubble && (
-        <EllaSpeechBubble
-          message={bubble}
-          destination={destination}
-          placement={placement}
-          tipsMuted={tipsMuted}
-          showProductsAction={audience === "public"}
-          onShowProducts={() => {
-            setShowProducts((prev) => !prev);
-            setPose("jump");
-            schedulePoseReset(1100);
-          }}
-          onDismiss={() => {
-            clearTimer(bubbleHideTimer);
-            setBubble(null);
-          }}
-          onMuteTips={handleMuteTips}
-          onUnmuteTips={handleUnmuteTips}
-        />
-      )}
-
-      {showProducts && audience === "public" && (
-        <div
-          onPointerDown={(e) => e.stopPropagation()}
-          className={`ella-bubble-pop absolute ${
-            placement.vertical === "above" ? "bottom-[calc(100%+10px)]" : "top-[calc(100%+10px)]"
-          } ${
-            placement.horizontal === "left" ? "right-0" : "left-0"
-          } z-30 w-[min(290px,calc(100vw-24px))] rounded-2xl border border-[#22D3EE]/35 bg-[#0B1026]/95 p-3 text-slate-100 shadow-2xl backdrop-blur-xl`}
-        >
-          <div className="mb-2 flex items-center justify-between">
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#22D3EE]">
-              <Sparkles className="h-3.5 w-3.5" />
-              Mais procurados da loja
-            </span>
-            <button
-              type="button"
-              onClick={() => setShowProducts(false)}
-              aria-label="Fechar destaques"
-              className="!min-h-0 grid h-6 w-6 place-items-center rounded-full text-slate-400 hover:bg-white/10 hover:text-white"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            {POPULAR_MASCOT_PRODUCTS.map((item) => (
-              <Link
-                key={item.id}
-                to={item.to as "/produtos"}
-                onClick={() => setShowProducts(false)}
-                className="group/card overflow-hidden rounded-xl border border-white/10 bg-white/[0.04] transition hover:border-[#22D3EE]/50 hover:bg-white/[0.08]"
-              >
-                <img
-                  src={item.image}
-                  alt={item.name}
-                  loading="lazy"
-                  className="h-16 w-full object-cover transition-transform duration-300 group-hover/card:scale-105"
-                />
-                <div className="p-1.5">
-                  <span className="block text-[9px] font-bold uppercase tracking-wider text-[#22D3EE]">
-                    {item.badge}
-                  </span>
-                  <span className="line-clamp-1 text-[11px] font-semibold text-white">
-                    {item.name}
-                  </span>
-                </div>
-              </Link>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div
-        className="relative"
-        style={{
-          transform: `rotate(${tiltDeg.toFixed(1)}deg) scale(${isDragging ? 1.06 : 1}) scaleX(${facingLeft ? -1 : 1})`,
-          transition: isDragging
-            ? "transform 90ms linear"
-            : "transform 340ms cubic-bezier(0.22, 1, 0.36, 1)",
-          transformOrigin: "center bottom",
+          ...(position
+            ? { left: position.left, top: position.top }
+            : {
+                bottom:
+                  audience === "public"
+                    ? "calc(env(safe-area-inset-bottom) + 1.25rem)"
+                    : "calc(env(safe-area-inset-bottom) + 5.25rem)",
+                ...(audience === "public"
+                  ? { left: "calc(env(safe-area-inset-left) + 1rem)" }
+                  : { right: "calc(env(safe-area-inset-right) + 1rem)" }),
+              }),
+          cursor: isDragging ? "grabbing" : "grab",
+          touchAction: "none",
+          userSelect: "none",
+          transition:
+            isDragging || isThrowing
+              ? "none"
+              : "left 1200ms cubic-bezier(0.22, 1, 0.36, 1), top 1200ms cubic-bezier(0.22, 1, 0.36, 1)",
         }}
+        onPointerDown={startDrag}
+        onPointerMove={moveDrag}
+        onPointerUp={finishDrag}
+        onPointerCancel={finishDrag}
       >
-        {/* Ground shadow beneath Ella's sneakers */}
-        <span
-          aria-hidden="true"
-          className={`pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 rounded-full bg-black/45 blur-[4px] transition-all duration-300 ${
-            isDragging || pose === "jump" ? "h-2 w-10 opacity-30" : "h-2.5 w-14 opacity-55"
-          }`}
-        />
+        {bubble && (
+          <EllaSpeechBubble
+            message={bubble}
+            destination={destination}
+            placement={placement}
+            tipsMuted={tipsMuted}
+            showProductsAction={audience === "public"}
+            onShowProducts={() => {
+              setShowProducts((prev) => !prev);
+              setPose("jump");
+              schedulePoseReset(1100);
+            }}
+            onDismiss={() => {
+              clearTimer(bubbleHideTimer);
+              setBubble(null);
+            }}
+            onMuteTips={handleMuteTips}
+            onUnmuteTips={handleUnmuteTips}
+          />
+        )}
 
-        {/* Interactive mascot body (tap for reaction / drag to move) */}
-        <button
-          type="button"
-          onClick={handleMascotTap}
-          onKeyDown={handleMascotKeyDown}
-          aria-label="Interagir com a mascote Ella"
-          title="Arraste-me ou toque para falar com a Ella"
-          className="!min-h-0 relative block h-[122px] w-[70px] cursor-grab active:cursor-grabbing rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22D3EE] sm:h-[144px] sm:w-[82px]"
-        >
-          {!mascotImgFailed ? (
-            <img
-              src={MASCOT_POSE_SRC[pose]}
-              alt="Mascote Ella Ribeiro"
-              onError={() => setMascotImgFailed(true)}
-              draggable={false}
-              className={`ella-pose-${pose} pointer-events-none h-full w-full object-contain object-bottom drop-shadow-[0_8px_16px_rgba(2,6,23,0.45)]`}
-            />
-          ) : (
-            <div className="grid h-full w-full place-items-end justify-center pb-2">
-              <EllaAvatar
-                size={58}
-                alt="Avatar de Ella — Assistente Virtual"
-                ringClassName="ring-2 ring-[#22D3EE]"
-              />
+        {showProducts && audience === "public" && (
+          <div
+            onPointerDown={(e) => e.stopPropagation()}
+            className={`ella-bubble-pop absolute ${
+              placement.vertical === "above" ? "bottom-[calc(100%+10px)]" : "top-[calc(100%+10px)]"
+            } ${
+              placement.horizontal === "left" ? "right-0" : "left-0"
+            } z-30 w-[min(290px,calc(100vw-24px))] rounded-2xl border border-[#22D3EE]/35 bg-[#0B1026]/95 p-3 text-slate-100 shadow-2xl backdrop-blur-xl`}
+          >
+            <div className="mb-2 flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#22D3EE]">
+                <Sparkles className="h-3.5 w-3.5" />
+                Mais procurados da loja
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowProducts(false)}
+                aria-label="Fechar destaques"
+                className="!min-h-0 grid h-6 w-6 place-items-center rounded-full text-slate-400 hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
             </div>
-          )}
-        </button>
-
-        {/* Attached circular chat trigger badge with online dot */}
-        <Link
-          to={destination}
-          onClick={suppressClickIfDragged}
-          aria-label="Abrir Ella — Atendimento Decode Analytics"
-          title={audience === "public" ? "Fale com a Ella" : "Assistente Ella"}
-          className={`absolute top-0 ${badgeSideClass} z-10 block rounded-full transition-transform hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#22D3EE]/50`}
-          draggable={false}
-        >
-          <div className="relative flex items-center justify-center rounded-full bg-gradient-to-tr from-[#087CF0] via-[#22D3EE] to-[#7138F5] p-[2px] shadow-[0_6px_18px_rgba(8,124,240,0.55)]">
-            <EllaAvatar
-              size={34}
-              alt="Avatar de Ella — Assistente Virtual"
-              ringClassName="ring-2 ring-[#0B1026]"
-              className="rounded-full"
-              loading="eager"
-            />
-            <span
-              aria-hidden="true"
-              className="absolute -bottom-1 -right-1 grid h-4 w-4 place-items-center rounded-full bg-[#087CF0] text-white shadow ring-2 ring-[#0B1026]"
-            >
-              <MessageCircle className="h-2.5 w-2.5" />
-            </span>
-            <span
-              aria-hidden="true"
-              className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-[#0B1026]"
-            >
-              <span className="absolute inset-0 animate-ping rounded-full bg-emerald-400 opacity-60" />
-            </span>
+            <div className="grid grid-cols-2 gap-2">
+              {POPULAR_MASCOT_PRODUCTS.map((item) => (
+                <Link
+                  key={item.id}
+                  to={item.to as "/produtos"}
+                  onClick={() => setShowProducts(false)}
+                  className="group/card overflow-hidden rounded-xl border border-white/10 bg-white/[0.04] transition hover:border-[#22D3EE]/50 hover:bg-white/[0.08]"
+                >
+                  <img
+                    src={item.image}
+                    alt={item.name}
+                    loading="lazy"
+                    className="h-16 w-full object-cover transition-transform duration-300 group-hover/card:scale-105"
+                  />
+                  <div className="p-1.5">
+                    <span className="block text-[9px] font-bold uppercase tracking-wider text-[#22D3EE]">
+                      {item.badge}
+                    </span>
+                    <span className="line-clamp-1 text-[11px] font-semibold text-white">
+                      {item.name}
+                    </span>
+                  </div>
+                </Link>
+              ))}
+            </div>
           </div>
-        </Link>
+        )}
+
+        <div
+          className="relative"
+          style={{
+            transform: `rotate(${tiltDeg.toFixed(1)}deg) scale(${isDragging ? 1.06 : 1}) scaleX(${facingLeft ? -1 : 1})`,
+            transition: isDragging
+              ? "transform 90ms linear"
+              : "transform 340ms cubic-bezier(0.22, 1, 0.36, 1)",
+            transformOrigin: "center bottom",
+          }}
+        >
+          {/* Ground shadow beneath Ella's sneakers */}
+          <span
+            aria-hidden="true"
+            className={`pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 rounded-full bg-black/45 blur-[4px] transition-all duration-300 ${
+              isDragging || pose === "jump" ? "h-2 w-10 opacity-30" : "h-2.5 w-14 opacity-55"
+            }`}
+          />
+
+          {/* Interactive mascot body (tap for reaction / drag to move) */}
+          <button
+            type="button"
+            onClick={handleMascotTap}
+            onKeyDown={handleMascotKeyDown}
+            aria-label="Interagir com a mascote Ella"
+            title="Arraste-me ou toque para falar com a Ella"
+            className="!min-h-0 relative block h-[122px] w-[70px] cursor-grab active:cursor-grabbing rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22D3EE] sm:h-[144px] sm:w-[82px]"
+          >
+            {!mascotImgFailed ? (
+              <img
+                src={MASCOT_POSE_SRC[pose]}
+                alt="Mascote Ella Ribeiro"
+                onError={() => setMascotImgFailed(true)}
+                draggable={false}
+                className={`ella-pose-${pose} pointer-events-none h-full w-full object-contain object-bottom drop-shadow-[0_8px_16px_rgba(2,6,23,0.45)]`}
+              />
+            ) : (
+              <div className="grid h-full w-full place-items-end justify-center pb-2">
+                <EllaAvatar
+                  size={58}
+                  alt="Avatar de Ella — Assistente Virtual"
+                  ringClassName="ring-2 ring-[#22D3EE]"
+                />
+              </div>
+            )}
+          </button>
+
+          {/* Attached circular chat trigger badge with online dot */}
+          <Link
+            to={destination}
+            onClick={suppressClickIfDragged}
+            aria-label="Abrir Ella — Atendimento Decode Analytics"
+            title={audience === "public" ? "Fale com a Ella" : "Assistente Ella"}
+            className={`absolute top-0 ${badgeSideClass} z-10 block rounded-full transition-transform hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#22D3EE]/50`}
+            draggable={false}
+          >
+            <div className="relative flex items-center justify-center rounded-full bg-gradient-to-tr from-[#087CF0] via-[#22D3EE] to-[#7138F5] p-[2px] shadow-[0_6px_18px_rgba(8,124,240,0.55)]">
+              <EllaAvatar
+                size={34}
+                alt="Avatar de Ella — Assistente Virtual"
+                ringClassName="ring-2 ring-[#0B1026]"
+                className="rounded-full"
+                loading="eager"
+              />
+              <span
+                aria-hidden="true"
+                className="absolute -bottom-1 -right-1 grid h-4 w-4 place-items-center rounded-full bg-[#087CF0] text-white shadow ring-2 ring-[#0B1026]"
+              >
+                <MessageCircle className="h-2.5 w-2.5" />
+              </span>
+              <span
+                aria-hidden="true"
+                className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-[#0B1026]"
+              >
+                <span className="absolute inset-0 animate-ping rounded-full bg-emerald-400 opacity-60" />
+              </span>
+            </div>
+          </Link>
+        </div>
       </div>
-    </div>
     </>
   );
 }
