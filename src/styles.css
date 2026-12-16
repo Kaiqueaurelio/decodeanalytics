@@ -135,21 +135,21 @@
   --sidebar-ring: oklch(0.63 0.2 255);
 
   /* Storefront design system tokens */
-  --store-primary: #0B1026;
-  --store-primary-light: #087CF0;
-  --store-primary-dark: #0B1026;
-  --store-secondary: #22D3EE;
-  --store-secondary-dark: #087CF0;
-  --store-accent: #7138F5;
-  --store-accent-dark: #5624D8;
+  --store-primary: #0b1026;
+  --store-primary-light: #087cf0;
+  --store-primary-dark: #0b1026;
+  --store-secondary: #22d3ee;
+  --store-secondary-dark: #087cf0;
+  --store-accent: #7138f5;
+  --store-accent-dark: #5624d8;
   --store-success: #16a34a;
   --store-danger: #dc2626;
   --store-warning: #f59e0b;
   --store-bg: #050505;
-  --store-surface: #0B1026;
-  --store-surface-soft: #111A38;
-  --store-text: #F8FAFC;
-  --store-text-muted: #CBD5E1;
+  --store-surface: #0b1026;
+  --store-surface-soft: #111a38;
+  --store-text: #f8fafc;
+  --store-text-muted: #cbd5e1;
   --store-text-light: #94a3b8;
   --store-border: rgba(248, 250, 252, 0.14);
   --store-border-strong: rgba(248, 250, 252, 0.24);
@@ -165,7 +165,7 @@
   --store-ink: #001b3d;
   --store-ink-soft: #002855;
   --store-ink-line: rgba(255, 255, 255, 0.1);
-  --store-gold: #22D3EE;
+  --store-gold: #22d3ee;
 }
 
 .dark {
@@ -216,6 +216,8 @@
     width: 100%;
     overscroll-behavior-x: none;
     scroll-padding-bottom: env(safe-area-inset-bottom);
+    /* Foco/âncora nunca escondidos atrás do header sticky (WCAG 2.4.11). */
+    scroll-padding-top: 7.5rem;
     position: relative;
   }
 
@@ -735,15 +737,14 @@ a[href*="lovable.dev"][target="_blank"] {
   display: none !important;
 }
 
-
 /* Decode storefront dark appearance. White utility surfaces in existing
    catalog components are remapped here so routes share one readable theme. */
 .storefront-dark {
   --store-bg: #050505;
-  --store-surface: #0B1026;
-  --store-surface-soft: #111A38;
-  --store-text: #F8FAFC;
-  --store-text-muted: #CBD5E1;
+  --store-surface: #0b1026;
+  --store-surface-soft: #111a38;
+  --store-text: #f8fafc;
+  --store-text-muted: #cbd5e1;
   --store-text-light: #94a3b8;
   --store-border: rgba(248, 250, 252, 0.14);
   --store-border-strong: rgba(248, 250, 252, 0.24);
@@ -754,17 +755,17 @@ a[href*="lovable.dev"][target="_blank"] {
 .storefront-dark [class~="bg-white/60"],
 .storefront-dark [class~="bg-white/50"],
 .storefront-dark [class~="bg-[#F8FAFC]"] {
-  background-color: #0B1026 !important;
+  background-color: #0b1026 !important;
 }
 .storefront-dark [class~="text-[#0B1026]"] {
-  color: #F8FAFC !important;
+  color: #f8fafc !important;
 }
 .storefront-dark [class~="text-slate-600"],
 .storefront-dark [class~="text-slate-500"],
 .storefront-dark [class~="text-slate-400"],
 .storefront-dark [class~="text-gray-600"],
 .storefront-dark [class~="text-gray-500"] {
-  color: #CBD5E1 !important;
+  color: #cbd5e1 !important;
 }
 .storefront-dark [class~="border-slate-200"],
 .storefront-dark [class~="border-gray-200"] {
@@ -773,13 +774,12 @@ a[href*="lovable.dev"][target="_blank"] {
 .storefront-dark input,
 .storefront-dark textarea,
 .storefront-dark select {
-  color: #F8FAFC;
+  color: #f8fafc;
 }
 .storefront-dark input::placeholder,
 .storefront-dark textarea::placeholder {
   color: #94a3b8;
 }
-
 
 /* Contrast and interaction refinements for the dark storefront. */
 .storefront-dark [class~="bg-white/95"],
@@ -794,25 +794,43 @@ a[href*="lovable.dev"][target="_blank"] {
 .storefront-dark [class~="bg-slate-50"],
 .storefront-dark [class~="bg-gray-50"],
 .storefront-dark [class~="bg-gray-100"] {
-  background-color: #0B1026 !important;
+  background-color: #0b1026 !important;
 }
-.storefront-dark [class~="bg-white/95"] { background-color: rgb(11 16 38 / 97%) !important; }
-.storefront-dark [class~="bg-white/90"] { background-color: rgb(11 16 38 / 94%) !important; }
-.storefront-dark [class~="bg-white/80"] { background-color: rgb(11 16 38 / 90%) !important; }
-.storefront-dark [class~="bg-white/70"] { background-color: rgb(11 16 38 / 86%) !important; }
-.storefront-dark [class~="bg-white/60"] { background-color: rgb(11 16 38 / 82%) !important; }
-.storefront-dark [class~="bg-white/50"] { background-color: rgb(11 16 38 / 78%) !important; }
-.storefront-dark [class~="bg-white/40"] { background-color: rgb(11 16 38 / 74%) !important; }
-.storefront-dark [class~="bg-white/30"] { background-color: rgb(11 16 38 / 70%) !important; }
-.storefront-dark [class~="bg-white/20"] { background-color: rgb(11 16 38 / 66%) !important; }
+.storefront-dark [class~="bg-white/95"] {
+  background-color: rgb(11 16 38 / 97%) !important;
+}
+.storefront-dark [class~="bg-white/90"] {
+  background-color: rgb(11 16 38 / 94%) !important;
+}
+.storefront-dark [class~="bg-white/80"] {
+  background-color: rgb(11 16 38 / 90%) !important;
+}
+.storefront-dark [class~="bg-white/70"] {
+  background-color: rgb(11 16 38 / 86%) !important;
+}
+.storefront-dark [class~="bg-white/60"] {
+  background-color: rgb(11 16 38 / 82%) !important;
+}
+.storefront-dark [class~="bg-white/50"] {
+  background-color: rgb(11 16 38 / 78%) !important;
+}
+.storefront-dark [class~="bg-white/40"] {
+  background-color: rgb(11 16 38 / 74%) !important;
+}
+.storefront-dark [class~="bg-white/30"] {
+  background-color: rgb(11 16 38 / 70%) !important;
+}
+.storefront-dark [class~="bg-white/20"] {
+  background-color: rgb(11 16 38 / 66%) !important;
+}
 
 .storefront-dark [class~="text-[var(--store-primary)]"],
 .storefront-dark [class~="text-[#087CF0]"] {
-  color: #70B8FF !important;
+  color: #70b8ff !important;
 }
 .storefront-dark [class~="text-[var(--store-accent)]"],
 .storefront-dark [class~="text-[#7138F5]"] {
-  color: #C4B5FD !important;
+  color: #c4b5fd !important;
 }
 .storefront-dark [class~="text-slate-900"],
 .storefront-dark [class~="text-slate-800"],
@@ -826,22 +844,22 @@ a[href*="lovable.dev"][target="_blank"] {
 .storefront-dark [class~="text-gray-600"],
 .storefront-dark [class~="text-gray-500"],
 .storefront-dark [class~="text-gray-400"] {
-  color: #CBD5E1 !important;
+  color: #cbd5e1 !important;
 }
 .storefront-dark [class~="bg-[var(--store-primary)]"] {
-  background-color: #075BB5 !important;
-  color: #F8FAFC !important;
+  background-color: #075bb5 !important;
+  color: #f8fafc !important;
 }
 .storefront-dark [class~="hover:bg-[var(--store-primary-light)]"]:hover {
-  background-color: #064A91 !important;
+  background-color: #064a91 !important;
 }
 .storefront-dark [class~="hover:text-[var(--store-primary)]"]:hover {
-  color: #70B8FF !important;
+  color: #70b8ff !important;
 }
 .storefront-dark [class~="focus:border-[var(--store-primary-light)]"]:focus,
 .storefront-dark [class~="focus-visible:outline-[#087CF0]"]:focus-visible {
-  border-color: #67E8F9 !important;
-  outline-color: #67E8F9 !important;
+  border-color: #67e8f9 !important;
+  outline-color: #67e8f9 !important;
 }
 .storefront-dark [class~="border-slate-300"],
 .storefront-dark [class~="border-gray-300"] {
@@ -850,17 +868,17 @@ a[href*="lovable.dev"][target="_blank"] {
 .storefront-dark input,
 .storefront-dark textarea,
 .storefront-dark select {
-  background-color: #111A38;
+  background-color: #111a38;
   border-color: rgba(248, 250, 252, 0.24);
-  caret-color: #67E8F9;
+  caret-color: #67e8f9;
 }
 .storefront-dark input::placeholder,
 .storefront-dark textarea::placeholder {
-  color: #CBD5E1;
+  color: #cbd5e1;
   opacity: 1;
 }
 .storefront-dark :focus-visible {
-  outline: 2px solid #67E8F9;
+  outline: 2px solid #67e8f9;
   outline-offset: 3px;
 }
 .storefront-dark :disabled {
@@ -878,7 +896,6 @@ a[href*="lovable.dev"][target="_blank"] {
     transition-duration: 0.01ms !important;
   }
 }
-
 
 /* Responsividade global da PWA — reforços para telas pequenas, tablets e modo instalado. */
 html,
@@ -999,7 +1016,6 @@ a {
   }
 }
 
-
 /* Revisão geral: evita overflow em textos longos e melhora navegação por teclado. */
 html {
   scroll-padding-top: 1rem;
@@ -1033,7 +1049,6 @@ body {
     white-space: pre-wrap;
   }
 }
-
 
 /* Responsive safety rails shared across authenticated and public screens. */
 html,
@@ -1087,7 +1102,8 @@ button {
 /* Interactive Ella Mascot animations */
 /* Idle vivo: respiração sutil (sobe, expande de leve) sem congelar. */
 @keyframes ella-idle-float {
-  0%, 100% {
+  0%,
+  100% {
     transform: translateY(0) scale(1, 1);
   }
   50% {
@@ -1096,7 +1112,8 @@ button {
 }
 
 @keyframes ella-walk-step {
-  0%, 100% {
+  0%,
+  100% {
     transform: translateY(0) rotate(-1.2deg);
   }
   50% {
@@ -1252,4 +1269,11 @@ button {
   .ella-pull-from-right {
     animation: none !important;
   }
+}
+
+/* Seções longas fora da tela: navegador pula layout/pintura até aproximar
+   (Modern Web Guidance — performance). Nunca usar acima da dobra. */
+.decode-defer-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 720px;
 }

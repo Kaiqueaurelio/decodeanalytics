@@ -14,6 +14,9 @@ import {
   X,
   CheckCircle,
   FileText,
+  Home,
+  LayoutGrid,
+  Share2,
 } from "lucide-react";
 import { STORE_CATEGORIES } from "./tokens";
 
@@ -24,6 +27,7 @@ import { useCompanyInfo, useWaLink } from "@/hooks/useCompanyInfo";
 import { useCart } from "@/lib/cart-context";
 import { EllaFab } from "@/components/EllaFab";
 import { openCookiePreferences } from "@/components/CookieConsentBanner";
+import { referralShareUrl } from "@/lib/referral";
 import { useEffect, useState } from "react";
 import {
   Sheet,
@@ -59,10 +63,11 @@ export function StoreShell({ children }: { children: ReactNode }) {
       <TopPromoBar />
       <StoreHeader />
       <CategoryNav />
-      <main id="main-content" className="min-h-[60vh]">
+      <main id="main-content" className="min-h-[60vh] pb-20 md:pb-0">
         {children}
       </main>
       <StoreFooter />
+      <MobileBottomNav />
       <EllaFab audience="public" />
       <FloatingWhatsApp />
     </div>
@@ -111,6 +116,21 @@ function TopPromoBar() {
 }
 
 function StoreHeader() {
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    let ticking = false;
+    const onScroll = () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        setCompact(window.scrollY > 48);
+        ticking = false;
+      });
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
   const [q, setQ] = useState("");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const info = useCompanyInfo();
@@ -130,8 +150,15 @@ function StoreHeader() {
         )
       : STORE_CATEGORIES;
   return (
-    <header className="store-sticky-header sticky z-40 border-b border-[var(--store-border)] bg-[var(--store-surface)]/95 backdrop-blur transition-all duration-300">
-      <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-3 px-3 py-2 sm:px-4 sm:py-3 md:gap-6 md:py-4">
+    <header
+      data-compact={compact || undefined}
+      className="store-sticky-header sticky z-40 border-b border-[var(--store-border)] bg-[var(--store-surface)]/95 shadow-[0_1px_0_rgba(255,255,255,0.04)] backdrop-blur transition-shadow duration-300 data-[compact]:shadow-[0_10px_30px_rgba(0,0,0,0.35)]"
+    >
+      <div
+        className={`mx-auto flex max-w-[1280px] items-center justify-between gap-3 px-3 transition-[padding] duration-300 motion-reduce:transition-none sm:px-4 md:gap-6 ${
+          compact ? "py-1.5 sm:py-2 md:py-2" : "py-2 sm:py-3 md:py-4"
+        }`}
+      >
         <Link
           to="/"
           aria-label="Logo Decode Analytics"
@@ -140,7 +167,9 @@ function StoreHeader() {
           <img
             src="/brand/decode-logo.png"
             alt={info.name}
-            className="h-10 w-auto brand-logo rounded-md bg-black p-1 object-contain sm:h-12 md:h-14"
+            className={`w-auto brand-logo rounded-md bg-black p-1 object-contain transition-[height] duration-300 motion-reduce:transition-none ${
+              compact ? "h-8 sm:h-9 md:h-10" : "h-10 sm:h-12 md:h-14"
+            }`}
           />
           <div className="leading-tight hidden sm:block">
             <div
@@ -366,7 +395,9 @@ function StoreHeader() {
           e.preventDefault();
           window.location.href = `/produtos?q=${encodeURIComponent(q)}`;
         }}
-        className="border-t border-white/10 px-3 py-3 md:hidden"
+        className={`border-t border-white/10 px-3 transition-[padding,opacity] duration-300 motion-reduce:transition-none md:hidden ${
+          compact ? "pointer-events-none h-0 overflow-hidden border-t-0 py-0 opacity-0" : "py-3"
+        }`}
         role="search"
       >
         <label htmlFor="store-search-mobile" className="sr-only">
@@ -657,9 +688,94 @@ function StoreFooter() {
         <div className="mx-auto flex max-w-[1280px] flex-col items-center justify-between gap-2 px-4 py-4 text-xs text-white/50 md:flex-row">
           <p>© {new Date().getFullYear()} Decode Analytics. Todos os direitos reservados.</p>
           <p>Feito com cuidado para sua marca brilhar.</p>
+          <ReferralShareButton />
         </div>
       </div>
     </footer>
+  );
+}
+
+function ReferralShareButton() {
+  const [copied, setCopied] = useState(false);
+  const share = async () => {
+    const url = referralShareUrl(window.location.origin);
+    const text = "Conhece a Decode Analytics? Design, sites e personalizados em Carapicuíba/SP.";
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: "Decode Analytics", text, url });
+        return;
+      }
+      throw new Error("share indisponível");
+    } catch {
+      try {
+        await navigator.clipboard.writeText(`${text} ${url}`);
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 2500);
+      } catch {
+        /* sem clipboard: nada a fazer */
+      }
+    }
+  };
+  return (
+    <button
+      type="button"
+      onClick={share}
+      className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-white/15 px-3 text-sm font-semibold text-white transition-colors hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#22D3EE]"
+    >
+      <Share2 className="h-4 w-4" aria-hidden="true" />
+      {copied ? "Link copiado!" : "Indicar a Decode"}
+    </button>
+  );
+}
+
+function MobileBottomNav() {
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const { count } = useCart();
+  const items = [
+    { to: "/", label: "Início", Icon: Home, active: pathname === "/" },
+    {
+      to: "/produtos",
+      label: "Catálogo",
+      Icon: LayoutGrid,
+      active: pathname.startsWith("/produtos") || pathname.startsWith("/produto"),
+    },
+    { to: "/orcamento", label: "Orçamento", Icon: FileText, active: pathname === "/orcamento" },
+    { to: "/carrinho", label: "Carrinho", Icon: ShoppingCart, active: pathname === "/carrinho" },
+    { to: "/auth", label: "Conta", Icon: User, active: pathname === "/auth" },
+  ] as const;
+  return (
+    <nav
+      aria-label="Navegação principal"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#0B1026]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+    >
+      <ul className="mx-auto grid max-w-lg grid-cols-5">
+        {items.map(({ to, label, Icon, active }) => (
+          <li key={to}>
+            <Link
+              to={to}
+              aria-current={active ? "page" : undefined}
+              className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors ${
+                active ? "text-[#22D3EE]" : "text-slate-300 active:text-white"
+              }`}
+            >
+              <Icon className="h-5 w-5" aria-hidden="true" />
+              {label}
+              {label === "Carrinho" && count > 0 && (
+                <span className="absolute right-[calc(50%-1.35rem)] top-1.5 rounded-full bg-[#22D3EE] px-1.5 text-[9px] font-extrabold text-[#080C16]">
+                  {count}
+                </span>
+              )}
+              {active && (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-x-4 top-0 h-0.5 rounded-full bg-[#22D3EE]"
+                />
+              )}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }
 
@@ -671,11 +787,8 @@ function FloatingWhatsApp() {
       target="_blank"
       rel="noopener noreferrer"
       aria-label="Falar no WhatsApp"
-      style={{
-        bottom: "calc(env(safe-area-inset-bottom) + 1.25rem)",
-        right: "calc(env(safe-area-inset-right) + 1.25rem)",
-      }}
-      className="fixed z-40 grid h-14 w-14 place-items-center rounded-full bg-[var(--store-success)] text-white shadow-lg transition-transform hover:scale-110"
+      style={{ right: "calc(env(safe-area-inset-right) + 1.25rem)" }}
+      className="fixed bottom-[calc(env(safe-area-inset-bottom)+5.25rem)] z-40 grid h-14 w-14 place-items-center rounded-full bg-[var(--store-success)] text-white shadow-lg transition-transform hover:scale-110 md:bottom-[calc(env(safe-area-inset-bottom)+1.25rem)]"
     >
       <MessageCircle className="h-7 w-7" />
     </a>

@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { STORE_CONTACT, WHATSAPP_NUMBER } from "@/components/storefront/tokens";
+import { storedReferral, withReferral } from "@/lib/referral";
 
 export interface CompanyInfo {
   name: string;
@@ -125,5 +126,7 @@ export function useShowPrices() {
 export function useWaLink() {
   const info = useCompanyInfo();
   return (message: string) =>
-    `https://wa.me/${info.whatsappDigits}?text=${encodeURIComponent(message)}`;
+    `https://wa.me/${info.whatsappDigits}?text=${encodeURIComponent(
+      withReferral(message, storedReferral()),
+    )}`;
 }

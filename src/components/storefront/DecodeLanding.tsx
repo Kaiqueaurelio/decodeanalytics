@@ -32,7 +32,7 @@ const solutions = [
     detail:
       "Diagnóstico, manutenção e suporte para computadores e ambientes digitais, com atendimento próximo e orientação clara.",
     Icon: Laptop,
-    color: "from-[#087CF0] to-[#22D3EE]",
+    color: "#087CF0",
   },
   {
     id: "social",
@@ -42,7 +42,7 @@ const solutions = [
     detail:
       "Planejamento e criação de conteúdo para fortalecer sua marca, conversar com seu público e manter seus canais ativos.",
     Icon: Share2,
-    color: "from-[#22D3EE] to-[#7138F5]",
+    color: "#0E7490",
   },
   {
     id: "design",
@@ -52,7 +52,7 @@ const solutions = [
     detail:
       "Identidade visual e peças criativas alinhadas ao seu negócio, pensadas para funcionar em todos os pontos de contato.",
     Icon: PenTool,
-    color: "from-[#7138F5] to-[#087CF0]",
+    color: "#7138F5",
   },
   {
     id: "dev",
@@ -62,7 +62,7 @@ const solutions = [
     detail:
       "Sites, ferramentas e automações planejadas para simplificar processos e abrir novas possibilidades para sua empresa.",
     Icon: Code2,
-    color: "from-[#075BB5] to-[#6532C6]",
+    color: "#075BB5",
   },
 ];
 
@@ -116,43 +116,26 @@ export function DecodeLanding() {
 
   return (
     <div className="overflow-hidden bg-[#05070D] text-[#F8FAFC]">
-      <section className="relative isolate mx-auto flex min-h-[650px] max-w-[1440px] items-center px-4 py-20 sm:px-8 lg:min-h-[760px] lg:px-16 lg:py-28">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
-        >
-          <div className="absolute -right-28 top-8 h-[28rem] w-[28rem] rounded-full bg-[#087CF0]/20 blur-[110px]" />
-          <div className="absolute -left-40 bottom-0 h-[30rem] w-[30rem] rounded-full bg-[#7138F5]/20 blur-[120px]" />
-          <div
-            className="absolute inset-0 opacity-[0.07]"
-            style={{
-              backgroundImage:
-                "linear-gradient(rgba(248,250,252,.4) 1px, transparent 1px), linear-gradient(90deg, rgba(248,250,252,.4) 1px, transparent 1px)",
-              backgroundSize: "56px 56px",
-              maskImage: "linear-gradient(to bottom, black, transparent 85%)",
-            }}
-          />
-        </div>
+      <section className="relative isolate mx-auto flex max-w-[1440px] items-center px-4 py-14 sm:px-8 lg:min-h-[680px] lg:px-16 lg:py-24">
         <div className="grid w-full min-w-0 items-center gap-14 lg:grid-cols-[1.05fr_.95fr] lg:gap-20 [&>*]:min-w-0">
           <div className="max-w-3xl">
-            <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.06] px-4 py-2 text-xs font-semibold tracking-wide text-white/80 backdrop-blur">
+            <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-[#22D3EE]/30 bg-[#0B1026] px-4 py-2 text-xs font-semibold tracking-wide text-white/85">
               <Sparkles aria-hidden="true" className="h-4 w-4 text-[#22D3EE]" />
-              Decode Analytics · Design & Soluções
+              Decode Analytics · Carapicuíba/SP
             </div>
-            <h1 className="font-display text-4xl font-bold leading-[1.04] sm:text-5xl tracking-tight text-white sm:text-6xl lg:text-7xl">
-              Boas ideias merecem
-              <span className="mt-2 block bg-gradient-to-r from-[#22D3EE] via-[#087CF0] to-[#9C7BFF] bg-clip-text text-transparent">
-                soluções à altura.
-              </span>
+            <h1 className="font-display text-4xl font-bold leading-[1.05] tracking-tight text-white sm:text-6xl lg:text-7xl">
+              Design, sites e personalizados
+              <span className="mt-2 block text-[#22D3EE]">para o seu negócio.</span>
             </h1>
             <p className="mt-7 max-w-xl text-base leading-7 text-slate-300 sm:text-lg sm:leading-8">
-              Explore serviços e produtos, compare as opções disponíveis e peça um orçamento sob
-              medida — com tecnologia, design e atendimento próximo em um só lugar.
+              Camisetas e canecas personalizadas, identidade visual, social media, sites e
+              manutenção de computadores — atendimento próximo em Carapicuíba/SP, com orçamento sob
+              medida pelo WhatsApp.
             </p>
             <div className="mt-9 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
               <a
                 href="/orcamento"
-                className="group inline-flex min-h-14 items-center justify-center gap-3 rounded-xl bg-gradient-to-r from-[#075BB5] to-[#6532C6] px-6 text-sm font-bold text-white shadow-[0_12px_36px_rgba(8,124,240,.28)] transition duration-300 hover:-translate-y-0.5 hover:shadow-[0_16px_42px_rgba(113,56,245,.34)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#22D3EE]"
+                className="group inline-flex min-h-14 items-center justify-center gap-3 rounded-xl bg-[#087CF0] px-6 text-sm font-bold text-white transition-colors duration-200 hover:bg-[#075BB5] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#22D3EE]"
               >
                 Pedir orçamento{" "}
                 <ArrowRight
@@ -162,7 +145,7 @@ export function DecodeLanding() {
               </a>
               <a
                 href="/produtos"
-                className="inline-flex min-h-14 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-6 text-sm font-semibold text-white transition hover:border-[#22D3EE]/60 hover:bg-white/[0.08] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#22D3EE]"
+                className="inline-flex min-h-14 items-center justify-center gap-2 rounded-xl border border-white/20 bg-[#0B1026] px-6 text-sm font-semibold text-white transition-colors hover:border-[#22D3EE]/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#22D3EE]"
               >
                 Explorar catálogo{" "}
                 <ArrowDown aria-hidden="true" className="h-4 w-4 text-[#22D3EE]" />
@@ -218,10 +201,6 @@ export function DecodeLanding() {
           </div>
 
           <div className="relative mx-auto w-full max-w-[510px]">
-            <div
-              aria-hidden="true"
-              className="absolute -inset-5 rounded-[2rem] bg-gradient-to-br from-[#087CF0]/25 via-transparent to-[#7138F5]/25 blur-2xl"
-            />
             <div className="relative overflow-hidden rounded-[1.75rem] border border-white/10 bg-[#0B1026] p-5 shadow-2xl sm:p-7">
               <div className="flex items-center justify-between border-b border-white/10 pb-4">
                 <div className="flex items-center gap-2 text-xs font-semibold text-slate-200">
@@ -296,7 +275,7 @@ export function DecodeLanding() {
               </div>
               <a
                 href="/produtos"
-                className="flex min-h-12 items-center justify-between gap-3 rounded-xl bg-gradient-to-r from-[#075BB5] to-[#6532C6] px-4 text-sm font-extrabold text-white transition hover:brightness-110"
+                className="flex min-h-12 items-center justify-between gap-3 rounded-xl bg-[#087CF0] px-4 text-sm font-extrabold text-white transition-colors hover:bg-[#075BB5]"
               >
                 Explore nosso catálogo
                 <ArrowRight aria-hidden="true" className="h-4 w-4" />
@@ -400,7 +379,7 @@ export function DecodeLanding() {
       <section
         id="sobre"
         aria-labelledby="sobre-title"
-        className="scroll-mt-20 border-y border-white/[0.06] bg-[#0A0E1A] px-4 py-20 sm:px-8 lg:px-16 lg:py-28"
+        className="decode-defer-section scroll-mt-20 border-y border-white/[0.06] bg-[#0A0E1A] px-4 py-20 sm:px-8 lg:px-16 lg:py-28"
       >
         <div className="mx-auto grid max-w-[1280px] gap-10 lg:grid-cols-[.85fr_1.15fr] lg:items-center lg:gap-20">
           <div>
@@ -437,7 +416,7 @@ export function DecodeLanding() {
       <section
         id="solucoes"
         aria-labelledby="solucoes-title"
-        className="scroll-mt-20 bg-[#05070D] px-4 py-20 sm:px-8 lg:px-16 lg:py-28"
+        className="decode-defer-section scroll-mt-20 bg-[#05070D] px-4 py-20 sm:px-8 lg:px-16 lg:py-28"
       >
         <div className="mx-auto max-w-[1280px]">
           <div className="mb-10 flex flex-col justify-between gap-5 md:flex-row md:items-end">
@@ -467,7 +446,8 @@ export function DecodeLanding() {
                   className={`group flex min-h-[92px] items-center gap-4 rounded-2xl border p-4 text-left transition duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#22D3EE] ${active.id === id ? "border-[#087CF0]/55 bg-[#121A2D] shadow-[0_12px_32px_rgba(8,124,240,.12)]" : "border-white/10 bg-white/[0.025] hover:border-[#22D3EE]/35 hover:bg-white/[0.05]"}`}
                 >
                   <span
-                    className={`grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-gradient-to-br ${solutions.find((item) => item.id === id)!.color} text-white shadow-lg`}
+                    className="grid h-12 w-12 shrink-0 place-items-center rounded-xl text-white"
+                    style={{ backgroundColor: solutions.find((item) => item.id === id)!.color }}
                   >
                     <Icon aria-hidden="true" className="h-5 w-5" />
                   </span>
@@ -493,7 +473,8 @@ export function DecodeLanding() {
             >
               <div
                 aria-hidden="true"
-                className={`absolute -right-20 -top-20 h-64 w-64 rounded-full bg-gradient-to-br ${active.color} opacity-25 blur-3xl transition-colors`}
+                className="absolute inset-x-0 top-0 h-1 transition-colors"
+                style={{ backgroundColor: active.color }}
               />
               <div className="relative">
                 <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.06] px-3 py-1.5 text-[10px] font-bold uppercase tracking-[.18em] text-[#22D3EE]">
@@ -519,7 +500,7 @@ export function DecodeLanding() {
       <section
         id="como-funciona"
         aria-labelledby="processo-title"
-        className="scroll-mt-20 border-y border-white/[0.06] bg-[#0A0E1A] px-4 py-20 sm:px-8 lg:px-16 lg:py-24"
+        className="decode-defer-section scroll-mt-20 border-y border-white/[0.06] bg-[#0A0E1A] px-4 py-20 sm:px-8 lg:px-16 lg:py-24"
       >
         <div className="mx-auto grid max-w-[1280px] gap-12 lg:grid-cols-[.8fr_1.2fr] lg:items-center">
           <div>
@@ -585,7 +566,7 @@ export function DecodeLanding() {
         aria-labelledby="catalogo-title"
         className="bg-[#05070D] px-4 py-16 sm:px-8 lg:px-16 lg:py-20"
       >
-        <div className="mx-auto flex max-w-[1280px] flex-col items-start justify-between gap-6 rounded-[1.75rem] border border-white/10 bg-gradient-to-r from-[#0D1424] via-[#10152A] to-[#171333] p-7 sm:p-10 md:flex-row md:items-center">
+        <div className="mx-auto flex max-w-[1280px] flex-col items-start justify-between gap-6 rounded-[1.75rem] border border-white/10 bg-[#0B1026] p-7 sm:p-10 md:flex-row md:items-center">
           <div>
             <p className="mb-3 text-xs font-extrabold uppercase tracking-[.24em] text-[#22D3EE]">
               Conheça também
@@ -614,7 +595,7 @@ export function DecodeLanding() {
         aria-labelledby="contato-title"
         className="scroll-mt-20 px-4 pb-20 pt-4 sm:px-8 lg:px-16 lg:pb-28"
       >
-        <div className="mx-auto flex max-w-[1280px] flex-col items-start justify-between gap-8 rounded-[1.75rem] border border-white/10 bg-gradient-to-br from-[#10162E] via-[#111A38] to-[#21154A] p-7 sm:p-10 md:flex-row md:items-center lg:p-14">
+        <div className="mx-auto flex max-w-[1280px] flex-col items-start justify-between gap-8 rounded-[1.75rem] border border-white/10 bg-[#0B1026] p-7 sm:p-10 md:flex-row md:items-center lg:p-14">
           <div>
             <p className="mb-3 text-xs font-extrabold uppercase tracking-[.24em] text-[#22D3EE]">
               Vamos construir juntos
@@ -633,7 +614,7 @@ export function DecodeLanding() {
             href={waLink("Olá! Quero conversar sobre os serviços da Decode Analytics.")}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-14 shrink-0 items-center justify-center gap-3 rounded-xl bg-gradient-to-r from-[#075BB5] to-[#6532C6] px-6 text-sm font-extrabold text-white shadow-lg transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#22D3EE]"
+            className="inline-flex min-h-14 shrink-0 items-center justify-center gap-3 rounded-xl bg-[#087CF0] px-6 text-sm font-extrabold text-white transition-colors hover:bg-[#075BB5] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#22D3EE]"
           >
             Fale com a Decode <MessageCircle aria-hidden="true" className="h-4 w-4" />
           </a>

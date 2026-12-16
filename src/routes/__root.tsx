@@ -20,6 +20,7 @@ import { installAnalytics } from "@/lib/analytics";
 import { initPerformanceMonitoring } from "@/lib/performanceMonitoring";
 import { SafeAreaDebug } from "@/components/SafeAreaDebug";
 import { CookieConsentBanner } from "@/components/CookieConsentBanner";
+import { captureReferralFromUrl } from "@/lib/referral";
 
 function NotFoundComponent() {
   return (
@@ -137,7 +138,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
       { rel: "icon", type: "image/png", href: "/brand/decode-logo.png" },
       { rel: "icon", type: "image/png", sizes: "192x192", href: "/brand/decode-logo.png" },
-      { rel: "apple-touch-icon", sizes: "180x180", href: "/brand/decode-logo.png" },
+      { rel: "apple-touch-icon", sizes: "180x180", href: "/brand/apple-touch-icon.svg" },
       { rel: "manifest", href: "/manifest.webmanifest" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com" as never, crossOrigin: "anonymous" },
@@ -174,6 +175,12 @@ function RootComponent() {
   useEffect(() => {
     installAnalytics();
     initPerformanceMonitoring();
+    captureReferralFromUrl(window.location.search);
+    // Offline básico só da vitrine pública (ver public/sw.js): nunca
+    // cacheia área logada, PDV ou financeiro.
+    if (import.meta.env.PROD && "serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+    }
   }, []);
 
   return (

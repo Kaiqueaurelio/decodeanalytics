@@ -1,31 +1,63 @@
 {
   "name": "Decode Analytics — Design & Soluções",
   "short_name": "Decode Analytics",
-  "description": "Design, tecnologia, programação e soluções digitais para negócios.",
+  "description": "Design, sites, social media, manutenção e produtos personalizados em Carapicuíba/SP.",
+  "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "orientation": "portrait-primary",
   "background_color": "#080C1F",
   "theme_color": "#0B1026",
   "lang": "pt-BR",
+  "dir": "ltr",
+  "categories": ["business", "productivity", "shopping"],
   "icons": [
     {
-      "src": "/brand/decode-logo.png",
+      "src": "/brand/icon-192.svg",
       "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any maskable"
+      "type": "image/svg+xml",
+      "purpose": "any"
     },
     {
-      "src": "/brand/decode-logo.png",
+      "src": "/brand/icon-512.svg",
       "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
+      "type": "image/svg+xml",
+      "purpose": "any"
     },
     {
       "src": "/brand/decode-logo.png",
-      "sizes": "1024x1024",
+      "sizes": "599x530",
       "type": "image/png",
       "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Catálogo",
+      "short_name": "Catálogo",
+      "description": "Ver produtos e serviços da Decode Analytics",
+      "url": "/produtos",
+      "icons": [
+        {
+          "src": "/brand/icon-192.svg",
+          "sizes": "192x192",
+          "type": "image/svg+xml"
+        }
+      ]
+    },
+    {
+      "name": "Pedir orçamento",
+      "short_name": "Orçamento",
+      "description": "Solicitar um orçamento sob medida",
+      "url": "/orcamento",
+      "icons": [
+        {
+          "src": "/brand/icon-192.svg",
+          "sizes": "192x192",
+          "type": "image/svg+xml"
+        }
+      ]
     }
   ]
 }
