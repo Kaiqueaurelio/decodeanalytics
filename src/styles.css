@@ -1085,12 +1085,13 @@ button {
 }
 
 /* Interactive Ella Mascot animations */
+/* Idle vivo: respiração sutil (sobe, expande de leve) sem congelar. */
 @keyframes ella-idle-float {
   0%, 100% {
-    transform: translateY(0);
+    transform: translateY(0) scale(1, 1);
   }
   50% {
-    transform: translateY(-4px);
+    transform: translateY(-2.5px) scale(1.008, 1.014);
   }
 }
 
@@ -1103,15 +1104,13 @@ button {
   }
 }
 
+/* No voo quem move é a física; aqui só um stretch de saída, sem bobbing. */
 @keyframes ella-jump-hop {
   0% {
-    transform: translateY(0) scale(0.98);
-  }
-  45% {
-    transform: translateY(-10px) scale(1.03);
+    transform: scale(0.97, 1.05);
   }
   100% {
-    transform: translateY(0) scale(1);
+    transform: scale(1, 1);
   }
 }
 
@@ -1127,14 +1126,33 @@ button {
   }
 }
 
+/* Balão com mola: entra com overshoot elástico a partir do rabinho. */
 @keyframes ella-bubble-pop {
   0% {
     opacity: 0;
-    transform: translateY(6px) scale(0.94);
+    transform: translateY(8px) scale(0.78);
+  }
+  55% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.045);
+  }
+  78% {
+    transform: translateY(1px) scale(0.985);
   }
   100% {
     opacity: 1;
     transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ella-bubble-exit {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(5px) scale(0.92);
   }
 }
 
@@ -1154,7 +1172,8 @@ button {
 }
 
 .ella-pose-idle {
-  animation: ella-idle-float 3.2s ease-in-out infinite;
+  animation: ella-idle-float 3.6s ease-in-out infinite;
+  transform-origin: center bottom;
 }
 
 .ella-pose-walk,
@@ -1163,11 +1182,29 @@ button {
 }
 
 .ella-pose-jump {
-  animation: ella-jump-hop 0.65s ease-out infinite;
+  animation: ella-jump-hop 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transform-origin: center bottom;
 }
 
 .ella-pose-crouch {
   animation: ella-crouch-land 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Troca de pose sem corte seco: entra com fade + assentamento leve. */
+@keyframes ella-pose-enter {
+  0% {
+    opacity: 0.35;
+    transform: translateY(3px) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.ella-pose-enter {
+  animation: ella-pose-enter 0.2s ease-out;
+  transform-origin: center bottom;
 }
 
 @keyframes ella-mascot-dizzy {
@@ -1188,7 +1225,14 @@ button {
 }
 
 .ella-bubble-pop {
-  animation: ella-bubble-pop 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: ella-bubble-pop 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.ella-bubble-exit {
+  animation: ella-bubble-exit 0.19s ease-in forwards;
+  pointer-events: none;
+  will-change: transform, opacity;
 }
 
 .ella-pull-from-right {
@@ -1202,6 +1246,8 @@ button {
   .ella-pose-jump,
   .ella-pose-crouch,
   .ella-bubble-pop,
+  .ella-bubble-exit,
+  .ella-pose-enter,
   .ella-mascot-dizzy,
   .ella-pull-from-right {
     animation: none !important;

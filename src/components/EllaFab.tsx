@@ -5,9 +5,18 @@ import { EllaAvatar } from "./EllaAvatar";
 import { EllaSpeechBubble, type BubblePlacement } from "./ella-mascot/EllaSpeechBubble";
 import {
   HARD_IMPACT_PX_S,
+  easeInOutCubic,
+  easeOutCubic,
+  shadowForHeight,
   spinFromThrow,
+  springSettled,
+  squashForImpact,
   stepPhysics,
+  stepSpring,
+  stretchForSpeed,
+  throwVelocityFromSamples,
   type PhysicsBody,
+  type SpringState,
 } from "./ella-mascot/physics";
 import { resolveMascotState, stateToPoseAsset } from "./ella-mascot/controller";
 import {
@@ -34,6 +43,20 @@ type EllaFabProps = {
 };
 
 type Position = { left: number; top: number };
+
+/**
+ * Estado de movimento fora do React: posição/rotação/squash são escritos
+ * direto no DOM via transform (GPU), sem re-render por frame — é o que
+ * mantém arrasto, arremesso e patrulha colados no dedo a 60fps.
+ */
+type Motion = {
+  x: number;
+  y: number;
+  rotation: number;
+  tilt: number;
+  squashX: number;
+  squashY: number;
+};
 
 type DragState = {
   pointerId: number;
@@ -81,9 +104,9 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
   const [position, setPosition] = useState<Position | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isThrowing, setIsThrowing] = useState(false);
-  const [tiltDeg, setTiltDeg] = useState(0);
   const [pose, setPose] = useState<MascotPose>("idle");
   const [bubble, setBubble] = useState<MascotMessage | null>(null);
+  const [bubbleExiting, setBubbleExiting] = useState(false);
   const [showProducts, setShowProducts] = useState(false);
   const [spotlightProduct, setSpotlightProduct] = useState<
     (typeof POPULAR_MASCOT_PRODUCTS)[number] | null
@@ -91,13 +114,28 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
   const [tipsMuted, setTipsMuted] = useState(false);
   const [expression, setExpression] = useState<MascotExpression>("normal");
   const [mascotImgFailed, setMascotImgFailed] = useState(false);
-  const [spinDeg, setSpinDeg] = useState(0);
   const [placement, setPlacement] = useState<BubblePlacement>(() => ({
     vertical: "above",
     horizontal: audience === "public" ? "right" : "left",
   }));
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const innerRef = useRef<HTMLDivElement>(null);
+  const shadowRef = useRef<HTMLSpanElement>(null);
+  const motionRef = useRef<Motion>({ x: 16, y: 16, rotation: 0, tilt: 0, squashX: 1, squashY: 1 });
+  const motionReadyRef = useRef(false);
+  const placementRef = useRef<BubblePlacement>(placement);
+  const expressionScaleRef = useRef(1);
+  const draggingScaleRef = useRef(1);
+  const squashSpringXRef = useRef<SpringState>({ value: 1, velocity: 0 });
+  const squashSpringYRef = useRef<SpringState>({ value: 1, velocity: 0 });
+  const squashTargetRef = useRef({ x: 1, y: 1 });
+  const tiltSpringRef = useRef<SpringState>({ value: 0, velocity: 0 });
+  const tiltTargetRef = useRef(0);
+  const springFrameRef = useRef<number | null>(null);
+  const bubbleExitTimer = useRef<number | null>(null);
+  const lastTipDismissedAtRef = useRef(0);
+  const tapHandledAtRef = useRef(0);
   const dragRef = useRef<DragState | null>(null);
   const didDragRef = useRef(false);
   const tipIndexRef = useRef(0);
@@ -124,10 +162,10 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
   };
 
   const getMascotBounds = useCallback(() => {
-    const rect = containerRef.current?.getBoundingClientRect();
+    const el = containerRef.current;
     return {
-      width: rect?.width && rect.width > 20 ? rect.width : DEFAULT_WIDTH,
-      height: rect?.height && rect.height > 20 ? rect.height : DEFAULT_HEIGHT,
+      width: el?.offsetWidth && el.offsetWidth > 20 ? el.offsetWidth : DEFAULT_WIDTH,
+      height: el?.offsetHeight && el.offsetHeight > 20 ? el.offsetHeight : DEFAULT_HEIGHT,
     };
   }, []);
 
@@ -142,30 +180,194 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     [getMascotBounds],
   );
 
-  const syncBubblePlacement = useCallback(() => {
-    const rect = containerRef.current?.getBoundingClientRect();
-    if (!rect || typeof window === "undefined") return;
-    const centerX = rect.left + rect.width / 2;
-    const centerY = rect.top + rect.height / 2;
-    setPlacement({
-      vertical: centerY < window.innerHeight * 0.42 ? "below" : "above",
-      horizontal: centerX > window.innerWidth * 0.5 ? "left" : "right",
-    });
+  /**
+   * Lado do balão com histerese: só troca quando ela cruza bem o meio da
+   * tela, então o balão não fica pulando de lado enquanto ela se move.
+   */
+  const updateBubblePlacement = useCallback(
+    (force = false) => {
+      if (typeof window === "undefined") return;
+      const bounds = getMascotBounds();
+      const centerX = motionRef.current.x + bounds.width / 2;
+      const centerY = motionRef.current.y + bounds.height / 2;
+      const current = placementRef.current;
+      const vertical: BubblePlacement["vertical"] = force
+        ? centerY < window.innerHeight * 0.42
+          ? "below"
+          : "above"
+        : centerY < window.innerHeight * 0.36
+          ? "below"
+          : centerY > window.innerHeight * 0.48
+            ? "above"
+            : current.vertical;
+      const horizontal: BubblePlacement["horizontal"] = force
+        ? centerX > window.innerWidth * 0.5
+          ? "left"
+          : "right"
+        : centerX > window.innerWidth * 0.58
+          ? "left"
+          : centerX < window.innerWidth * 0.42
+            ? "right"
+            : current.horizontal;
+      if (vertical !== current.vertical || horizontal !== current.horizontal) {
+        const next = { vertical, horizontal };
+        placementRef.current = next;
+        setPlacement(next);
+      }
+    },
+    [getMascotBounds],
+  );
+
+  /** Escreve o movimento direto no DOM: só transform/opacity (GPU). */
+  const applyMotion = useCallback(() => {
+    const motion = motionRef.current;
+    const container = containerRef.current;
+    if (container && motionReadyRef.current) {
+      container.style.transform = `translate3d(${motion.x.toFixed(2)}px, ${motion.y.toFixed(2)}px, 0)`;
+    }
+    const inner = innerRef.current;
+    if (inner) {
+      const scale = expressionScaleRef.current * draggingScaleRef.current;
+      inner.style.transform =
+        `rotate(${(motion.tilt + motion.rotation).toFixed(2)}deg) ` +
+        `scale(${(motion.squashX * scale).toFixed(4)}, ${(motion.squashY * scale).toFixed(4)})`;
+    }
+    const shadow = shadowRef.current;
+    if (shadow && typeof window !== "undefined") {
+      const bounds = getMascotBounds();
+      const floorY = window.innerHeight - bounds.height - EDGE_GAP;
+      const heightAbove = Math.max(0, floorY - motion.y);
+      const { scale, opacity } = shadowForHeight(heightAbove);
+      const shadowWidth = 56;
+      shadow.style.transform =
+        `translate3d(${(motion.x + bounds.width / 2 - shadowWidth / 2).toFixed(2)}px, ` +
+        `${(floorY + bounds.height - 5).toFixed(2)}px, 0) scale(${scale.toFixed(3)}, 1)`;
+      shadow.style.opacity = motionReadyRef.current ? opacity.toFixed(3) : "0";
+    }
+    positionRef.current = { left: motion.x, top: motion.y };
+    updateBubblePlacement();
+  }, [getMascotBounds, updateBubblePlacement]);
+
+  const setMotionPosition = useCallback(
+    (x: number, y: number) => {
+      motionRef.current.x = x;
+      motionRef.current.y = y;
+      applyMotion();
+    },
+    [applyMotion],
+  );
+
+  /**
+   * Loop das molas (squash + inclinação): roda só enquanto há energia,
+   * com delta time real, e para sozinho quando assenta.
+   */
+  const kickSprings = useCallback(() => {
+    if (springFrameRef.current !== null) return;
+    let last = performance.now();
+    const step = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
+      last = now;
+      squashSpringXRef.current = stepSpring(
+        squashSpringXRef.current,
+        squashTargetRef.current.x,
+        dt,
+        { stiffness: 260, damping: 15 },
+      );
+      squashSpringYRef.current = stepSpring(
+        squashSpringYRef.current,
+        squashTargetRef.current.y,
+        dt,
+        { stiffness: 260, damping: 15 },
+      );
+      tiltSpringRef.current = stepSpring(tiltSpringRef.current, tiltTargetRef.current, dt, {
+        stiffness: 170,
+        damping: 17,
+      });
+      motionRef.current.squashX = squashSpringXRef.current.value;
+      motionRef.current.squashY = squashSpringYRef.current.value;
+      motionRef.current.tilt = tiltSpringRef.current.value;
+      applyMotion();
+      const settled =
+        springSettled(squashSpringXRef.current, squashTargetRef.current.x, 0.002) &&
+        springSettled(squashSpringYRef.current, squashTargetRef.current.y, 0.002) &&
+        springSettled(tiltSpringRef.current, tiltTargetRef.current, 0.05);
+      if (settled) {
+        springFrameRef.current = null;
+        return;
+      }
+      springFrameRef.current = requestAnimationFrame(step);
+    };
+    springFrameRef.current = requestAnimationFrame(step);
+  }, [applyMotion]);
+
+  /** Achata no impacto e deixa a mola recuperar com elasticidade. */
+  const applySquash = useCallback(
+    (scaleX: number, scaleY: number) => {
+      squashSpringXRef.current = { value: scaleX, velocity: 0 };
+      squashSpringYRef.current = { value: scaleY, velocity: 0 };
+      squashTargetRef.current = { x: 1, y: 1 };
+      motionRef.current.squashX = scaleX;
+      motionRef.current.squashY = scaleY;
+      applyMotion();
+      kickSprings();
+    },
+    [applyMotion, kickSprings],
+  );
+
+  const dismissBubble = useCallback(() => {
+    clearTimer(bubbleHideTimer);
+    if (bubbleExitTimer.current !== null) return;
+    setBubbleExiting(true);
+    bubbleExitTimer.current = window.setTimeout(() => {
+      setBubble(null);
+      setBubbleExiting(false);
+      bubbleExitTimer.current = null;
+    }, 190);
   }, []);
 
   const showBubbleMessage = useCallback(
     (next: Omit<MascotMessage, "id">, autoHideMs?: number) => {
       clearTimer(bubbleHideTimer);
-      syncBubblePlacement();
+      clearTimer(bubbleExitTimer);
+      setBubbleExiting(false);
+      updateBubblePlacement(true);
       setBubble({ ...next, id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}` });
       if (autoHideMs && autoHideMs > 0) {
         bubbleHideTimer.current = window.setTimeout(() => {
-          setBubble(null);
           bubbleHideTimer.current = null;
+          dismissBubble();
         }, autoHideMs);
       }
     },
-    [syncBubblePlacement],
+    [updateBubblePlacement, dismissBubble],
+  );
+
+  /** Deslocamento curto e suave (teclado, idle) com easing, sem salto. */
+  const animateMotionTo = useCallback(
+    (targetX: number, targetY: number, durationMs = 520) => {
+      if (throwFrameRef.current !== null) cancelAnimationFrame(throwFrameRef.current);
+      const startX = motionRef.current.x;
+      const startY = motionRef.current.y;
+      const startTime = performance.now();
+      const step = (now: number) => {
+        if (dragRef.current) {
+          throwFrameRef.current = null;
+          setIsThrowing(false);
+          return;
+        }
+        const t = Math.min(1, (now - startTime) / durationMs);
+        const ease = easeOutCubic(t);
+        setMotionPosition(startX + (targetX - startX) * ease, startY + (targetY - startY) * ease);
+        if (t < 1) {
+          throwFrameRef.current = requestAnimationFrame(step);
+        } else {
+          throwFrameRef.current = null;
+          setIsThrowing(false);
+        }
+      };
+      throwFrameRef.current = requestAnimationFrame(step);
+    },
+    [setMotionPosition],
   );
 
   const schedulePoseReset = useCallback((ms: number) => {
@@ -200,11 +402,18 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       const muted = localStorage.getItem(TIPS_MUTED_KEY);
       if (muted === "1") setTipsMuted(true);
 
+      const initMotion = (pos: Position) => {
+        motionRef.current.x = pos.left;
+        motionRef.current.y = pos.top;
+        motionReadyRef.current = true;
+        setPosition(pos);
+        applyMotion();
+      };
       const saved = localStorage.getItem(storageKey);
       if (saved) {
         const parsed = JSON.parse(saved) as Position;
         if (Number.isFinite(parsed.left) && Number.isFinite(parsed.top)) {
-          setPosition(clampPosition(parsed.left, parsed.top));
+          initMotion(clampPosition(parsed.left, parsed.top));
         }
       } else {
         // Initialize numeric coordinates immediately so first patrol/drag never jumps from CSS bottom/right
@@ -214,7 +423,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
           audience === "public"
             ? window.innerHeight - bounds.height - 20
             : window.innerHeight - bounds.height - 84;
-        setPosition(clampPosition(initLeft, initTop, bounds.width, bounds.height));
+        initMotion(clampPosition(initLeft, initTop, bounds.width, bounds.height));
       }
     } catch {
       // Storage may be unavailable in restricted contexts.
@@ -229,13 +438,15 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     }, 800);
 
     const handleResize = () => {
-      const rect = containerRef.current?.getBoundingClientRect();
-      if (rect) {
-        setPosition((curr) =>
-          curr ? clampPosition(curr.left, curr.top, rect.width, rect.height) : curr,
-        );
-      }
-      syncBubblePlacement();
+      const bounds = getMascotBounds();
+      const next = clampPosition(
+        motionRef.current.x,
+        motionRef.current.y,
+        bounds.width,
+        bounds.height,
+      );
+      setMotionPosition(next.left, next.top);
+      updateBubblePlacement(true);
     };
 
     window.addEventListener("resize", handleResize);
@@ -247,15 +458,30 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       clearTimer(resetDragClickTimer);
       clearTimer(expressionTimer);
       clearTimer(heldHighTimer);
+      clearTimer(bubbleExitTimer);
       if (throwFrameRef.current !== null) cancelAnimationFrame(throwFrameRef.current);
+      if (springFrameRef.current !== null) cancelAnimationFrame(springFrameRef.current);
     };
-  }, [storageKey, clampPosition, syncBubblePlacement]);
+  }, [
+    storageKey,
+    clampPosition,
+    updateBubblePlacement,
+    applyMotion,
+    setMotionPosition,
+    getMascotBounds,
+    audience,
+  ]);
 
-  // Keep bubble placement synced whenever position changes
+  // Escala da expressão entra no transform sem re-render por frame.
   useEffect(() => {
-    positionRef.current = position;
-    syncBubblePlacement();
-  }, [position, pathname, syncBubblePlacement]);
+    expressionScaleRef.current = expression === "dizzy" ? 0.96 : expression === "cool" ? 1.04 : 1;
+    applyMotion();
+  }, [expression, applyMotion]);
+
+  useEffect(() => {
+    draggingScaleRef.current = isDragging ? 1.06 : 1;
+    applyMotion();
+  }, [isDragging, applyMotion]);
 
   // Proactive contextual tips (when unmuted and idle)
   useEffect(() => {
@@ -263,6 +489,8 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
 
     const showTip = () => {
       if (dragRef.current || throwFrameRef.current !== null) return;
+      // Respiro depois de fechar uma dica no ×: nada de reaparecer logo.
+      if (Date.now() - lastTipDismissedAtRef.current < 60000) return;
       const tip = contextualTips[tipIndexRef.current % contextualTips.length];
       tipIndexRef.current += 1;
       if (tip.pose && tip.pose !== "idle") {
@@ -300,68 +528,107 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       if (
         dragRef.current ||
         throwFrameRef.current !== null ||
-        document.visibilityState === "hidden"
+        document.visibilityState === "hidden" ||
+        !motionReadyRef.current
       ) {
         return;
       }
-      const rect = containerRef.current?.getBoundingClientRect();
-      if (!rect) return;
+      const bounds = getMascotBounds();
 
       // Passeia pelas bordas e cantos; às vezes sai parcialmente da tela e volta.
       const margin = 16;
       const spots: Position[] = [
         { left: margin, top: margin },
-        { left: window.innerWidth - rect.width - margin, top: margin },
-        { left: margin, top: window.innerHeight - rect.height - margin },
+        { left: window.innerWidth - bounds.width - margin, top: margin },
+        { left: margin, top: window.innerHeight - bounds.height - margin },
         {
-          left: window.innerWidth - rect.width - margin,
-          top: window.innerHeight - rect.height - margin,
+          left: window.innerWidth - bounds.width - margin,
+          top: window.innerHeight - bounds.height - margin,
         },
-        { left: -rect.width * 0.4, top: window.innerHeight * (0.25 + Math.random() * 0.5) },
+        { left: -bounds.width * 0.4, top: window.innerHeight * (0.25 + Math.random() * 0.5) },
         {
-          left: window.innerWidth - rect.width * 0.6,
+          left: window.innerWidth - bounds.width * 0.6,
           top: window.innerHeight * (0.25 + Math.random() * 0.5),
         },
         {
           left: window.innerWidth * (0.15 + Math.random() * 0.7),
-          top: window.innerHeight - rect.height - margin,
+          top: window.innerHeight - bounds.height - margin,
         },
       ];
       const target = spots[Math.floor(Math.random() * spots.length)];
-      const startLeft = rect.left;
-      const startTop = rect.top;
+      const startLeft = motionRef.current.x;
+      const startTop = motionRef.current.y;
       const distance = Math.hypot(target.left - startLeft, target.top - startTop);
-      const duration = Math.max(1400, Math.min(3200, distance * 4));
-      const startTime = performance.now();
-      const hopHeight = Math.random() > 0.45 ? 46 + Math.random() * 40 : 0;
+      if (distance < 60) return;
+      const travelMs = Math.max(1600, Math.min(3400, distance * 4.2));
+      const lookMs = 700 + Math.random() * 700;
+      const hopHeight = Math.random() > 0.4 ? 42 + Math.random() * 38 : 0;
+      const direction = Math.sign(target.left - startLeft) || 1;
 
-      setPose(hopHeight > 0 ? "jump" : "walk");
+      // Fase 1: pausa olhando ao redor (pose idle, inclinação leve).
+      // Fase 2: antecipação (agacha/squash) e viagem com easing nas
+      // pontas — acelera saindo, desacelera chegando, sem robô.
       setIsThrowing(true);
+      setPose("idle");
+      tiltTargetRef.current = direction * 4;
+      kickSprings();
+      let phase: "look" | "travel" = "look";
+      let phaseStart = performance.now();
+      let lastNow = phaseStart;
 
       const stepPatrol = (now: number) => {
         if (dragRef.current) {
           setIsThrowing(false);
+          tiltTargetRef.current = 0;
+          kickSprings();
           throwFrameRef.current = null;
           return;
         }
         if (document.visibilityState === "hidden") {
+          // Pausa sem salto: desloca o relógio da fase pelo tempo oculto.
+          phaseStart += now - lastNow;
+          lastNow = now;
           throwFrameRef.current = requestAnimationFrame(stepPatrol);
           return;
         }
-        const t = Math.min(1, (now - startTime) / duration);
-        const ease = -(Math.cos(Math.PI * t) - 1) / 2;
+        lastNow = now;
+        const elapsed = now - phaseStart;
+
+        if (phase === "look") {
+          if (elapsed >= lookMs) {
+            phase = "travel";
+            phaseStart = now;
+            tiltTargetRef.current = direction * 6;
+            applySquash(1.05, 0.94);
+            setPose(hopHeight > 0 ? "jump" : "walk");
+          }
+          throwFrameRef.current = requestAnimationFrame(stepPatrol);
+          return;
+        }
+
+        const t = Math.min(1, elapsed / travelMs);
+        const ease = easeInOutCubic(t);
         const hop = Math.sin(t * Math.PI) * hopHeight;
-        const stepBob = hopHeight > 0 ? 0 : Math.abs(Math.sin(t * Math.PI * 6)) * 2.5 * (1 - t);
-        setPosition({
-          left: startLeft + (target.left - startLeft) * ease,
-          top: startTop + (target.top - startTop) * ease - hop - stepBob,
-        });
+        const stepBob =
+          hopHeight > 0 ? 0 : Math.abs(Math.sin(t * Math.PI * 7)) * 2.2 * Math.sin(t * Math.PI);
+        // Inclinação acompanha a velocidade do easing (some nas pontas).
+        const speedFactor = Math.sin(t * Math.PI);
+        tiltTargetRef.current = direction * 7 * speedFactor;
+        kickSprings();
+        setMotionPosition(
+          startLeft + (target.left - startLeft) * ease,
+          startTop + (target.top - startTop) * ease - hop - stepBob,
+        );
         if (t < 1) {
           throwFrameRef.current = requestAnimationFrame(stepPatrol);
         } else {
           throwFrameRef.current = null;
           setIsThrowing(false);
-          setPose("idle");
+          tiltTargetRef.current = 0;
+          // Aterrissagem da patrulha: squash macio em vez de parada seca.
+          applySquash(1.045, 0.955);
+          setPose("crouch");
+          schedulePoseReset(520);
         }
       };
 
@@ -376,8 +643,11 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     showProducts,
     spotlightProduct,
     bubble,
-    clampPosition,
     schedulePoseReset,
+    getMascotBounds,
+    setMotionPosition,
+    applySquash,
+    kickSprings,
   ]);
 
   // Inactivity & product-hover engagement on public storefront
@@ -396,26 +666,24 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
 
       // Ella goes to the right edge and pulls the product to the center
       setPose("run");
-      setPosition(
-        clampPosition(
-          window.innerWidth - bounds.width - EDGE_GAP,
-          window.innerHeight * 0.5 - bounds.height / 2,
-          bounds.width,
-          bounds.height,
-        ),
+      const edge = clampPosition(
+        window.innerWidth - bounds.width - EDGE_GAP,
+        window.innerHeight * 0.5 - bounds.height / 2,
+        bounds.width,
+        bounds.height,
       );
+      animateMotionTo(edge.left, edge.top, 460);
 
       window.setTimeout(() => {
         setPose("walk");
         setSpotlightProduct(randomProduct);
-        setPosition(
-          clampPosition(
-            Math.min(window.innerWidth - bounds.width - EDGE_GAP, window.innerWidth * 0.5 + 165),
-            window.innerHeight * 0.5 - bounds.height / 2,
-            bounds.width,
-            bounds.height,
-          ),
+        const center = clampPosition(
+          Math.min(window.innerWidth - bounds.width - EDGE_GAP, window.innerWidth * 0.5 + 165),
+          window.innerHeight * 0.5 - bounds.height / 2,
+          bounds.width,
+          bounds.height,
         );
+        animateMotionTo(center.left, center.top, 620);
         showBubbleMessage(
           {
             text: "E aí, não escolheu nada ainda? Quer ajuda?",
@@ -458,14 +726,23 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       window.removeEventListener("touchstart", resetIdleTimer);
       document.removeEventListener("pointerover", handleProductHover);
     };
-  }, [audience, pathname, destination, tipsMuted, schedulePoseReset, showBubbleMessage]);
+  }, [
+    audience,
+    pathname,
+    destination,
+    tipsMuted,
+    schedulePoseReset,
+    showBubbleMessage,
+    animateMotionTo,
+    getMascotBounds,
+    clampPosition,
+  ]);
 
   if (pathname === destination) return null;
 
   function startDrag(event: React.PointerEvent<HTMLDivElement>) {
     if (event.pointerType === "mouse" && event.button !== 0) return;
-    const rect = containerRef.current?.getBoundingClientRect();
-    if (!rect) return;
+    if (!motionReadyRef.current) return;
 
     clearTimer(resetDragClickTimer);
     clearTimer(poseResetTimer);
@@ -473,7 +750,11 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       cancelAnimationFrame(throwFrameRef.current);
       throwFrameRef.current = null;
       setIsThrowing(false);
-      setSpinDeg(0);
+      motionRef.current.rotation = 0;
+      tiltTargetRef.current = 0;
+      squashTargetRef.current = { x: 1, y: 1 };
+      applyMotion();
+      kickSprings();
     }
     didDragRef.current = false;
 
@@ -490,8 +771,8 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       lastDir: 0,
       flipCount: 0,
       flipWindowStart: performance.now(),
-      left: rect.left,
-      top: rect.top,
+      left: motionRef.current.x,
+      top: motionRef.current.y,
       moved: false,
       shaken: false,
       samples: [{ x: event.clientX, y: event.clientY, t: performance.now() }],
@@ -511,11 +792,9 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       heldHighTimer.current = null;
     }, 950);
 
-    try {
-      event.currentTarget.setPointerCapture(event.pointerId);
-    } catch {
-      // Pointer capture may be unsupported in some embedded browsers.
-    }
+    // Sem setPointerCapture aqui: capturar no pointerdown retargeta o
+    // clique para o container e o toque simples nunca abre o chat.
+    // A captura só acontece quando o arrasto de fato começa (moveDrag).
   }
 
   function moveDrag(event: React.PointerEvent<HTMLDivElement>) {
@@ -541,6 +820,11 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     if (!drag.moved) {
       drag.moved = true;
       didDragRef.current = true;
+      try {
+        containerRef.current?.setPointerCapture(event.pointerId);
+      } catch {
+        // Pointer capture may be unsupported in some embedded browsers.
+      }
       setIsDragging(true);
       setPose("jump");
       setExpressionFor("scared");
@@ -586,11 +870,21 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     drag.vy = (stepDy / dt) * 16;
     drag.lastTime = now;
 
-    const targetTilt = Math.max(-15, Math.min(15, vx * 0.75));
-    setTiltDeg((prev) => prev * 0.6 + targetTilt * 0.4);
+    // Inclinação e stretch acompanham a velocidade do gesto via mola,
+    // e a posição vai direto para o transform: colada no dedo, sem lag.
+    tiltTargetRef.current = Math.max(-16, Math.min(16, vx * 0.85));
+    const stretch = stretchForSpeed(drag.smoothedSpeed * 650);
+    squashTargetRef.current = { x: stretch.scaleX, y: stretch.scaleY };
+    kickSprings();
 
-    const rect = containerRef.current?.getBoundingClientRect();
-    setPosition(clampPosition(drag.left + totalDx, drag.top + totalDy, rect?.width, rect?.height));
+    const bounds = getMascotBounds();
+    const next = clampPosition(
+      drag.left + totalDx,
+      drag.top + totalDy,
+      bounds.width,
+      bounds.height,
+    );
+    setMotionPosition(next.left, next.top);
   }
 
   function finishDrag(event?: React.PointerEvent<HTMLDivElement>) {
@@ -600,26 +894,15 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
 
     if (drag?.moved) {
       setIsDragging(false);
-      setTiltDeg(0);
+      tiltTargetRef.current = 0;
+      kickSprings();
 
-      const rect = containerRef.current?.getBoundingClientRect();
-      // Velocidade do arremesso a partir das amostras recentes (px/s).
-      const samples = drag.samples;
-      const first = samples[0];
-      const last = samples[samples.length - 1];
-      const spanMs = Math.max(16, last.t - first.t);
-      let vx = ((last.x - first.x) / spanMs) * 1000;
-      let vy = ((last.y - first.y) / spanMs) * 1000;
+      // Velocidade do arremesso suavizada das amostras recentes do gesto.
+      const { vx, vy } = throwVelocityFromSamples(drag.samples);
       const speed = Math.hypot(vx, vy);
-      const MAX_THROW = 2600;
-      if (speed > MAX_THROW) {
-        vx = (vx / speed) * MAX_THROW;
-        vy = (vy / speed) * MAX_THROW;
-      }
+      const shouldThrow = speed > 420 && !prefersReducedMotion();
 
-      const shouldThrow = rect && speed > 420 && !prefersReducedMotion();
-
-      if (shouldThrow && rect) {
+      if (shouldThrow) {
         throwCountRef.current += 1;
         hardImpactRef.current = false;
         setIsThrowing(true);
@@ -635,8 +918,8 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
           maxY: Math.max(EDGE_GAP, window.innerHeight - bounds.height - EDGE_GAP),
         };
         let body: PhysicsBody = {
-          x: rect.left,
-          y: rect.top,
+          x: motionRef.current.x,
+          y: motionRef.current.y,
           vx,
           vy,
           rotation: 0,
@@ -655,8 +938,20 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
           lastFrame = now;
           const result = stepPhysics(body, physicsBounds, dt);
           body = result.body;
-          setPosition({ left: body.x, top: body.y });
-          setSpinDeg(body.rotation);
+          motionRef.current.x = body.x;
+          motionRef.current.y = body.y;
+          motionRef.current.rotation = body.rotation;
+          // Stretch acompanha a velocidade do voo; impacto achata.
+          const stretch = stretchForSpeed(Math.hypot(body.vx, body.vy));
+          squashTargetRef.current = { x: stretch.scaleX, y: stretch.scaleY };
+          kickSprings();
+          applyMotion();
+
+          if (result.impactSpeed > 140) {
+            const axis = result.hitFloor ? "floor" : result.hitWall ? "wall" : "ceiling";
+            const squash = squashForImpact(result.impactSpeed, axis);
+            applySquash(squash.scaleX, squash.scaleY);
+          }
 
           if (result.impactSpeed > HARD_IMPACT_PX_S) {
             hardImpactRef.current = true;
@@ -674,7 +969,9 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
 
           throwFrameRef.current = null;
           setIsThrowing(false);
-          setSpinDeg(0);
+          motionRef.current.rotation = 0;
+          squashTargetRef.current = { x: 1, y: 1 };
+          applyMotion();
           setPose("crouch");
           schedulePoseReset(650);
           if (hardImpactRef.current) {
@@ -691,9 +988,17 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
         };
 
         throwFrameRef.current = requestAnimationFrame(stepThrow);
-      } else if (rect) {
-        const next = clampPosition(rect.left, rect.top, rect.width, rect.height);
-        setPosition(next);
+      } else {
+        const bounds = getMascotBounds();
+        const next = clampPosition(
+          motionRef.current.x,
+          motionRef.current.y,
+          bounds.width,
+          bounds.height,
+        );
+        setMotionPosition(next.left, next.top);
+        // Soltou devagar: aterrissagem macia com squash de mola.
+        applySquash(1.05, 0.94);
         try {
           localStorage.setItem(storageKey, JSON.stringify(next));
         } catch {
@@ -712,10 +1017,24 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       }, 320);
     }
 
+    // Toque sem arrastar abre o chat de forma confiável: navega já no
+    // pointerup, sem depender do clique chegar ao botão/link (captura de
+    // ponteiro e camadas do mascote já engoliram esse clique antes).
+    if (drag && !drag.moved && event?.type === "pointerup") {
+      tapHandledAtRef.current = performance.now();
+      setExpressionFor("happy", 1200);
+      void navigate({ to: destination });
+    }
+
     dragRef.current = null;
   }
 
   function suppressClickIfDragged(event: React.MouseEvent) {
+    if (performance.now() - tapHandledAtRef.current < 600) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     if (didDragRef.current) {
       event.preventDefault();
       event.stopPropagation();
@@ -726,7 +1045,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
 
   function handleMascotKeyDown(event: React.KeyboardEvent<HTMLButtonElement>) {
     if (event.key === "Escape") {
-      setBubble(null);
+      dismissBubble();
       setShowProducts(false);
       setSpotlightProduct(null);
       return;
@@ -742,15 +1061,21 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     else return;
 
     event.preventDefault();
-    const rect = containerRef.current?.getBoundingClientRect();
-    if (!rect) return;
+    const bounds = getMascotBounds();
     setPose("walk");
     schedulePoseReset(500);
-    const next = clampPosition(rect.left + dx, rect.top + dy, rect.width, rect.height);
-    setPosition(next);
+    const next = clampPosition(
+      motionRef.current.x + dx,
+      motionRef.current.y + dy,
+      bounds.width,
+      bounds.height,
+    );
+    animateMotionTo(next.left, next.top, 300);
   }
 
   function handleMascotTap(event: React.MouseEvent<HTMLButtonElement>) {
+    // Clique que vem logo depois do toque já tratado no pointerup.
+    if (performance.now() - tapHandledAtRef.current < 600) return;
     if (didDragRef.current) {
       suppressClickIfDragged(event);
       return;
@@ -761,8 +1086,8 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
 
   function handleMuteTips() {
     setTipsMuted(true);
-    setBubble(null);
-    clearTimer(bubbleHideTimer);
+    lastTipDismissedAtRef.current = Date.now();
+    dismissBubble();
     try {
       localStorage.setItem(TIPS_MUTED_KEY, "1");
     } catch {
@@ -789,8 +1114,6 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       : expression === "flying" || expression === "scared"
         ? "jump"
         : pose;
-  const expressionScale = expression === "dizzy" ? 0.96 : expression === "cool" ? 1.04 : 1;
-
   const badgeSideClass = placement.horizontal === "left" ? "-left-3" : "-right-3";
 
   return (
@@ -808,7 +1131,10 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
             </span>
             <button
               type="button"
-              onClick={() => setSpotlightProduct(null)}
+              onClick={() => {
+                lastTipDismissedAtRef.current = Date.now();
+                setSpotlightProduct(null);
+              }}
               aria-label="Fechar sugestão de produto"
               className="!min-h-0 grid h-6 w-6 place-items-center rounded-full text-slate-400 hover:bg-white/10 hover:text-white"
             >
@@ -828,14 +1154,20 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
             <div className="mt-3 flex items-center gap-2">
               <Link
                 to={spotlightProduct.to as "/produtos"}
-                onClick={() => setSpotlightProduct(null)}
+                onClick={() => {
+                  lastTipDismissedAtRef.current = Date.now();
+                  setSpotlightProduct(null);
+                }}
                 className="!min-h-0 inline-flex flex-1 items-center justify-center rounded-xl bg-gradient-to-r from-[#087CF0] via-[#22D3EE] to-[#7138F5] px-3 py-2 text-xs font-bold text-[#080C16] shadow-md transition hover:brightness-110"
               >
                 Ver produto
               </Link>
               <button
                 type="button"
-                onClick={() => setSpotlightProduct(null)}
+                onClick={() => {
+                  lastTipDismissedAtRef.current = Date.now();
+                  setSpotlightProduct(null);
+                }}
                 className="!min-h-0 rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-white/20"
               >
                 Agora não
@@ -845,12 +1177,22 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
         </div>
       )}
 
+      {/* Sombra no chão: fica no piso enquanto ela voa (escala/opacidade
+          pela altura), escrita direto no DOM junto com o movimento. */}
+      <span
+        ref={shadowRef}
+        aria-hidden="true"
+        className="pointer-events-none fixed left-0 top-0 z-[9998] h-[10px] w-[56px] rounded-full bg-black blur-[5px] will-change-transform"
+        style={{ opacity: 0 }}
+      />
+
       <div
         ref={containerRef}
-        className="fixed z-[9999] touch-none select-none"
+        data-throwing={isThrowing || undefined}
+        className="fixed left-0 top-0 z-[9999] touch-none select-none will-change-transform"
         style={{
           ...(position
-            ? { left: position.left, top: position.top }
+            ? { transform: `translate3d(${position.left}px, ${position.top}px, 0)` }
             : {
                 bottom:
                   audience === "public"
@@ -863,10 +1205,6 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
           cursor: isDragging ? "grabbing" : "grab",
           touchAction: "none",
           userSelect: "none",
-          transition:
-            isDragging || isThrowing
-              ? "none"
-              : "left 1200ms cubic-bezier(0.22, 1, 0.36, 1), top 1200ms cubic-bezier(0.22, 1, 0.36, 1)",
         }}
         onPointerDown={startDrag}
         onPointerMove={moveDrag}
@@ -875,7 +1213,9 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       >
         {bubble && (
           <EllaSpeechBubble
+            key={bubble.id}
             message={bubble}
+            exiting={bubbleExiting}
             destination={destination}
             placement={placement}
             tipsMuted={tipsMuted}
@@ -886,8 +1226,8 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
               schedulePoseReset(1100);
             }}
             onDismiss={() => {
-              clearTimer(bubbleHideTimer);
-              setBubble(null);
+              lastTipDismissedAtRef.current = Date.now();
+              dismissBubble();
             }}
             onMuteTips={handleMuteTips}
             onUnmuteTips={handleUnmuteTips}
@@ -946,24 +1286,10 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
         )}
 
         <div
-          className="relative"
-          style={{
-            transform: `rotate(${(tiltDeg + spinDeg).toFixed(1)}deg) scale(${((isDragging ? 1.06 : 1) * expressionScale).toFixed(3)})`,
-            transition:
-              isDragging || isThrowing
-                ? "transform 90ms linear"
-                : "transform 340ms cubic-bezier(0.22, 1, 0.36, 1)",
-            transformOrigin: "center bottom",
-          }}
+          ref={innerRef}
+          className="relative will-change-transform"
+          style={{ transformOrigin: "center bottom" }}
         >
-          {/* Ground shadow beneath Ella's sneakers */}
-          <span
-            aria-hidden="true"
-            className={`pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 rounded-full bg-black/45 blur-[4px] transition-all duration-300 ${
-              isDragging || pose === "jump" ? "h-2 w-10 opacity-30" : "h-2.5 w-14 opacity-55"
-            }`}
-          />
-
           {/* Interactive mascot body (tap for reaction / drag to move) */}
           <button
             type="button"
@@ -974,15 +1300,17 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
             className="!min-h-0 relative block h-[122px] w-[70px] cursor-grab active:cursor-grabbing rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22D3EE] sm:h-[144px] sm:w-[82px]"
           >
             {!mascotImgFailed ? (
-              <img
-                src={MASCOT_POSE_SRC[displayedPose]}
-                alt="Mascote Ella Ribeiro"
-                onError={() => setMascotImgFailed(true)}
-                draggable={false}
-                className={`ella-pose-${displayedPose} ${
-                  expression === "dizzy" ? "ella-mascot-dizzy" : ""
-                } pointer-events-none h-full w-full object-contain object-bottom drop-shadow-[0_8px_16px_rgba(2,6,23,0.45)]`}
-              />
+              <span key={displayedPose} className="ella-pose-enter block h-full w-full">
+                <img
+                  src={MASCOT_POSE_SRC[displayedPose]}
+                  alt="Mascote Ella Ribeiro"
+                  onError={() => setMascotImgFailed(true)}
+                  draggable={false}
+                  className={`ella-pose-${displayedPose} ${
+                    expression === "dizzy" ? "ella-mascot-dizzy" : ""
+                  } pointer-events-none h-full w-full object-contain object-bottom drop-shadow-[0_8px_16px_rgba(2,6,23,0.45)]`}
+                />
+              </span>
             ) : (
               <div className="grid h-full w-full place-items-end justify-center pb-2">
                 <EllaAvatar

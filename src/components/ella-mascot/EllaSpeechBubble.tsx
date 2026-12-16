@@ -9,6 +9,8 @@ export type BubblePlacement = {
 
 interface EllaSpeechBubbleProps {
   message: MascotMessage;
+  /** Saída suave: o pai mantém montado por ~190ms com esta classe. */
+  exiting?: boolean;
   destination: string;
   placement: BubblePlacement;
   tipsMuted: boolean;
@@ -21,6 +23,7 @@ interface EllaSpeechBubbleProps {
 
 export function EllaSpeechBubble({
   message,
+  exiting = false,
   destination,
   placement,
   tipsMuted,
@@ -49,7 +52,12 @@ export function EllaSpeechBubble({
       role="status"
       aria-live="polite"
       onPointerDown={stopPointer}
-      className={`ella-bubble-pop absolute ${verticalClass} ${horizontalClass} z-20 ${
+      style={{
+        transformOrigin: `${placement.horizontal === "left" ? "calc(100% - 28px)" : "28px"} ${
+          placement.vertical === "above" ? "100%" : "0%"
+        }`,
+      }}
+      className={`${exiting ? "ella-bubble-exit" : "ella-bubble-pop"} absolute ${verticalClass} ${horizontalClass} z-20 ${
         isCompact ? "w-max max-w-[min(250px,calc(100vw-24px))]" : "w-[min(278px,calc(100vw-24px))]"
       } rounded-2xl border border-[#8B5CF6]/50 bg-[#1B1140]/95 ${
         isCompact ? "px-3 py-2" : "p-3"
