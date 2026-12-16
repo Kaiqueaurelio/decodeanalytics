@@ -170,8 +170,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       } else {
         // Initialize numeric coordinates immediately so first patrol/drag never jumps from CSS bottom/right
         const bounds = getMascotBounds();
-        const initLeft =
-          audience === "public" ? 16 : window.innerWidth - bounds.width - 16;
+        const initLeft = audience === "public" ? 16 : window.innerWidth - bounds.width - 16;
         const initTop =
           audience === "public"
             ? window.innerHeight - bounds.height - 20
@@ -298,7 +297,15 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     }, 12000);
 
     return () => window.clearInterval(patrolInterval);
-  }, [pathname, destination, isDragging, showProducts, spotlightProduct, clampPosition, schedulePoseReset]);
+  }, [
+    pathname,
+    destination,
+    isDragging,
+    showProducts,
+    spotlightProduct,
+    clampPosition,
+    schedulePoseReset,
+  ]);
 
   // Inactivity & product-hover engagement on public storefront
   useEffect(() => {
@@ -702,8 +709,8 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
 
       <div
         ref={containerRef}
-      className="fixed z-[9999] touch-none select-none"
-      style={{
+        className="fixed z-[9999] touch-none select-none"
+        style={{
         ...(position
           ? { left: position.left, top: position.top }
           : {

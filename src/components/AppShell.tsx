@@ -575,7 +575,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             .filter((i): i is NonNullable<typeof i> => Boolean(i))
             .slice(0, 4)
             .map((item) => {
-              const active = path === item.to || (item.to !== "/dashboard" && path.startsWith(item.to));
+              const active =
+                path === item.to || (item.to !== "/dashboard" && path.startsWith(item.to));
               const Icon = item.icon;
               return (
                 <li key={item.to} className="flex-1">
@@ -590,7 +591,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                     )}
                   >
                     <Icon className="mb-0.5 h-5 w-5" />
-                    <span className="text-[10px] leading-tight tracking-tight">{item.label.split(" ")[0]}</span>
+                    <span className="text-[10px] leading-tight tracking-tight">
+                      {item.label.split(" ")[0]}
+                    </span>
                   </Link>
                 </li>
               );
