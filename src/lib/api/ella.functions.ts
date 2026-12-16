@@ -1172,7 +1172,11 @@ export const ellaChat = createServerFn({ method: "POST" })
           if (type) q = q.eq("type", type);
           const { data, error } = await q.limit(100);
           if (error) return { error: error.message };
-          return { entries: data ?? [] };
+          return {
+            entries: (data ?? []).filter(
+              (entry) => !(entry.category ?? "").startsWith("__decode_"),
+            ),
+          };
         },
       }),
       cash_status: tool({
@@ -1186,11 +1190,13 @@ export const ellaChat = createServerFn({ method: "POST" })
           const [entriesRes, closureRes] = await Promise.all([
             supabase
               .from("cash_entries")
-              .select("type,amount,payment_method")
+              .select("type,amount,payment_method,category")
               .eq("entry_date", day),
             supabase.from("cash_closures").select("*").eq("closure_date", day).maybeSingle(),
           ]);
-          const entries = entriesRes.data ?? [];
+          const entries = (entriesRes.data ?? []).filter(
+            (entry) => !(entry.category ?? "").startsWith("__decode_"),
+          );
           const total_in = entries
             .filter((e) => e.type === "entrada")
             .reduce((s, e) => s + Number(e.amount), 0);
@@ -1234,9 +1240,11 @@ export const ellaChat = createServerFn({ method: "POST" })
           if (existing) return { error: `Caixa do dia ${day} já foi fechado.` };
           const { data: entries } = await supabase
             .from("cash_entries")
-            .select("type,amount,payment_method")
+            .select("type,amount,payment_method,category")
             .eq("entry_date", day);
-          const rows = entries ?? [];
+          const rows = (entries ?? []).filter(
+            (entry) => !(entry.category ?? "").startsWith("__decode_"),
+          );
           const total_in = rows
             .filter((e) => e.type === "entrada")
             .reduce((s, e) => s + Number(e.amount), 0);

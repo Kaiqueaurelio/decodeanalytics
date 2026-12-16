@@ -749,3 +749,99 @@ export async function generateClosureReceiptPDF(opts: {
   const safeDate = c.closure_date.replace(/[^0-9-]/g, "");
   doc.save(`Fechamento-Caixa-${safeDate}.pdf`);
 }
+
+export interface CashReportEntry {
+  entry_date: string;
+  description?: string | null;
+  category?: string | null;
+  type: string;
+  payment_method?: string | null;
+  amount: number;
+}
+
+/** Relatório financeiro do mês em PDF A4 (fluxo, categorias e lançamentos). */
+export async function generateCashReportPDF(opts: {
+  company: PdfCompany;
+  monthLabel: string;
+  boxLabel: string;
+  initialBalance: number;
+  totalIn: number;
+  totalOut: number;
+  finalBalance: number;
+  categoriesIn: { category: string; total: number }[];
+  categoriesOut: { category: string; total: number }[];
+  entries: CashReportEntry[];
+}) {
+  const doc = new jsPDF({ unit: "mm", format: "a4" });
+  const logo = await loadLogo("/brand/decode-logo.png");
+  header(doc, opts.company, `Relatório Financeiro - ${opts.monthLabel}`, logo);
+
+  doc.setFontSize(10);
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(50);
+  doc.text(`Caixa: ${opts.boxLabel}`, 14, 51);
+  doc.text(
+    `Gerado em ${new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}`,
+    75,
+    51,
+  );
+
+  autoTable(doc, {
+    startY: 56,
+    head: [["Fluxo de caixa do mês", "Valor"]],
+    body: [
+      ["Saldo inicial", brl(opts.initialBalance)],
+      ["Entradas", brl(opts.totalIn)],
+      ["Saídas", brl(opts.totalOut)],
+      ["Saldo final", brl(opts.finalBalance)],
+    ],
+    headStyles: { fillColor: [8, 12, 22], textColor: 255 },
+    styles: { fontSize: 9 },
+    columnStyles: { 0: { cellWidth: 120 }, 1: { cellWidth: 60, halign: "right" } },
+  });
+
+  let y = lastAutoTableFinalY(doc) + 6;
+  const categoryRows = [
+    ...opts.categoriesIn.map((row) => [`Entrada · ${row.category}`, brl(row.total)]),
+    ...opts.categoriesOut.map((row) => [`Saída · ${row.category}`, brl(row.total)]),
+  ];
+  if (categoryRows.length) {
+    autoTable(doc, {
+      startY: y,
+      head: [["Categorias", "Total"]],
+      body: categoryRows,
+      headStyles: { fillColor: [8, 12, 22], textColor: 255 },
+      styles: { fontSize: 9 },
+      columnStyles: { 0: { cellWidth: 120 }, 1: { cellWidth: 60, halign: "right" } },
+    });
+    y = lastAutoTableFinalY(doc) + 6;
+  }
+
+  autoTable(doc, {
+    startY: y,
+    head: [["Data", "Descrição", "Categoria", "Forma", "Valor"]],
+    body: opts.entries.map((entry) => [
+      fmtDateOnly(entry.entry_date),
+      entry.description ?? "",
+      entry.category ?? "",
+      entry.payment_method ?? "",
+      `${entry.type === "saida" ? "-" : "+"}${brl(entry.amount)}`,
+    ]),
+    headStyles: { fillColor: [8, 12, 22], textColor: 255 },
+    styles: { fontSize: 8 },
+    columnStyles: {
+      0: { cellWidth: 22 },
+      1: { cellWidth: 72 },
+      2: { cellWidth: 36 },
+      3: { cellWidth: 28 },
+      4: { cellWidth: 24, halign: "right" },
+    },
+    margin: { bottom: 26 },
+  });
+
+  for (let page = 1; page <= doc.getNumberOfPages(); page++) {
+    doc.setPage(page);
+    footer(doc, opts.company);
+  }
+  doc.save(`Relatorio-Financeiro-${opts.monthLabel.replace(/[^0-9-]/g, "")}.pdf`);
+}

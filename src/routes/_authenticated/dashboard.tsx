@@ -67,7 +67,7 @@ function Dashboard() {
       const monthStart = new Date();
       monthStart.setDate(1);
       const [cashResult, ordersResult, receivablesResult, updatesResult] = await Promise.all([
-        supabase.from("cash_entries").select("type,amount,entry_date"),
+        supabase.from("cash_entries").select("type,amount,entry_date,category"),
         supabase
           .from("orders")
           .select(
@@ -85,7 +85,9 @@ function Dashboard() {
       ]);
 
       if (ordersResult.error) throw ordersResult.error;
-      const cash = cashResult.data ?? [];
+      const cash = (cashResult.data ?? []).filter(
+        (entry) => !(entry.category ?? "").startsWith("__decode_"),
+      );
       const orders = ordersResult.data ?? [];
       const receivables = receivablesResult.data ?? [];
       const active = orders.filter(

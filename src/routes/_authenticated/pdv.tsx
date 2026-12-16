@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Banknote,
   Calculator,
@@ -67,13 +67,39 @@ import {
 import { brl } from "@/lib/format";
 import { cn, errorMessage, isRecord } from "@/lib/utils";
 import { PdvCalculator } from "@/components/pdv/PdvCalculator";
+import { FinanceAreaTabs } from "@/components/finance/AreaTabs";
+import { NumericKeypad, type KeypadMode } from "@/components/finance/NumericKeypad";
+import { ReceiptDialog } from "@/components/finance/ReceiptDialog";
+import {
+  addDaysIso,
+  discountAmount,
+  goalProgress,
+  money,
+  paymentMethodTotals,
+  quoteText,
+  receiptText,
+  spToday,
+  topProducts,
+  visibleEntries,
+} from "@/lib/finance";
+import {
+  insertCashEntry,
+  loadFinanceConfig,
+  saveFinanceConfig,
+  type FinanceConfig,
+} from "@/lib/finance-store";
 import { SmartImage } from "@/components/storefront/SmartImage";
 import {
   resolveProductFallbackImage,
   resolveProductImage,
 } from "@/components/storefront/productImages";
 
-export const Route = createFileRoute("/_authenticated/pdv")({ component: PDVPage });
+export const Route = createFileRoute("/_authenticated/pdv")({
+  component: PDVPage,
+  validateSearch: (search: Record<string, unknown>): { orcamento?: string } => ({
+    orcamento: typeof search.orcamento === "string" ? search.orcamento : undefined,
+  }),
+});
 
 function escapeReceiptHtml(value: unknown) {
   return String(value ?? "")
@@ -119,6 +145,8 @@ interface PdvProduct {
   imageUrl?: string;
   image?: string;
   quantity?: number;
+  /** id em services quando é item do catálogo; null para item avulso. */
+  serviceId?: string | null;
 }
 
 type CartItem = PdvProduct & { quantity: number };
@@ -236,73 +264,6 @@ function openClosureReceipt(c: ClosureReceiptData, items: CashEntry[], companyIn
   w.document.close();
 }
 
-const QUICK_PRODUCTS: PdvProduct[] = [
-  {
-    id: "quick-card",
-    name: "Cartão de Visita",
-    category: "Cartões",
-    price: 59.9,
-    detail: "4x4 cores • Couchê 300g",
-    imageUrl: undefined,
-    image: "linear-gradient(135deg,#ede9fe,#6d28d9)",
-  },
-  {
-    id: "quick-flyer",
-    name: "Panfleto",
-    category: "Panfletos",
-    price: 129.9,
-    detail: "15x21cm • Couchê 90g",
-    imageUrl: undefined,
-    image: "linear-gradient(135deg,#f3f4f6,#7c3aed)",
-  },
-  {
-    id: "quick-banner",
-    name: "Banner",
-    category: "Banners",
-    price: 89.9,
-    detail: "60x90cm • Lona 440g",
-    imageUrl: undefined,
-    image: "linear-gradient(135deg,#ddd6fe,#312e81)",
-  },
-  {
-    id: "quick-mug",
-    name: "Caneca Personalizada",
-    category: "Canecas",
-    price: 49.9,
-    detail: "Cerâmica • 325ml",
-    imageUrl: undefined,
-    image: "linear-gradient(135deg,#fafafa,#a78bfa)",
-  },
-  {
-    id: "quick-shirt",
-    name: "Camiseta Personalizada",
-    category: "Camisetas",
-    price: 59.9,
-    detail: "Poliéster • Sublimação",
-    imageUrl: undefined,
-    image: "linear-gradient(135deg,#fff,#8b5cf6)",
-  },
-  {
-    id: "quick-sticker",
-    name: "Adesivo",
-    category: "Adesivos",
-    price: 8.9,
-    detail: "Personalizado • Vinil",
-    imageUrl: undefined,
-    image: "linear-gradient(135deg,#fef3c7,#6d28d9)",
-  },
-];
-
-const CATEGORIES = [
-  { slug: "Todos", label: "Todos", Icon: Package },
-  { slug: "Impressão", label: "Impressão", Icon: FileText },
-  { slug: "Canecas", label: "Canecas", Icon: Coffee },
-  { slug: "Camisetas", label: "Camisetas", Icon: Shirt },
-  { slug: "Adesivos", label: "Adesivos", Icon: Tags },
-  { slug: "Banners", label: "Banners", Icon: Flag },
-  { slug: "Cartões", label: "Cartões", Icon: Contact },
-  { slug: "Outros", label: "Outros", Icon: Gift },
-];
 const PAYMENT_OPTIONS = [
   { id: "PIX QR Code", label: "PIX QR", icon: QrCode },
   { id: "PIX maquininha", label: "PIX máquina", icon: QrCode },
@@ -317,16 +278,6 @@ const MACHINE_PAYMENT_OPTIONS = [
   "Cartão de crédito",
   "PIX maquininha",
 ] as const;
-const FAVORITE_TERMS = [
-  "impress",
-  "banner",
-  "adesivo",
-  "caneca",
-  "camiseta",
-  "cart",
-  "panfleto",
-  "folder",
-];
 
 function today() {
   const date = new Date();
@@ -357,8 +308,30 @@ function PDVPage() {
   const [category, setCategory] = useState("Todos");
   const [cart, setCart] = useState<CartItem[]>([]);
   const [discount, setDiscount] = useState(0);
+  const [discountMode, setDiscountMode] = useState<"valor" | "percentual">("valor");
   const [clientName, setClientName] = useState("");
+  const [clientWhatsapp, setClientWhatsapp] = useState("");
   const [clientId, setClientId] = useState("");
+  const [paymentMode, setPaymentMode] = useState<"pago" | "fiado">("pago");
+  const [fiadoDueDate, setFiadoDueDate] = useState(() => addDaysIso(spToday(), 14));
+  const [finalizing, setFinalizing] = useState(false);
+  const [keypad, setKeypad] = useState<{
+    title: string;
+    mode: KeypadMode;
+    initial: number;
+    apply: (value: number) => void;
+  } | null>(null);
+  const [receipt, setReceipt] = useState<{
+    title: string;
+    text: string;
+    whatsapp?: string | null;
+  } | null>(null);
+  const [showQuote, setShowQuote] = useState(false);
+  const [quoteValidityDays, setQuoteValidityDays] = useState("7");
+  const [lastQuote, setLastQuote] = useState<{ id: string; number: number } | null>(null);
+  const [convertingQuoteId, setConvertingQuoteId] = useState("");
+  const [showGoals, setShowGoals] = useState(false);
+  const [goalForm, setGoalForm] = useState({ day: "", month: "" });
   const [showNewClient, setShowNewClient] = useState(false);
   const [newClient, setNewClient] = useState({ name: "", whatsapp: "", notes: "" });
   const [saleNote, setSaleNote] = useState("");
@@ -428,6 +401,7 @@ function PDVPage() {
       if (error) throw error;
       return (data ?? []).map((s): PdvProduct => ({
         id: s.id,
+        serviceId: s.id,
         name: s.name,
         category: s.category,
         price: Number(s.base_price || 0),
@@ -482,6 +456,59 @@ function PDVPage() {
     },
   });
 
+  const { data: financeConfig } = useQuery({
+    queryKey: ["finance_config"],
+    queryFn: loadFinanceConfig,
+  });
+
+  const { data: soldItems = [] } = useQuery({
+    queryKey: ["pdv_sold_items"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("order_items")
+        .select(
+          "description, quantity, unit_price, subtotal, service_id, orders(production_status)",
+        )
+        .order("created_at", { ascending: false })
+        .limit(1000);
+      if (error) throw error;
+      return (data ?? []).filter((item) => item.orders?.production_status !== "cancelado");
+    },
+  });
+
+  const { data: monthOrders = [] } = useQuery({
+    queryKey: ["pdv_month_orders"],
+    queryFn: async () => {
+      const monthStart = `${spToday().slice(0, 7)}-01`;
+      const { data, error } = await supabase
+        .from("orders")
+        .select("total, paid, created_at, performed_on, production_status")
+        .gte("created_at", `${monthStart}T00:00:00-03:00`)
+        .limit(1000);
+      if (error) throw error;
+      return (data ?? []).filter((order) => order.production_status !== "cancelado");
+    },
+  });
+
+  const { data: inventory = [] } = useQuery({
+    queryKey: ["pdv_inventory"],
+    queryFn: async () => {
+      const builder = supabase as unknown as {
+        from: (table: string) => {
+          select: (columns: string) => PromiseLike<{
+            data: { id: string; service_id: string | null; current_quantity: number }[] | null;
+            error: { message: string } | null;
+          }>;
+        };
+      };
+      const { data, error } = await builder
+        .from("inventory_items")
+        .select("id, service_id, current_quantity");
+      if (error) return [];
+      return data ?? [];
+    },
+  });
+
   async function deleteEntry(entry: CashEntry) {
     if (!entry?.id) return;
     const label = entry.description || entry.category || "lançamento";
@@ -518,10 +545,12 @@ function PDVPage() {
     qc.invalidateQueries({ queryKey: ["cash_entries"] });
   }
 
-  const products = useMemo(() => {
-    const serviceProducts = services.map((service) => ({ ...service }));
-    return serviceProducts.length ? serviceProducts : QUICK_PRODUCTS;
-  }, [services]);
+  const products = useMemo(() => services.map((service) => ({ ...service })), [services]);
+
+  const categories = useMemo(
+    () => ["Todos", ...[...new Set(products.map((product) => product.category))].sort()],
+    [products],
+  );
 
   const filteredProducts = products.filter((product) => {
     const matchesQuery = `${product.name} ${product.detail}`
@@ -530,17 +559,28 @@ function PDVPage() {
     const matchesCategory = category === "Todos" || product.category === category;
     return matchesQuery && matchesCategory;
   });
-  const favoriteProducts = products
-    .filter((product) => {
-      const text = `${product.name} ${product.category} ${product.detail}`.toLocaleLowerCase(
-        "pt-BR",
-      );
-      return FAVORITE_TERMS.some((term) => text.includes(term));
-    })
-    .slice(0, 8);
+  const favoriteIds = financeConfig?.favorites ?? [];
+  const favoriteProducts = products.filter((product) => favoriteIds.includes(product.id));
+  const bestSellers = topProducts(soldItems, 8)
+    .map((row) => products.find((product) => product.id === row.serviceId))
+    .filter((product): product is PdvProduct => !!product)
+    .filter((product) => !favoriteIds.includes(product.id));
+  const shortcutProducts = [...favoriteProducts, ...bestSellers].slice(0, 8);
+
+  const todayKey = spToday();
+  const monthKey = todayKey.slice(0, 7);
+  const orderDayKey = (order: (typeof monthOrders)[number]) =>
+    order.performed_on ?? String(order.created_at ?? "").slice(0, 10);
+  const soldTodayTotal = monthOrders
+    .filter((order) => orderDayKey(order) === todayKey)
+    .reduce((acc, order) => acc + money(order.total), 0);
+  const soldMonthTotal = monthOrders
+    .filter((order) => orderDayKey(order).startsWith(monthKey))
+    .reduce((acc, order) => acc + money(order.total), 0);
 
   const subtotal = cart.reduce((acc, item) => acc + item.price * item.quantity, 0);
-  const total = Math.max(subtotal - discount, 0);
+  const discountValue = discountAmount(subtotal, discountMode, discount);
+  const total = Math.max(subtotal - discountValue, 0);
   const paidTotal = payments.reduce((acc, payment) => acc + toNumber(payment.amount), 0);
   const change = paidTotal - total;
   const squareMeterWidth = toNumber(squareMeter.widthCm) / 100;
@@ -564,28 +604,50 @@ function PDVPage() {
     );
   });
 
-  const salesToday = todayEntries.filter((entry) => entry.type === "entrada");
-  const expensesToday = todayEntries.filter((entry) => entry.type === "saida");
+  const visibleTodayEntries = visibleEntries(todayEntries);
+  const salesToday = visibleTodayEntries.filter((entry) => entry.type === "entrada");
+  const expensesToday = visibleTodayEntries.filter((entry) => entry.type === "saida");
   const totalToday = salesToday.reduce((acc, entry) => acc + Number(entry.amount || 0), 0);
   const expenseTotal = expensesToday.reduce((acc, entry) => acc + Number(entry.amount || 0), 0);
   const dayBalance = totalToday - expenseTotal;
-  const paymentTotals = salesToday.reduce(
-    (totals, entry) => {
-      const method = String(entry.payment_method || "").toLocaleLowerCase("pt-BR");
-      const amount = Number(entry.amount || 0);
-      if (method.includes("débito") || method.includes("debito")) totals.debit += amount;
-      else if (method.includes("crédito") || method.includes("credito")) totals.credit += amount;
-      else if (method.includes("pix")) totals.pix += amount;
-      else if (method.includes("dinheiro")) totals.cash += amount;
-      else totals.other += amount;
+  const paymentTotals = paymentMethodTotals(salesToday).reduce(
+    (totals, row) => {
+      const method = row.method.toLocaleLowerCase("pt-BR");
+      if (method.includes("débito") || method.includes("debito")) totals.debit += row.total;
+      else if (method.includes("crédito") || method.includes("credito")) totals.credit += row.total;
+      else if (method.includes("pix")) totals.pix += row.total;
+      else if (method.includes("dinheiro")) totals.cash += row.total;
+      else totals.other += row.total;
       return totals;
     },
     { cash: 0, pix: 0, debit: 0, credit: 0, other: 0 },
   );
-  const latestTodayEntries = todayEntries.slice(0, 8);
+  const latestTodayEntries = visibleTodayEntries.slice(0, 8);
+  const cashExpensesToday = expensesToday
+    .filter((entry) =>
+      String(entry.payment_method || "")
+        .toLocaleLowerCase("pt-BR")
+        .includes("dinheiro"),
+    )
+    .reduce((acc, entry) => acc + Number(entry.amount || 0), 0);
+  const expectedCashInDrawer =
+    Number(cashSession?.initialAmount || 0) + paymentTotals.cash - cashExpensesToday;
   function addToCart(product: PdvProduct) {
     if (selectedOrderId) {
       toast.error("Conclua ou limpe a cobrança da OS antes de adicionar outros itens.");
+      return;
+    }
+    if (product.serviceId && product.price <= 0) {
+      // Sob consulta: pede o valor na hora da venda.
+      setKeypad({
+        title: `Valor de ${product.name}`,
+        mode: "money",
+        initial: 0,
+        apply: (value) => {
+          if (value <= 0) return toast.error("Informe um valor maior que zero.");
+          addToCart({ ...product, price: value });
+        },
+      });
       return;
     }
     setCart((current) => {
@@ -615,11 +677,13 @@ function PDVPage() {
 
   function clearSale() {
     setCart([]);
-    if (selectedOrderId) {
-      setClientId("");
-      setClientName("");
-    }
+    setClientId("");
+    setClientName("");
+    setClientWhatsapp("");
     setSelectedOrderId("");
+    setConvertingQuoteId("");
+    setLastQuote(null);
+    setDiscount(0);
     setSaleNote("");
   }
 
@@ -629,13 +693,13 @@ function PDVPage() {
       return;
     }
     const value = toNumber(fastSale.value);
-    if (!fastSale.description.trim() || value <= 0) {
-      toast.error("Informe descrição e valor da venda rápida.");
+    if (value <= 0) {
+      toast.error("Informe o valor do item avulso.");
       return;
     }
     addToCart({
       id: `fast-${Date.now()}`,
-      name: fastSale.description.trim(),
+      name: fastSale.description.trim() || "Item avulso",
       category: "Outros",
       price: value,
       detail: "Venda rápida",
@@ -679,6 +743,7 @@ function PDVPage() {
     setSelectedOrderId(order.id);
     setClientId(order.client_id);
     setClientName(order.clients?.name || "");
+    setClientWhatsapp(order.clients?.whatsapp || "");
     setCart([
       {
         id: `order-${order.id}`,
@@ -710,7 +775,7 @@ function PDVPage() {
   async function closeCashAndSave() {
     try {
       const counted = toNumber(sessionForm.informedCash);
-      const expectedCash = paymentTotals.cash + Number(cashSession?.initialAmount || 0);
+      const expectedCash = expectedCashInDrawer;
       const diff = counted - expectedCash;
       const payload = {
         closure_date: today(),
@@ -785,91 +850,509 @@ function PDVPage() {
     toast.success("Valor da maquininha registrado no caixa.");
   }
 
+  async function toggleFavorite(product: PdvProduct) {
+    const current: FinanceConfig = financeConfig ?? {
+      goals: { day: null, month: null },
+      budgets: {},
+      favorites: [],
+    };
+    const favorites = current.favorites.includes(product.id)
+      ? current.favorites.filter((id) => id !== product.id)
+      : [...current.favorites, product.id];
+    try {
+      await saveFinanceConfig({ ...current, favorites });
+      qc.invalidateQueries({ queryKey: ["finance_config"] });
+    } catch (err) {
+      toast.error(errorMessage(err) || "Não consegui salvar o favorito.");
+    }
+  }
+
+  async function saveGoals() {
+    const current: FinanceConfig = financeConfig ?? {
+      goals: { day: null, month: null },
+      budgets: {},
+      favorites: [],
+    };
+    try {
+      await saveFinanceConfig({
+        ...current,
+        goals: {
+          day: toNumber(goalForm.day) > 0 ? toNumber(goalForm.day) : null,
+          month: toNumber(goalForm.month) > 0 ? toNumber(goalForm.month) : null,
+        },
+      });
+      qc.invalidateQueries({ queryKey: ["finance_config"] });
+      setShowGoals(false);
+      toast.success("Metas salvas.");
+    } catch (err) {
+      toast.error(errorMessage(err) || "Não consegui salvar as metas.");
+    }
+  }
+
+  /** Cliente da venda: selecionado, novo pelo nome/WhatsApp digitado ou balcão. */
+  async function resolveSaleClient(): Promise<{ id: string; name: string; whatsapp: string }> {
+    if (clientId) {
+      const known = clients.find((client) => client.id === clientId);
+      return {
+        id: clientId,
+        name: clientName || known?.name || "Cliente",
+        whatsapp: clientWhatsapp || known?.whatsapp || "",
+      };
+    }
+    const name = clientName.trim();
+    if (name) {
+      const { data, error } = await supabase
+        .from("clients")
+        .insert({ name, whatsapp: clientWhatsapp.trim() || null })
+        .select("id, name, whatsapp")
+        .single();
+      if (error) throw error;
+      qc.invalidateQueries({ queryKey: ["pdv_clients"] });
+      return { id: data.id, name: data.name, whatsapp: data.whatsapp ?? "" };
+    }
+    const counterName = "Consumidor final (balcão)";
+    const existing = clients.find(
+      (client) => client.name.trim().toLowerCase() === counterName.toLowerCase(),
+    );
+    if (existing) return { id: existing.id, name: existing.name, whatsapp: "" };
+    const { data, error } = await supabase
+      .from("clients")
+      .insert({ name: counterName, notes: "Cliente de balcão do PDV (venda sem identificação)." })
+      .select("id, name")
+      .single();
+    if (error) throw error;
+    qc.invalidateQueries({ queryKey: ["pdv_clients"] });
+    return { id: data.id, name: data.name, whatsapp: "" };
+  }
+
+  async function decrementStock() {
+    for (const item of cart) {
+      if (!item.serviceId) continue;
+      const stock = inventory.find((row) => row.service_id === item.serviceId);
+      if (!stock) continue;
+      const nextQuantity = Math.max(0, Number(stock.current_quantity) - item.quantity);
+      const builder = supabase as unknown as {
+        from: (table: string) => {
+          update: (values: Record<string, unknown>) => {
+            eq: (
+              column: string,
+              value: string,
+            ) => PromiseLike<{ error: { message: string } | null }>;
+          };
+          insert: (
+            values: Record<string, unknown>,
+          ) => PromiseLike<{ error: { message: string } | null }>;
+        };
+      };
+      const { error } = await builder
+        .from("inventory_items")
+        .update({ current_quantity: nextQuantity })
+        .eq("id", stock.id);
+      if (error) {
+        toast.warning(
+          `Venda registrada, mas o estoque de ${item.name} não baixou: ${error.message}`,
+        );
+        continue;
+      }
+      await builder.from("inventory_movements").insert({
+        inventory_item_id: stock.id,
+        type: "saida",
+        quantity: item.quantity,
+        previous_quantity: Number(stock.current_quantity),
+        new_quantity: nextQuantity,
+        reason: "Venda PDV",
+      });
+    }
+    qc.invalidateQueries({ queryKey: ["pdv_inventory"] });
+  }
+
+  async function createQuote() {
+    if (!cart.length) return toast.error("Adicione pelo menos um item.");
+    if (selectedOrderId) return toast.error("Orçamento não se aplica à cobrança de OS.");
+    const days = Math.max(1, Math.round(toNumber(quoteValidityDays)) || 7);
+    const validityDate = addDaysIso(spToday(), days);
+    try {
+      const client = await resolveSaleClient();
+      const { data: quote, error } = await supabase
+        .from("quotes")
+        .insert({
+          client_id: client.id,
+          description: `Orçamento PDV - ${cart.map((item) => `${item.quantity}x ${item.name}`).join(", ")}`,
+          discount: discountValue,
+          total,
+          validity_date: validityDate,
+          status: "enviado",
+          notes: saleNote || null,
+        })
+        .select("id, number")
+        .single();
+      if (error) throw error;
+      const { error: itemsError } = await supabase.from("quote_items").insert(
+        cart.map((item) => ({
+          quote_id: quote.id,
+          description: item.name,
+          quantity: item.quantity,
+          unit_price: item.price,
+          subtotal: money(item.price * item.quantity),
+          service_id: item.serviceId ?? null,
+        })),
+      );
+      if (itemsError) {
+        await supabase.from("quotes").delete().eq("id", quote.id);
+        throw itemsError;
+      }
+      setLastQuote({ id: quote.id, number: quote.number });
+      setShowQuote(false);
+      qc.invalidateQueries({ queryKey: ["quotes"] });
+      setReceipt({
+        title: `Orçamento nº ${quote.number}`,
+        text: quoteText({
+          number: quote.number,
+          items: cart.map((item) => ({
+            name: item.name,
+            quantity: item.quantity,
+            unitPrice: item.price,
+          })),
+          subtotal,
+          discount: discountValue,
+          total,
+          validityDate,
+          clientName: client.name.startsWith("Consumidor final") ? undefined : client.name,
+          companyName: companyInfo.name,
+        }),
+        whatsapp: client.whatsapp || clientWhatsapp,
+      });
+      toast.success("Orçamento criado. Converta em venda quando o cliente aprovar.");
+    } catch (err) {
+      toast.error(errorMessage(err) || "Não consegui criar o orçamento.");
+    }
+  }
+
+  const loadQuoteIntoCart = useCallback(async (quoteId: string) => {
+    const [{ data: quote, error }, { data: items }] = await Promise.all([
+      supabase
+        .from("quotes")
+        .select("id, number, discount, total, client_id, clients(name, whatsapp)")
+        .eq("id", quoteId)
+        .single(),
+      supabase
+        .from("quote_items")
+        .select("description, quantity, unit_price, service_id")
+        .eq("quote_id", quoteId),
+    ]);
+    if (error || !quote) return toast.error("Orçamento não encontrado.");
+    setCart(
+      (items ?? []).map((item, index) => ({
+        id: item.service_id ?? `quote-item-${index}`,
+        serviceId: item.service_id,
+        name: item.description,
+        category: "Orçamento",
+        price: money(item.unit_price),
+        detail: `Orçamento nº ${quote.number}`,
+        quantity: Number(item.quantity) || 1,
+      })),
+    );
+    setDiscount(money(quote.discount));
+    setDiscountMode("valor");
+    setClientId(quote.client_id);
+    setClientName(quote.clients?.name ?? "");
+    setClientWhatsapp(quote.clients?.whatsapp ?? "");
+    setConvertingQuoteId(quote.id);
+    setLastQuote({ id: quote.id, number: quote.number });
+    toast.success(`Orçamento nº ${quote.number} carregado. Finalize para virar venda.`);
+  }, []);
+
+  useEffect(() => {
+    const quoteId = new URLSearchParams(window.location.search).get("orcamento");
+    if (quoteId) void loadQuoteIntoCart(quoteId);
+  }, [loadQuoteIntoCart]);
+
   async function finalizeSale() {
+    if (finalizing) return;
     if (!cart.length) return toast.error("Adicione pelo menos um item.");
     if (total <= 0) return toast.error("O total da venda deve ser maior que zero.");
     if (!saleDate) return toast.error("Informe a data da venda.");
-    if (!payments.length || paidTotal < total)
+    const isFiado = paymentMode === "fiado" && !selectedOrder;
+    if (!isFiado && (!payments.length || paidTotal < total))
       return toast.error("Pagamento insuficiente para finalizar.");
+    if (isFiado && !clientId && !clientName.trim())
+      return toast.error("Fiado precisa de cliente: selecione ou informe nome e WhatsApp.");
+    if (isFiado && !fiadoDueDate) return toast.error("Informe o vencimento do fiado.");
 
     const saleDescription = `PDV - ${cart.map((item) => `${item.quantity}x ${item.name}`).join(", ")}`;
-    const mainMethod =
-      payments.length > 1
+    const mainMethod = isFiado
+      ? "Fiado"
+      : payments.length > 1
         ? `Misto (${payments.map((payment) => `${payment.method}: ${brl(toNumber(payment.amount))}`).join(" + ")})`
         : payments[0].method;
+    const receiptItems = cart.map((item) => ({
+      name: item.name,
+      quantity: item.quantity,
+      unitPrice: item.price,
+    }));
+    const receiptPayments = isFiado
+      ? [{ method: "Fiado", amount: total }]
+      : payments.map((payment) => ({
+          method: payment.method,
+          amount: toNumber(payment.amount),
+        }));
 
-    const receivableId = selectedOrder ? await findReceivableId(selectedOrder.id) : null;
-    const { data: cashEntry, error } = await supabase
-      .from("cash_entries")
-      .insert({
-        type: "entrada",
-        description: saleDescription,
-        amount: total,
-        entry_date: saleDate,
-        payment_method: mainMethod,
-        category: selectedOrder ? "Pagamento de OS" : "Venda PDV",
-        client_id: clientId || null,
-        order_id: selectedOrder?.id || null,
-        receivable_id: receivableId,
-        notes: [
-          clientName ? `Cliente: ${clientName}` : "",
-          saleNote,
-          discount ? `Desconto: ${brl(discount)}` : "",
-        ]
-          .filter(Boolean)
-          .join(" | "),
-      })
-      .select("id")
-      .single();
-
-    if (error) {
-      toast.error(error.message);
-      return;
-    }
-
-    if (selectedOrder) {
-      const nextPaid = Math.min(Number(selectedOrder.total), Number(selectedOrder.paid) + total);
-      const fullyPaid = nextPaid >= Number(selectedOrder.total);
-      const { error: orderError } = await supabase
-        .from("orders")
-        .update({
-          paid: nextPaid,
+    setFinalizing(true);
+    try {
+      if (selectedOrder) {
+        // Cobrança de OS existente: lançamento no caixa + baixa na OS/recebível.
+        const receivableId = await findReceivableId(selectedOrder.id);
+        const fullyPaidNow =
+          Math.min(Number(selectedOrder.total), Number(selectedOrder.paid) + total) >=
+          Number(selectedOrder.total);
+        const cashEntry = await insertCashEntry({
+          type: "entrada",
+          description: saleDescription,
+          amount: total,
+          entry_date: saleDate,
           payment_method: mainMethod,
-          payment_status: fullyPaid ? "pago_completo" : "pago_parcial",
-        })
-        .eq("id", selectedOrder.id);
-      if (orderError) {
-        if (cashEntry?.id) await supabase.from("cash_entries").delete().eq("id", cashEntry.id);
-        return toast.error(`A cobrança não foi concluída: ${orderError.message}`);
-      }
-
-      if (fullyPaid && receivableId) {
-        await supabase
-          .from("receivables")
+          category: "Pagamento de OS",
+          client_id: clientId || selectedOrder.client_id,
+          order_id: selectedOrder.id,
+          receivable_id: fullyPaidNow ? receivableId : null,
+          notes:
+            [
+              clientName ? `Cliente: ${clientName}` : "",
+              saleNote,
+              discountValue ? `Desconto: ${brl(discountValue)}` : "",
+            ]
+              .filter(Boolean)
+              .join(" | ") || null,
+          box: "decode",
+        });
+        const nextPaid = Math.min(Number(selectedOrder.total), Number(selectedOrder.paid) + total);
+        const fullyPaid = nextPaid >= Number(selectedOrder.total);
+        const { error: orderError } = await supabase
+          .from("orders")
           .update({
-            status: "pago",
-            paid_at: new Date(`${saleDate}T12:00:00`).toISOString(),
+            paid: nextPaid,
             payment_method: mainMethod,
+            payment_status: fullyPaid ? "pago_completo" : "pago_parcial",
           })
-          .eq("id", receivableId);
-      }
-    }
+          .eq("id", selectedOrder.id);
+        if (orderError) {
+          await supabase.from("cash_entries").delete().eq("id", cashEntry.id);
+          throw new Error(`A cobrança não foi concluída: ${orderError.message}`);
+        }
+        if (fullyPaid && receivableId) {
+          const { error: receivableError } = await supabase
+            .from("receivables")
+            .update({
+              status: "pago",
+              paid_at: new Date(`${saleDate}T12:00:00-03:00`).toISOString(),
+              payment_method: mainMethod,
+            })
+            .eq("id", receivableId);
+          if (receivableError) {
+            toast.warning(
+              `OS baixada, mas a conta a receber não atualizou: ${receivableError.message}`,
+            );
+          }
+        }
+        setReceipt({
+          title: `Recibo OS nº ${selectedOrder.number}`,
+          text: receiptText({
+            number: selectedOrder.number,
+            date: saleDate,
+            items: receiptItems,
+            subtotal,
+            discount: discountValue,
+            total,
+            payments: receiptPayments,
+            change: Math.max(0, change),
+            clientName: clientName || selectedOrder.clients?.name || undefined,
+            clientWhatsapp: clientWhatsapp || selectedOrder.clients?.whatsapp || undefined,
+            companyName: companyInfo.name,
+          }),
+          whatsapp: clientWhatsapp || selectedOrder.clients?.whatsapp,
+        });
+      } else {
+        // Venda nova: pedido + itens estruturados, caixa (pago) ou recebível (fiado).
+        const client = await resolveSaleClient();
+        const orderPayload = {
+          client_id: client.id,
+          title: `Venda PDV - ${cart[0].name}${cart.length > 1 ? ` + ${cart.length - 1} item(ns)` : ""}`,
+          description: saleDescription,
+          total,
+          paid: isFiado ? 0 : total,
+          payment_method: mainMethod,
+          payment_status: isFiado ? ("nao_pago" as const) : ("pago_completo" as const),
+          production_status: "entregue" as const,
+          performed_on: saleDate,
+          quote_id: convertingQuoteId || null,
+          internal_notes:
+            [
+              saleNote,
+              discountValue ? `Desconto: ${brl(discountValue)}` : "",
+              isFiado ? `Fiado com vencimento em ${fiadoDueDate}` : "",
+              change > 0 && !isFiado ? `Troco: ${brl(change)}` : "",
+            ]
+              .filter(Boolean)
+              .join(" | ") || null,
+        };
+        // discount é coluna nova (migration): tenta com ela, cai sem ela se preciso.
+        const orderBuilder = supabase as unknown as {
+          from: (table: string) => {
+            insert: (values: Record<string, unknown>) => {
+              select: (columns: string) => {
+                single: () => Promise<{
+                  data: { id: string; number: number } | null;
+                  error: { message: string } | null;
+                }>;
+              };
+            };
+          };
+        };
+        let orderResult = await orderBuilder
+          .from("orders")
+          .insert({ ...orderPayload, discount: discountValue })
+          .select("id, number")
+          .single();
+        if (orderResult.error) {
+          orderResult = await orderBuilder
+            .from("orders")
+            .insert({ ...orderPayload })
+            .select("id, number")
+            .single();
+        }
+        if (orderResult.error || !orderResult.data) {
+          throw new Error(orderResult.error?.message ?? "Não consegui registrar a venda.");
+        }
+        const order = orderResult.data;
 
-    setCart([]);
-    setDiscount(0);
-    setClientName("");
-    setClientId("");
-    setSaleNote("");
-    setSaleDate(today());
-    setSelectedOrderId("");
-    setPayments([{ method: "PIX QR Code", amount: "" }]);
-    setShowCheckout(false);
-    qc.invalidateQueries({ queryKey: ["pdv_cash_entries_today"] });
-    qc.invalidateQueries({ queryKey: ["cash_entries"] });
-    qc.invalidateQueries({ queryKey: ["pdv_open_orders"] });
-    qc.invalidateQueries({ queryKey: ["orders"] });
-    qc.invalidateQueries({ queryKey: ["receivables"] });
-    toast.success("Venda finalizada e registrada no caixa.");
+        const { error: itemsError } = await supabase.from("order_items").insert(
+          cart.map((item) => ({
+            order_id: order.id,
+            description: item.name,
+            quantity: item.quantity,
+            unit_price: item.price,
+            subtotal: money(item.price * item.quantity),
+            service_id: item.serviceId ?? null,
+          })),
+        );
+        if (itemsError) {
+          await supabase.from("orders").delete().eq("id", order.id);
+          throw itemsError;
+        }
+
+        if (isFiado) {
+          // O trigger sync_order_receivable_after já cria o recebível do pedido;
+          // atualiza vencimento/forma em vez de duplicar.
+          const { data: existingReceivable } = await supabase
+            .from("receivables")
+            .select("id")
+            .eq("order_id", order.id)
+            .limit(1)
+            .maybeSingle();
+          const receivablePayload = {
+            client_id: client.id,
+            order_id: order.id,
+            amount: total,
+            due_date: fiadoDueDate,
+            status: "pendente" as const,
+            payment_method: "Fiado",
+            notes: `Fiado da venda PDV nº ${order.number}`,
+          };
+          const { error: receivableError } = existingReceivable
+            ? await supabase
+                .from("receivables")
+                .update(receivablePayload)
+                .eq("id", existingReceivable.id)
+            : await supabase.from("receivables").insert(receivablePayload);
+          if (receivableError) {
+            await supabase.from("order_items").delete().eq("order_id", order.id);
+            await supabase.from("orders").delete().eq("id", order.id);
+            throw receivableError;
+          }
+        } else {
+          try {
+            await insertCashEntry({
+              type: "entrada",
+              description: saleDescription,
+              amount: total,
+              entry_date: saleDate,
+              payment_method: mainMethod,
+              category: "Venda PDV",
+              client_id: client.id,
+              order_id: order.id,
+              notes:
+                [
+                  client.name.startsWith("Consumidor final") ? "" : `Cliente: ${client.name}`,
+                  saleNote,
+                  discountValue ? `Desconto: ${brl(discountValue)}` : "",
+                ]
+                  .filter(Boolean)
+                  .join(" | ") || null,
+              box: "decode",
+            });
+          } catch (cashError) {
+            await supabase.from("order_items").delete().eq("order_id", order.id);
+            await supabase.from("orders").delete().eq("id", order.id);
+            throw cashError;
+          }
+        }
+
+        if (convertingQuoteId) {
+          await supabase.from("quotes").update({ status: "aprovado" }).eq("id", convertingQuoteId);
+        }
+        await decrementStock();
+        setReceipt({
+          title: `Recibo de venda nº ${order.number}`,
+          text: receiptText({
+            number: order.number,
+            date: saleDate,
+            items: receiptItems,
+            subtotal,
+            discount: discountValue,
+            total,
+            payments: receiptPayments,
+            change: isFiado ? 0 : Math.max(0, change),
+            clientName: client.name.startsWith("Consumidor final") ? undefined : client.name,
+            clientWhatsapp: client.whatsapp || undefined,
+            fiadoDueDate: isFiado ? fiadoDueDate : null,
+            companyName: companyInfo.name,
+          }),
+          whatsapp: client.whatsapp || clientWhatsapp,
+        });
+      }
+
+      setCart([]);
+      setDiscount(0);
+      setClientName("");
+      setClientWhatsapp("");
+      setClientId("");
+      setSaleNote("");
+      setSaleDate(today());
+      setSelectedOrderId("");
+      setConvertingQuoteId("");
+      setLastQuote(null);
+      setPaymentMode("pago");
+      setPayments([{ method: "PIX QR Code", amount: "" }]);
+      setShowCheckout(false);
+      qc.invalidateQueries({ queryKey: ["pdv_cash_entries_today"] });
+      qc.invalidateQueries({ queryKey: ["cash_entries"] });
+      qc.invalidateQueries({ queryKey: ["cash"] });
+      qc.invalidateQueries({ queryKey: ["pdv_open_orders"] });
+      qc.invalidateQueries({ queryKey: ["orders"] });
+      qc.invalidateQueries({ queryKey: ["receivables"] });
+      qc.invalidateQueries({ queryKey: ["pdv_sold_items"] });
+      qc.invalidateQueries({ queryKey: ["pdv_month_orders"] });
+      qc.invalidateQueries({ queryKey: ["quotes"] });
+      toast.success(
+        isFiado
+          ? "Venda no fiado registrada como conta a receber."
+          : "Venda finalizada e registrada no caixa.",
+      );
+    } catch (err) {
+      toast.error(errorMessage(err) || "Não consegui finalizar a venda.");
+    } finally {
+      setFinalizing(false);
+    }
   }
 
   async function createClient() {
@@ -886,6 +1369,7 @@ function PDVPage() {
     if (error) return toast.error(error.message);
     setClientId(data.id);
     setClientName(data.name);
+    setClientWhatsapp(newClient.whatsapp.trim());
     setNewClient({ name: "", whatsapp: "", notes: "" });
     setShowNewClient(false);
     qc.invalidateQueries({ queryKey: ["pdv_clients"] });
@@ -909,6 +1393,7 @@ function PDVPage() {
 
   return (
     <div className="min-h-[calc(100vh-8rem)] max-w-full overflow-x-hidden bg-[#f8fafc] text-slate-950 p-4 md:p-6 [zoom:0.9] xl:[zoom:1]">
+      <FinanceAreaTabs />
       {/* Header Alinhado com a Marca */}
       <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div className="flex items-center gap-3">
@@ -963,9 +1448,7 @@ function PDVPage() {
               onClick={() => {
                 setSessionForm((current) => ({
                   ...current,
-                  informedCash: (
-                    paymentTotals.cash + Number(cashSession?.initialAmount || 0)
-                  ).toFixed(2),
+                  informedCash: expectedCashInDrawer.toFixed(2),
                 }));
                 setShowCloseCash(true);
               }}
@@ -1012,6 +1495,47 @@ function PDVPage() {
           </p>
         </div>
       </div>
+      <div className="mb-6 grid gap-3 rounded-[1.5rem] border border-slate-100 bg-white p-4 shadow-sm sm:grid-cols-[1fr_1fr_auto] sm:items-center">
+        {(
+          [
+            { label: "Meta do dia", current: soldTodayTotal, goal: financeConfig?.goals.day },
+            { label: "Meta do mês", current: soldMonthTotal, goal: financeConfig?.goals.month },
+          ] as const
+        ).map((row) => {
+          const progress = goalProgress(row.current, row.goal);
+          return (
+            <div key={row.label}>
+              <div className="flex items-center justify-between text-xs font-bold text-slate-500">
+                <span className="uppercase tracking-wider">{row.label}</span>
+                <span className="tabular-nums text-[#080c16]">
+                  {brl(row.current)}
+                  {row.goal ? ` de ${brl(row.goal)}` : " · sem meta definida"}
+                </span>
+              </div>
+              <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className="h-full rounded-full bg-[#080c16] transition-all"
+                  style={{ width: `${progress ?? 0}%` }}
+                />
+              </div>
+            </div>
+          );
+        })}
+        <Button
+          variant="outline"
+          size="sm"
+          className="rounded-xl font-bold"
+          onClick={() => {
+            setGoalForm({
+              day: financeConfig?.goals.day ? String(financeConfig.goals.day) : "",
+              month: financeConfig?.goals.month ? String(financeConfig.goals.month) : "",
+            });
+            setShowGoals(true);
+          }}
+        >
+          <Target className="mr-1.5 h-4 w-4" /> Metas
+        </Button>
+      </div>
       <div className="grid gap-6 lg:grid-cols-[1fr_400px]">
         {/* Lado Esquerdo: Navegação e Produtos */}
         <section className="min-w-0 space-y-6">
@@ -1039,12 +1563,12 @@ function PDVPage() {
                     setFastSale((prev) => ({ ...prev, description: e.target.value }))
                   }
                   className="h-14 w-full rounded-2xl border-slate-200 bg-white pl-12 text-base shadow-sm focus:border-[#080c16] focus:ring-2 focus:ring-[#080c16]/5"
-                  placeholder="Venda rápida: Descrição do item..."
+                  placeholder="Item avulso: descrição (opcional)..."
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" && fastSale.description && fastSale.value) {
+                    if (e.key === "Enter" && fastSale.value) {
                       addToCart({
                         id: `fast-${Date.now()}`,
-                        name: fastSale.description,
+                        name: fastSale.description.trim() || "Item avulso",
                         price: toNumber(fastSale.value),
                         category: "Venda Rápida",
                         detail: "Item avulso",
@@ -1068,12 +1592,12 @@ function PDVPage() {
                 />
               </div>
               <Button
-                disabled={!fastSale.description || !fastSale.value}
+                disabled={!fastSale.value}
                 className="h-14 rounded-2xl bg-[#080c16] px-6 font-black text-brand-yellow shadow-lg shadow-black/5 transition-all hover:scale-[1.02] active:scale-[0.98]"
                 onClick={() => {
                   addToCart({
                     id: `fast-${Date.now()}`,
-                    name: fastSale.description,
+                    name: fastSale.description.trim() || "Item avulso",
                     price: toNumber(fastSale.value),
                     category: "Venda Rápida",
                     detail: "Item avulso",
@@ -1109,6 +1633,27 @@ function PDVPage() {
               >
                 <Monitor className="mr-2 h-4 w-4 text-slate-400" /> Calculadora
               </Button>
+              <Button
+                variant="outline"
+                className="h-10 rounded-xl border-slate-200 bg-white px-4 font-bold text-slate-700 shadow-sm transition-all hover:bg-slate-50 active:scale-95"
+                onClick={() =>
+                  setKeypad({
+                    title: "Valor do item avulso",
+                    mode: "money",
+                    initial: toNumber(fastSale.value),
+                    apply: (value) => setFastSale((prev) => ({ ...prev, value: value.toFixed(2) })),
+                  })
+                }
+              >
+                <Calculator className="mr-2 h-4 w-4 text-slate-400" /> Digitar valor
+              </Button>
+              <Button
+                variant="outline"
+                className="h-10 rounded-xl border-slate-200 bg-white px-4 font-bold text-slate-700 shadow-sm transition-all hover:bg-slate-50 active:scale-95"
+                onClick={() => setShowMachineEntry(true)}
+              >
+                <CreditCard className="mr-2 h-4 w-4 text-slate-400" /> Maquininha
+              </Button>
             </div>
           </div>
 
@@ -1117,33 +1662,22 @@ function PDVPage() {
             <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">
               Categorias
             </h3>
-            <div className="app-scrollbar flex gap-3 overflow-x-auto pb-2">
-              {CATEGORIES.map((item) => {
-                const Icon = item.Icon;
-                const isActive = category === item.slug;
+            <div className="app-scrollbar flex gap-2 overflow-x-auto pb-2">
+              {categories.map((item) => {
+                const isActive = category === item;
                 return (
                   <button
-                    key={item.slug}
+                    key={item}
                     type="button"
-                    onClick={() => setCategory(item.slug)}
+                    onClick={() => setCategory(item)}
                     className={cn(
-                      "flex min-w-[100px] flex-col items-center gap-2 rounded-[1.5rem] border-2 p-3 transition-all active:scale-95",
+                      "shrink-0 rounded-full border-2 px-4 py-2 text-xs font-black uppercase tracking-wider transition-all active:scale-95",
                       isActive
                         ? "border-[#080c16] bg-[#080c16] text-brand-yellow shadow-lg shadow-black/10"
                         : "border-slate-100 bg-white text-slate-500 hover:border-slate-200 hover:text-[#080c16]",
                     )}
                   >
-                    <div
-                      className={cn(
-                        "flex h-10 w-10 items-center justify-center rounded-full transition-colors",
-                        isActive ? "bg-white/10" : "bg-slate-50",
-                      )}
-                    >
-                      <Icon className="h-5 w-5" />
-                    </div>
-                    <span className="text-[10px] font-black uppercase tracking-wider">
-                      {item.label}
-                    </span>
+                    {item}
                   </button>
                 );
               })}
@@ -1155,7 +1689,16 @@ function PDVPage() {
             {filteredProducts.map((product) => (
               <Card
                 key={product.id}
-                className="group overflow-hidden rounded-[2rem] border-2 border-slate-100 bg-white p-0 shadow-sm transition-all hover:-translate-y-1 hover:border-[#080c16]/20 hover:shadow-xl"
+                role="button"
+                tabIndex={0}
+                onClick={() => addToCart(product)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    addToCart(product);
+                  }
+                }}
+                className="group cursor-pointer overflow-hidden rounded-[2rem] border-2 border-slate-100 bg-white p-0 shadow-sm transition-all hover:-translate-y-1 hover:border-[#080c16]/20 hover:shadow-xl"
               >
                 <div className="relative h-32 w-full overflow-hidden bg-slate-50">
                   <SmartImage
@@ -1165,6 +1708,28 @@ function PDVPage() {
                     className="h-full w-full"
                   />
                   <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/20 to-transparent opacity-0 transition-opacity group-hover:opacity-100" />
+                  <button
+                    type="button"
+                    aria-label={
+                      favoriteIds.includes(product.id)
+                        ? `Desfavoritar ${product.name}`
+                        : `Favoritar ${product.name}`
+                    }
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void toggleFavorite(product);
+                    }}
+                    className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 shadow-sm transition active:scale-90"
+                  >
+                    <Star
+                      className={cn(
+                        "h-4 w-4",
+                        favoriteIds.includes(product.id)
+                          ? "fill-amber-400 text-amber-400"
+                          : "text-slate-400",
+                      )}
+                    />
+                  </button>
                 </div>
                 <div className="space-y-3 p-4">
                   <div>
@@ -1180,20 +1745,29 @@ function PDVPage() {
                   </div>
                   <div className="flex items-center justify-between pt-2">
                     <span className="text-base font-black text-[#080c16]">
-                      {brl(product.price)}
+                      {product.price > 0 ? brl(product.price) : "Sob consulta"}
                     </span>
-                    <Button
-                      size="icon"
-                      className="h-9 w-9 rounded-xl bg-[#080c16] shadow-md transition-all hover:bg-[#1a202c] active:scale-90"
-                      onClick={() => addToCart(product)}
-                    >
+                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#080c16] shadow-md">
                       <Plus className="h-4 w-4 text-brand-yellow" />
-                    </Button>
+                    </span>
                   </div>
                 </div>
               </Card>
             ))}
           </div>
+          {!products.length && (
+            <div className="rounded-[2rem] border border-dashed border-slate-200 bg-white p-8 text-center">
+              <p className="font-black text-[#080c16]">Catálogo vazio</p>
+              <p className="mt-1 text-sm text-slate-500">
+                Importe os 42 itens da Decode na aba Catálogo ou cadastre produtos por lá.
+              </p>
+            </div>
+          )}
+          {!!products.length && !filteredProducts.length && (
+            <p className="py-8 text-center text-sm font-bold text-slate-400">
+              Nenhum item encontrado para essa busca/categoria.
+            </p>
+          )}
         </section>
 
         {/* Carrinho / Receipt Sidebar */}
@@ -1232,7 +1806,30 @@ function PDVPage() {
                           >
                             <Plus className="h-4 w-4" />
                           </button>
-                          <span className="text-sm font-black text-[#080c16]">{item.quantity}</span>
+                          <button
+                            type="button"
+                            aria-label={`Digitar quantidade de ${item.name}`}
+                            className="min-w-7 rounded-md px-1 text-sm font-black text-[#080c16] hover:bg-white"
+                            onClick={() =>
+                              setKeypad({
+                                title: `Quantidade — ${item.name}`,
+                                mode: "quantity",
+                                initial: item.quantity,
+                                apply: (value) =>
+                                  setCart((current) =>
+                                    current
+                                      .map((row) =>
+                                        row.id === item.id
+                                          ? { ...row, quantity: Math.round(value) }
+                                          : row,
+                                      )
+                                      .filter((row) => row.quantity > 0),
+                                  ),
+                              })
+                            }
+                          >
+                            {item.quantity}
+                          </button>
                           <button
                             className="flex h-7 w-7 items-center justify-center rounded-lg bg-white text-[#080c16] shadow-sm hover:bg-slate-50 active:scale-90"
                             onClick={() => changeQty(item.id, -1)}
@@ -1245,10 +1842,30 @@ function PDVPage() {
                           <p className="truncate text-[10px] font-bold text-slate-400">
                             {item.detail}
                           </p>
-                          <div className="mt-1 flex items-center justify-between">
-                            <span className="text-sm font-black text-[#080c16]">
+                          <div className="mt-1 flex items-center justify-between gap-2">
+                            <button
+                              type="button"
+                              aria-label={`Editar preço de ${item.name}`}
+                              className="rounded-md px-1 text-left text-sm font-black text-[#080c16] hover:bg-slate-100"
+                              onClick={() =>
+                                setKeypad({
+                                  title: `Preço — ${item.name}`,
+                                  mode: "money",
+                                  initial: item.price,
+                                  apply: (value) =>
+                                    setCart((current) =>
+                                      current.map((row) =>
+                                        row.id === item.id ? { ...row, price: value } : row,
+                                      ),
+                                    ),
+                                })
+                              }
+                            >
                               {brl(item.price * item.quantity)}
-                            </span>
+                              <span className="block text-[10px] font-bold text-slate-400">
+                                {brl(item.price)} un. · tocar p/ editar
+                              </span>
+                            </button>
                             <button
                               className="text-[10px] font-black uppercase text-rose-500 opacity-0 transition-opacity group-hover:opacity-100 p-1"
                               onClick={() => changeQty(item.id, -999)}
@@ -1280,19 +1897,56 @@ function PDVPage() {
                     <span className="text-sm font-black text-[#080c16]">{brl(subtotal)}</span>
                   </div>
 
-                  <div className="flex items-center justify-between gap-4">
+                  <div className="flex items-center justify-between gap-3">
                     <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
                       Desconto
+                      {discountValue > 0 && (
+                        <span className="block normal-case tracking-normal text-emerald-600">
+                          -{brl(discountValue)}
+                        </span>
+                      )}
                     </span>
-                    <div className="relative w-24">
-                      <Input
-                        value={discount}
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        onChange={(e) => setDiscount(toNumber(e.target.value))}
-                        className="h-8 rounded-lg border-slate-100 bg-slate-50 text-right text-xs font-black focus:border-[#080c16] focus:ring-0"
-                      />
+                    <div className="flex items-center gap-1.5">
+                      <div className="flex overflow-hidden rounded-lg border border-slate-200">
+                        {(
+                          [
+                            { mode: "valor", label: "R$" },
+                            { mode: "percentual", label: "%" },
+                          ] as const
+                        ).map((option) => (
+                          <button
+                            key={option.mode}
+                            type="button"
+                            onClick={() => setDiscountMode(option.mode)}
+                            className={cn(
+                              "px-2.5 py-1.5 text-xs font-black",
+                              discountMode === option.mode
+                                ? "bg-[#080c16] text-white"
+                                : "bg-white text-slate-500",
+                            )}
+                          >
+                            {option.label}
+                          </button>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        aria-label="Digitar desconto no teclado"
+                        className="h-8 min-w-20 rounded-lg border border-slate-100 bg-slate-50 px-2 text-right text-xs font-black text-[#080c16]"
+                        onClick={() =>
+                          setKeypad({
+                            title:
+                              discountMode === "percentual"
+                                ? "Desconto em percentual"
+                                : "Desconto em reais",
+                            mode: discountMode === "percentual" ? "percent" : "money",
+                            initial: discount,
+                            apply: setDiscount,
+                          })
+                        }
+                      >
+                        {discountMode === "percentual" ? `${discount}%` : brl(discount)}
+                      </button>
                     </div>
                   </div>
 
@@ -1324,6 +1978,36 @@ function PDVPage() {
                   </Button>
                 </div>
 
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <Button
+                    variant="outline"
+                    disabled={!cart.length || !!selectedOrderId}
+                    className="h-11 rounded-2xl font-black"
+                    onClick={() => setShowQuote(true)}
+                  >
+                    <FileText className="mr-1.5 h-4 w-4" /> Orçamento
+                  </Button>
+                  <Button
+                    variant="outline"
+                    disabled={!lastQuote || !!convertingQuoteId}
+                    className="h-11 rounded-2xl font-black"
+                    onClick={() => {
+                      if (!lastQuote) return;
+                      setConvertingQuoteId(lastQuote.id);
+                      setPayments([{ method: "PIX QR Code", amount: String(total.toFixed(2)) }]);
+                      setShowCheckout(true);
+                    }}
+                  >
+                    <CheckCircle2 className="mr-1.5 h-4 w-4" />
+                    {lastQuote ? `Converter nº ${lastQuote.number}` : "Converter orçamento"}
+                  </Button>
+                </div>
+                {!!convertingQuoteId && (
+                  <p className="mt-2 rounded-xl bg-emerald-50 px-3 py-2 text-center text-xs font-bold text-emerald-700">
+                    Convertendo orçamento em venda — finalize o pagamento para concluir.
+                  </p>
+                )}
+
                 <div className="mt-6 space-y-3">
                   <p className="text-[9px] font-black uppercase tracking-widest text-slate-400 text-center">
                     Atalhos de Pagamento
@@ -1353,28 +2037,27 @@ function PDVPage() {
               </div>
             </div>
 
-            <div className="flex items-center justify-center gap-2 text-[10px] font-black uppercase tracking-widest text-slate-400">
-              <Printer className="h-3.5 w-3.5" />
-              <span>Conectado à Impressora</span>
-            </div>
+            <p className="text-center text-[10px] font-bold uppercase tracking-widest text-slate-400">
+              Recibo com cópia e WhatsApp ao finalizar
+            </p>
           </div>
         </aside>
       </div>
       <div className="mt-8 space-y-6">
         {/* Lançamentos Rápidos / Favoritos */}
-        {favoriteProducts.length > 0 && (
+        {shortcutProducts.length > 0 && (
           <div className="rounded-[2rem] border border-white bg-white/60 p-6 backdrop-blur-xl shadow-sm border-slate-100">
             <div className="mb-4 flex items-center justify-between">
               <div>
                 <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">
                   Atalhos
                 </p>
-                <h3 className="text-sm font-black text-[#080c16]">Produtos mais vendidos</h3>
+                <h3 className="text-sm font-black text-[#080c16]">Favoritos e mais vendidos</h3>
               </div>
               <Activity className="h-5 w-5 text-[#080c16] opacity-10" />
             </div>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {favoriteProducts.map((product) => (
+              {shortcutProducts.map((product) => (
                 <button
                   key={product.id}
                   type="button"
@@ -1383,7 +2066,10 @@ function PDVPage() {
                 >
                   <p className="line-clamp-1 text-xs font-black text-[#080c16]">{product.name}</p>
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-400">{brl(product.price)}</span>
+                    <span className="text-xs font-bold text-slate-400">
+                      {product.price > 0 ? brl(product.price) : "Sob consulta"}
+                      {favoriteIds.includes(product.id) ? " · favorito" : " · mais vendido"}
+                    </span>
                     <Plus className="h-3 w-3 text-[#080c16] opacity-0 transition-opacity group-hover:opacity-100" />
                   </div>
                 </button>
@@ -1681,11 +2367,13 @@ function PDVPage() {
                     if (value === "sem-cliente") {
                       setClientId("");
                       setClientName("");
+                      setClientWhatsapp("");
                       return;
                     }
                     const client = clients.find((item) => item.id === value);
                     setClientId(value);
                     setClientName(client?.name || "");
+                    setClientWhatsapp(client?.whatsapp || "");
                   }}
                 >
                   <SelectTrigger>
@@ -1701,6 +2389,28 @@ function PDVPage() {
                   </SelectContent>
                 </Select>
               </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <Label>Nome do cliente</Label>
+                  <Input
+                    value={clientName}
+                    onChange={(e) => {
+                      setClientName(e.target.value);
+                      if (clientId) setClientId("");
+                    }}
+                    placeholder="Opcional (obrigatório no fiado)"
+                  />
+                </div>
+                <div>
+                  <Label>WhatsApp</Label>
+                  <Input
+                    inputMode="tel"
+                    value={clientWhatsapp}
+                    onChange={(e) => setClientWhatsapp(e.target.value)}
+                    placeholder="(11) 99999-9999"
+                  />
+                </div>
+              </div>
               <div>
                 <Label>Observação</Label>
                 <Textarea
@@ -1709,7 +2419,49 @@ function PDVPage() {
                   placeholder="Detalhes da venda"
                 />
               </div>
-              <div className="space-y-2">
+              {!selectedOrder && (
+                <div className="space-y-2">
+                  <Label>Forma de recebimento</Label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(
+                      [
+                        { mode: "pago", label: "Pago agora" },
+                        { mode: "fiado", label: "Fiado / a receber" },
+                      ] as const
+                    ).map((option) => (
+                      <button
+                        key={option.mode}
+                        type="button"
+                        onClick={() => setPaymentMode(option.mode)}
+                        className={cn(
+                          "h-11 rounded-xl border-2 text-sm font-black transition active:scale-95",
+                          paymentMode === option.mode
+                            ? "border-[#080c16] bg-[#080c16] text-white"
+                            : "border-slate-200 bg-white text-slate-600",
+                        )}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                  {paymentMode === "fiado" && (
+                    <div>
+                      <Label>Vencimento do fiado *</Label>
+                      <Input
+                        type="date"
+                        value={fiadoDueDate}
+                        onChange={(e) => setFiadoDueDate(e.target.value)}
+                      />
+                      <p className="mt-1 text-xs text-slate-500">
+                        Vira conta a receber no nome do cliente; o caixa só recebe na baixa.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+              <div
+                className={cn("space-y-2", paymentMode === "fiado" && !selectedOrder && "hidden")}
+              >
                 <div className="flex items-center justify-between">
                   <Label>Pagamento</Label>
                   <Button
@@ -1741,18 +2493,41 @@ function PDVPage() {
                         ))}
                       </SelectContent>
                     </Select>
-                    <Input
-                      inputMode="decimal"
-                      value={payment.amount}
-                      onChange={(e) =>
-                        setPayments(
-                          payments.map((p, i) =>
-                            i === index ? { ...p, amount: e.target.value } : p,
-                          ),
-                        )
-                      }
-                      placeholder="0,00"
-                    />
+                    <div className="flex gap-1.5">
+                      <Input
+                        inputMode="decimal"
+                        value={payment.amount}
+                        onChange={(e) =>
+                          setPayments(
+                            payments.map((p, i) =>
+                              i === index ? { ...p, amount: e.target.value } : p,
+                            ),
+                          )
+                        }
+                        placeholder="0,00"
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        aria-label="Digitar valor recebido no teclado"
+                        onClick={() =>
+                          setKeypad({
+                            title: "Valor recebido",
+                            mode: "money",
+                            initial: toNumber(payment.amount),
+                            apply: (value) =>
+                              setPayments((current) =>
+                                current.map((p, i) =>
+                                  i === index ? { ...p, amount: value.toFixed(2) } : p,
+                                ),
+                              ),
+                          })
+                        }
+                      >
+                        <Calculator className="h-4 w-4" />
+                      </Button>
+                    </div>
                     <Button
                       variant="ghost"
                       size="icon"
@@ -1768,16 +2543,25 @@ function PDVPage() {
               <p className="text-sm text-white/60">Total da venda</p>
               <p className="text-3xl font-black">{brl(total)}</p>
               <div className="mt-4 space-y-2 text-sm">
-                <div className="flex justify-between">
-                  <span>Recebido</span>
-                  <strong>{brl(paidTotal)}</strong>
-                </div>
-                <div className="flex justify-between">
-                  <span>{change >= 0 ? "Troco" : "Falta"}</span>
-                  <strong className={change >= 0 ? "text-emerald-300" : "text-red-300"}>
-                    {brl(Math.abs(change))}
-                  </strong>
-                </div>
+                {paymentMode === "fiado" && !selectedOrder ? (
+                  <div className="flex justify-between">
+                    <span>A receber</span>
+                    <strong>{brl(total)}</strong>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex justify-between">
+                      <span>Recebido</span>
+                      <strong>{brl(paidTotal)}</strong>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>{change >= 0 ? "Troco" : "Falta"}</span>
+                      <strong className={change >= 0 ? "text-emerald-300" : "text-red-300"}>
+                        {brl(Math.abs(change))}
+                      </strong>
+                    </div>
+                  </>
+                )}
               </div>
               <Button
                 className="mt-5 w-full rounded-2xl bg-white text-slate-950 hover:bg-white/90"
@@ -1793,8 +2577,17 @@ function PDVPage() {
             <Button variant="outline" onClick={() => setShowCheckout(false)}>
               Cancelar
             </Button>
-            <Button className="bg-brand-blue hover:bg-brand-blue-light" onClick={finalizeSale}>
-              <CheckCircle2 className="mr-2 h-4 w-4" /> Confirmar venda
+            <Button
+              className="bg-brand-blue hover:bg-brand-blue-light"
+              disabled={finalizing}
+              onClick={finalizeSale}
+            >
+              {finalizing ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <CheckCircle2 className="mr-2 h-4 w-4" />
+              )}
+              {paymentMode === "fiado" && !selectedOrder ? "Confirmar fiado" : "Confirmar venda"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -2064,8 +2857,7 @@ function PDVPage() {
             <div className="rounded-2xl border border-dashed border-slate-200 p-3 text-xs text-slate-600">
               <p className="font-bold text-slate-700 mb-1">Conferência do dinheiro físico</p>
               <p>
-                Esperado em dinheiro:{" "}
-                <strong>{brl(paymentTotals.cash + Number(cashSession?.initialAmount || 0))}</strong>
+                Esperado em dinheiro: <strong>{brl(expectedCashInDrawer)}</strong>
                 {cashSession?.initialAmount ? (
                   <span className="block text-[11px] text-slate-500">
                     (inclui troco inicial de {brl(Number(cashSession.initialAmount))})
@@ -2085,19 +2877,12 @@ function PDVPage() {
             </div>
             <div
               className={`rounded-2xl p-4 text-sm font-bold ${
-                Math.abs(
-                  toNumber(sessionForm.informedCash) -
-                    (paymentTotals.cash + Number(cashSession?.initialAmount || 0)),
-                ) < 0.01
+                Math.abs(toNumber(sessionForm.informedCash) - expectedCashInDrawer) < 0.01
                   ? "bg-emerald-50 text-emerald-700"
                   : "bg-amber-50 text-amber-800"
               }`}
             >
-              Diferença:{" "}
-              {brl(
-                toNumber(sessionForm.informedCash) -
-                  (paymentTotals.cash + Number(cashSession?.initialAmount || 0)),
-              )}
+              Diferença: {brl(toNumber(sessionForm.informedCash) - expectedCashInDrawer)}
             </div>
             <div className="rounded-2xl border border-slate-200 bg-white">
               <div className="flex items-center justify-between border-b border-slate-100 px-3 py-2">
@@ -2165,7 +2950,7 @@ function PDVPage() {
               disabled={downloadingClosurePdf}
               onClick={async () => {
                 const counted = toNumber(sessionForm.informedCash);
-                const expectedCash = paymentTotals.cash + Number(cashSession?.initialAmount || 0);
+                const expectedCash = expectedCashInDrawer;
                 const closureData = {
                   closure_date: today(),
                   closed_at: new Date().toISOString(),
@@ -2222,6 +3007,114 @@ function PDVPage() {
               onClick={closeCashAndSave}
             >
               Fechar e salvar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {keypad && (
+        <NumericKeypad
+          open
+          title={keypad.title}
+          mode={keypad.mode}
+          initialValue={keypad.initial}
+          onClose={() => setKeypad(null)}
+          onConfirm={keypad.apply}
+        />
+      )}
+      {receipt && (
+        <ReceiptDialog
+          open
+          title={receipt.title}
+          text={receipt.text}
+          whatsapp={receipt.whatsapp}
+          onClose={() => setReceipt(null)}
+        />
+      )}
+      <Dialog open={showQuote} onOpenChange={setShowQuote}>
+        <DialogContent className="max-w-md rounded-3xl">
+          <DialogHeader>
+            <DialogTitle>Gerar orçamento</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <p className="text-sm text-slate-600">
+              {cart.length} item(ns) · Total <strong>{brl(total)}</strong>
+              {discountValue > 0 ? ` (desconto de ${brl(discountValue)})` : ""}
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <Label>Nome do cliente</Label>
+                <Input
+                  value={clientName}
+                  onChange={(e) => {
+                    setClientName(e.target.value);
+                    if (clientId) setClientId("");
+                  }}
+                  placeholder="Opcional"
+                />
+              </div>
+              <div>
+                <Label>WhatsApp</Label>
+                <Input
+                  inputMode="tel"
+                  value={clientWhatsapp}
+                  onChange={(e) => setClientWhatsapp(e.target.value)}
+                  placeholder="(11) 99999-9999"
+                />
+              </div>
+            </div>
+            <div>
+              <Label>Validade (dias)</Label>
+              <Input
+                inputMode="numeric"
+                value={quoteValidityDays}
+                onChange={(e) => setQuoteValidityDays(e.target.value)}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowQuote(false)}>
+              Cancelar
+            </Button>
+            <Button className="bg-[#080c16] font-black text-white" onClick={createQuote}>
+              Gerar orçamento
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={showGoals} onOpenChange={setShowGoals}>
+        <DialogContent className="max-w-md rounded-3xl">
+          <DialogHeader>
+            <DialogTitle>Metas de venda</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div>
+              <Label>Meta do dia (R$)</Label>
+              <Input
+                inputMode="decimal"
+                value={goalForm.day}
+                onChange={(e) => setGoalForm({ ...goalForm, day: e.target.value })}
+                placeholder="Deixe vazio para não ter meta"
+              />
+            </div>
+            <div>
+              <Label>Meta do mês (R$)</Label>
+              <Input
+                inputMode="decimal"
+                value={goalForm.month}
+                onChange={(e) => setGoalForm({ ...goalForm, month: e.target.value })}
+                placeholder="Deixe vazio para não ter meta"
+              />
+            </div>
+            <p className="text-xs text-slate-500">
+              O progresso usa o total vendido real (pedidos do PDV/OS), sem valores inventados.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowGoals(false)}>
+              Cancelar
+            </Button>
+            <Button className="bg-[#080c16] font-black text-white" onClick={saveGoals}>
+              Salvar metas
             </Button>
           </DialogFooter>
         </DialogContent>

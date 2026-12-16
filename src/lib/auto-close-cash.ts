@@ -52,13 +52,14 @@ export async function autoCloseMissingDays(): Promise<number> {
   if (lastClosure?.closure_date) {
     startDate = addDays(lastClosure.closure_date, 1);
   } else {
-    const { data: firstEntry } = await supabase
+    const { data: firstEntries } = await supabase
       .from("cash_entries")
-      .select("entry_date")
+      .select("entry_date, category")
       .order("entry_date", { ascending: true })
-      .limit(1)
-      .maybeSingle();
-    startDate = firstEntry?.entry_date || null;
+      .limit(50);
+    startDate =
+      (firstEntries ?? []).find((entry) => !(entry.category ?? "").startsWith("__decode_"))
+        ?.entry_date || null;
   }
 
   if (!startDate || startDate > yesterdayIso) return 0;
@@ -78,33 +79,35 @@ export async function autoCloseMissingDays(): Promise<number> {
   // Movimento por dia na janela.
   const { data: entries } = await supabase
     .from("cash_entries")
-    .select("entry_date, type, amount, payment_method")
+    .select("entry_date, type, amount, payment_method, category")
     .gte("entry_date", startDate)
     .lte("entry_date", yesterdayIso);
 
   const days = new Map<string, DayBucket>();
-  (entries ?? []).forEach((e) => {
-    const d = e.entry_date;
-    let b = days.get(d);
-    if (!b) {
-      b = {
-        total_in: 0,
-        total_out: 0,
-        by_method: { cash: 0, pix: 0, debit: 0, credit: 0, other: 0 },
-        entries_count: 0,
-      };
-      days.set(d, b);
-    }
-    const amt = Number(e.amount || 0);
-    b.entries_count += 1;
-    if (e.type === "saida") {
-      b.total_out += amt;
-    } else {
-      b.total_in += amt;
-      const k = methodKey(e.payment_method);
-      b.by_method[k] = (b.by_method[k] || 0) + amt;
-    }
-  });
+  (entries ?? [])
+    .filter((e) => !(e.category ?? "").startsWith("__decode_"))
+    .forEach((e) => {
+      const d = e.entry_date;
+      let b = days.get(d);
+      if (!b) {
+        b = {
+          total_in: 0,
+          total_out: 0,
+          by_method: { cash: 0, pix: 0, debit: 0, credit: 0, other: 0 },
+          entries_count: 0,
+        };
+        days.set(d, b);
+      }
+      const amt = Number(e.amount || 0);
+      b.entries_count += 1;
+      if (e.type === "saida") {
+        b.total_out += amt;
+      } else {
+        b.total_in += amt;
+        const k = methodKey(e.payment_method);
+        b.by_method[k] = (b.by_method[k] || 0) + amt;
+      }
+    });
 
   const rows: TablesInsert<"cash_closures">[] = [];
   for (let d = startDate; d <= yesterdayIso; d = addDays(d, 1)) {

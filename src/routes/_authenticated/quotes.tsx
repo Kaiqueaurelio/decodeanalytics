@@ -86,7 +86,10 @@ function QuotesPage() {
     const items = (q.quote_items ?? [])
       .map((item) => `${item.description} (quantidade: ${item.quantity})`)
       .join(", ");
-    const message = `Olá${q.clients?.name ? `, ${q.clients.name}` : ""}! Sobre o orçamento #${q.number} da Decode Analytics: ${items || q.description || "seu pedido"}. Total: ${brl(q.total)}. Como podemos ajudar?`;
+    const validity = q.validity_date
+      ? ` Validade até ${new Date(`${q.validity_date}T12:00:00`).toLocaleDateString("pt-BR")}.`
+      : "";
+    const message = `Olá${q.clients?.name ? `, ${q.clients.name}` : ""}! Sobre o orçamento #${q.number} da Decode Analytics: ${items || q.description || "seu pedido"}. Total: ${brl(q.total)}.${validity} Para aprovar, responda esta mensagem. Como podemos ajudar?`;
     window.open(
       `https://wa.me/${phone}?text=${encodeURIComponent(message)}`,
       "_blank",

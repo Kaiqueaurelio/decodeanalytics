@@ -40,31 +40,39 @@ function Page() {
   }, [data]);
 
   async function save() {
-    const { error } = await supabase
-      .from("company_settings")
-      .update({
-        name: form.name,
-        whatsapp: form.whatsapp,
-        instagram: form.instagram,
-        address: form.address,
-        document: form.document?.trim() || DEFAULT_DOCUMENT,
-        logo_url: "/brand/decode-logo.png",
-        default_quote_text: form.default_quote_text,
-        default_order_text: form.default_order_text,
-        default_deadline_days: Number(form.default_deadline_days) || 3,
-        show_prices: form.show_prices !== false,
-        hero_title: form.hero_title,
-        hero_subtitle: form.hero_subtitle,
-        hero_cta_primary: form.hero_cta_primary,
-        hero_cta_secondary: form.hero_cta_secondary,
-        bento_kicker: form.bento_kicker,
-        bento_title: form.bento_title,
-        bento_description: form.bento_description,
-        how_it_works_title: form.how_it_works_title,
-        contact_title: form.contact_title,
-        contact_description: form.contact_description,
-      })
-      .eq("id", form.id ?? "");
+    const updateSettings = supabase.from("company_settings").update as unknown as (
+      values: Record<string, unknown>,
+    ) => {
+      eq: (
+        column: string,
+        value: string,
+      ) => PromiseLike<{
+        error: { message: string } | null;
+      }>;
+    };
+    const { error } = await updateSettings({
+      name: form.name,
+      whatsapp: form.whatsapp,
+      instagram: form.instagram,
+      address: form.address,
+      document: form.document?.trim() || DEFAULT_DOCUMENT,
+      logo_url: "/brand/decode-logo.png",
+      default_quote_text: form.default_quote_text,
+      default_order_text: form.default_order_text,
+      default_deadline_days: Number(form.default_deadline_days) || 3,
+      show_prices: form.show_prices !== false,
+      hero_title: form.hero_title,
+      hero_subtitle: form.hero_subtitle,
+      hero_cta_primary: form.hero_cta_primary,
+      hero_cta_secondary: form.hero_cta_secondary,
+      bento_kicker: form.bento_kicker,
+      bento_title: form.bento_title,
+      bento_description: form.bento_description,
+      how_it_works_title: form.how_it_works_title,
+      contact_title: form.contact_title,
+      contact_description: form.contact_description,
+      pix_key: form.pix_key?.trim() || null,
+    }).eq("id", form.id ?? "");
     if (error) return toast.error(error.message);
     toast.success("Configurações salvas");
     qc.invalidateQueries({ queryKey: ["company_settings"] });

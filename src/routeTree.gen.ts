@@ -44,6 +44,7 @@ import { Route as AuthenticatedServicesRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AuthenticatedSubscriptionsRouteImport } from './routes/_authenticated/subscriptions'
 import { Route as AuthenticatedUsersRouteImport } from './routes/_authenticated/users'
+import { Route as AuthenticatedVendasRouteImport } from './routes/_authenticated/vendas'
 import { Route as BriefingTokenRouteImport } from './routes/briefing.$token'
 import { Route as ContractTokenRouteImport } from './routes/contract.$token'
 import { Route as ProdutoSlugRouteImport } from './routes/produto.$slug'
@@ -230,6 +231,11 @@ const AuthenticatedUsersRoute = AuthenticatedUsersRouteImport.update({
   path: '/users',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedVendasRoute = AuthenticatedVendasRouteImport.update({
+  id: '/vendas',
+  path: '/vendas',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const BriefingTokenRoute = BriefingTokenRouteImport.update({
   id: '/briefing/$token',
   path: '/briefing/$token',
@@ -297,6 +303,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AuthenticatedSettingsRoute
   '/subscriptions': typeof AuthenticatedSubscriptionsRoute
   '/users': typeof AuthenticatedUsersRoute
+  '/vendas': typeof AuthenticatedVendasRoute
   '/briefing/$token': typeof BriefingTokenRoute
   '/contract/$token': typeof ContractTokenRoute
   '/produto/$slug': typeof ProdutoSlugRoute
@@ -339,6 +346,7 @@ export interface FileRoutesByTo {
   '/settings': typeof AuthenticatedSettingsRoute
   '/subscriptions': typeof AuthenticatedSubscriptionsRoute
   '/users': typeof AuthenticatedUsersRoute
+  '/vendas': typeof AuthenticatedVendasRoute
   '/briefing/$token': typeof BriefingTokenRoute
   '/contract/$token': typeof ContractTokenRoute
   '/produto/$slug': typeof ProdutoSlugRoute
@@ -383,6 +391,7 @@ export interface FileRoutesById {
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/subscriptions': typeof AuthenticatedSubscriptionsRoute
   '/_authenticated/users': typeof AuthenticatedUsersRoute
+  '/_authenticated/vendas': typeof AuthenticatedVendasRoute
   '/briefing/$token': typeof BriefingTokenRoute
   '/contract/$token': typeof ContractTokenRoute
   '/produto/$slug': typeof ProdutoSlugRoute
@@ -427,6 +436,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/subscriptions'
     | '/users'
+    | '/vendas'
     | '/briefing/$token'
     | '/contract/$token'
     | '/produto/$slug'
@@ -469,6 +479,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/subscriptions'
     | '/users'
+    | '/vendas'
     | '/briefing/$token'
     | '/contract/$token'
     | '/produto/$slug'
@@ -512,6 +523,7 @@ export interface FileRouteTypes {
     | '/_authenticated/settings'
     | '/_authenticated/subscriptions'
     | '/_authenticated/users'
+    | '/_authenticated/vendas'
     | '/briefing/$token'
     | '/contract/$token'
     | '/produto/$slug'
@@ -787,6 +799,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedUsersRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/vendas': {
+      id: '/_authenticated/vendas'
+      path: '/vendas'
+      fullPath: '/vendas'
+      preLoaderRoute: typeof AuthenticatedVendasRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/briefing/$token': {
       id: '/briefing/$token'
       path: '/briefing/$token'
@@ -856,6 +875,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
   AuthenticatedSubscriptionsRoute: typeof AuthenticatedSubscriptionsRoute
   AuthenticatedUsersRoute: typeof AuthenticatedUsersRoute
+  AuthenticatedVendasRoute: typeof AuthenticatedVendasRoute
   AuthenticatedSandboxRunIdRoute: typeof AuthenticatedSandboxRunIdRoute
 }
 
@@ -883,6 +903,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
   AuthenticatedSubscriptionsRoute: AuthenticatedSubscriptionsRoute,
   AuthenticatedUsersRoute: AuthenticatedUsersRoute,
+  AuthenticatedVendasRoute: AuthenticatedVendasRoute,
   AuthenticatedSandboxRunIdRoute: AuthenticatedSandboxRunIdRoute,
 }
 
