@@ -5,7 +5,11 @@ import {
   clampPatrolLeft,
   patrolSpotIsClear,
   easeInOutCubic,
+  easeInOutSine,
   easeOutCubic,
+  gaitBob,
+  gaitFrame,
+  mascotHeadPoint,
   shadowForHeight,
   shouldDeferBubbleHide,
   spinFromThrow,
@@ -386,9 +390,9 @@ describe("bubble anchor follows the mascot body", () => {
     const placement = { vertical: "above", horizontal: "right" } as const;
     const flying = bubbleAnchor({ ...mascot, x: 40, y: 300 }, bubble, viewport, placement);
     const landed = bubbleAnchor({ ...mascot, x: 40, y: 644 }, bubble, viewport, flying.placement);
-    // Balão sempre 10px acima da cabeça dela, onde ela estiver.
-    expect(flying.y).toBe(300 - 56 - 10);
-    expect(landed.y).toBe(644 - 56 - 10);
+    // Balão sempre 10px acima da cabeça dela (12% da altura), onde estiver.
+    expect(flying.y).toBeCloseTo(300 + 144 * 0.12 - 56 - 10, 6);
+    expect(landed.y).toBeCloseTo(644 + 144 * 0.12 - 56 - 10, 6);
     expect(landed.y - flying.y).toBe(644 - 300);
   });
 
@@ -440,7 +444,7 @@ describe("bubble stays glued through drag -> throw -> impact", () => {
       expect(anchor.placement).toEqual(placement);
       // Rabinho a 28px da borda direita do balão = centro da cabeça.
       expect(anchor.x + bubble.width - 28).toBe(pos.x + mascot.width / 2);
-      expect(anchor.y).toBe(pos.y - bubble.height - 10);
+      expect(anchor.y).toBeCloseTo(pos.y + mascot.height * 0.12 - bubble.height - 10, 6);
     }
   });
 
@@ -464,5 +468,73 @@ describe("patrol pause keeps the whole body visible", () => {
     expect(patrolSpotIsClear({ left: 300, top: 620 }, mascot, whatsapp)).toBe(false);
     expect(patrolSpotIsClear({ left: 12, top: 620 }, mascot, whatsapp)).toBe(true);
     expect(patrolSpotIsClear({ left: 300, top: 12 }, mascot, whatsapp)).toBe(true);
+  });
+});
+
+describe("bubble tail follows the ROTATED head during flight", () => {
+  const viewport = { width: 1280, height: 800 };
+  const bubble = { width: 250, height: 56 };
+  const mascot = { width: 88, height: 144 };
+  const placement = { vertical: "above", horizontal: "right" } as const;
+
+  it("head point rotates around the base (center bottom)", () => {
+    const base = { ...mascot, x: 400, y: 300 };
+    const upright = mascotHeadPoint(base);
+    expect(upright.x).toBeCloseTo(400 + 44, 6);
+    expect(upright.y).toBeCloseTo(300 + 144 * 0.12, 6);
+    // 90°: cabeça deitada para a direita da base, na altura da base.
+    const sideways = mascotHeadPoint({ ...base, rotationDeg: 90 });
+    expect(sideways.x).toBeCloseTo(400 + 44 + (144 - 144 * 0.12), 6);
+    expect(sideways.y).toBeCloseTo(300 + 144, 6);
+    // 180°: cabeça embaixo da base — longe do topo do container.
+    const upsideDown = mascotHeadPoint({ ...base, rotationDeg: 180 });
+    expect(upsideDown.x).toBeCloseTo(400 + 44, 6);
+    expect(upsideDown.y).toBeCloseTo(300 + 144 + (144 - 144 * 0.12), 6);
+  });
+
+  it("glued tail stays on the rotated head at every flight angle (reproduction)", () => {
+    // Reprodução do defeito: ancorar no topo do container separava o
+    // balão da cabeça girada por até ~127px. Agora o rabinho encosta na
+    // cabeça em qualquer ângulo do voo/quique/aterrissagem.
+    for (const rotationDeg of [0, 45, 90, 135, 180, 225, 270, 315, 360, -90]) {
+      const body = { ...mascot, x: 500, y: 280, rotationDeg, squashX: 1.05, squashY: 0.94 };
+      const head = mascotHeadPoint(body);
+      const anchor = bubbleAnchor(body, bubble, viewport, placement, { glued: true });
+      // Rabinho a 28px da borda esquerda, base do balão 10px acima da cabeça.
+      expect(anchor.x + 28).toBeCloseTo(head.x, 6);
+      expect(anchor.y + bubble.height + 10).toBeCloseTo(head.y, 6);
+    }
+  });
+});
+
+describe("gait synced to travelled distance (no skating, no fixed 240ms swap)", () => {
+  it("frame flips per half-stride of distance, not per time", () => {
+    expect(gaitFrame(0, 46)).toBe(0);
+    expect(gaitFrame(22, 46)).toBe(0);
+    expect(gaitFrame(24, 46)).toBe(1);
+    expect(gaitFrame(46, 46)).toBe(0);
+    expect(gaitFrame(70, 46)).toBe(1);
+  });
+
+  it("bob is continuous, peaks mid-step and returns to ground on foot swap", () => {
+    expect(gaitBob(0, 46, 3.4)).toBeCloseTo(0, 6);
+    expect(gaitBob(11.5, 46, 3.4)).toBeCloseTo(3.4, 6);
+    expect(gaitBob(23, 46, 3.4)).toBeCloseTo(0, 6);
+    // Sem degrau: amostras vizinhas diferem pouco.
+    for (let d = 0; d < 200; d += 2) {
+      expect(Math.abs(gaitBob(d + 2, 46, 3.4) - gaitBob(d, 46, 3.4))).toBeLessThan(1);
+    }
+  });
+
+  it("easeInOutSine is gentler than cubic at the ends and monotonic", () => {
+    expect(easeInOutSine(0)).toBe(0);
+    expect(easeInOutSine(0.5)).toBeCloseTo(0.5, 6);
+    expect(easeInOutSine(1)).toBe(1);
+    let prev = 0;
+    for (let t = 0.05; t <= 1; t += 0.05) {
+      const v = easeInOutSine(t);
+      expect(v).toBeGreaterThan(prev);
+      prev = v;
+    }
   });
 });

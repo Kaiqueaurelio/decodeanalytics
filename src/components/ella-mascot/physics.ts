@@ -321,6 +321,41 @@ export function easeOutCubic(t: number): number {
   return 1 - Math.pow(1 - x, 3);
 }
 
+/** Easing de passeio: acelera e desacelera sem o tranco do cúbico. */
+export function easeInOutSine(t: number): number {
+  const x = clamp(finiteOr(t, 0), 0, 1);
+  return (1 - Math.cos(Math.PI * x)) / 2;
+}
+
+/* ------------------------------------------------------------------ */
+/* Marcha (gait) sincronizada com a distância percorrida               */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Quadro do ciclo de passo a partir da DISTÂNCIA andada, não do relógio:
+ * quando ela acelera, o passo acelera junto; nas pontas do easing, onde a
+ * velocidade tende a zero, o passo para junto — sem patinar no lugar nem
+ * trocar de pose a cada 240ms fixos brigando com o crossfade.
+ * `stridePx` é o comprimento de um passo completo (dois quadros).
+ */
+export function gaitFrame(distancePx: number, stridePx: number): 0 | 1 {
+  const stride = Math.max(8, finiteOr(stridePx, 46));
+  const phase = Math.abs(finiteOr(distancePx, 0)) / (stride / 2);
+  return Math.floor(phase) % 2 === 0 ? 0 : 1;
+}
+
+/**
+ * Balanço vertical contínuo da marcha: sobe no meio de cada passo e volta
+ * ao chão na troca de pé, no mesmo ritmo do quadro. Contínuo (seno), sem
+ * degrau na troca de pose. `amplitudePx` é o pico do balanço.
+ */
+export function gaitBob(distancePx: number, stridePx: number, amplitudePx: number): number {
+  const stride = Math.max(8, finiteOr(stridePx, 46));
+  const amp = Math.max(0, finiteOr(amplitudePx, 0));
+  const phase = (Math.abs(finiteOr(distancePx, 0)) / stride) * Math.PI * 2;
+  return Math.abs(Math.sin(phase)) * amp;
+}
+
 /* ------------------------------------------------------------------ */
 /* Sombra no chão                                                      */
 /* ------------------------------------------------------------------ */
@@ -431,8 +466,56 @@ const BUBBLE_FLIP_MARGIN_PX = 28;
  * abertura. O lado só troca quando o balão sairia da tela (com margem de
  * histerese), então ele acompanha ela sem jitter nem salto de lado.
  */
+
+/**
+ * Ponto da cabeça dela em coordenadas da tela, levando em conta a rotação
+ * do corpo (giro do arremesso + inclinação) e o squash. O corpo gira em
+ * torno da base (transform-origin: center bottom); ancorar o balão no
+ * topo do container ignorava isso — girando de lado/de cabeça para baixo,
+ * a cabeça estava a ~100px do topo do container e o balão parecia solto
+ * no ar, separado dela, mesmo com a âncora "colada" no container.
+ */
+export function mascotHeadPoint(mascot: {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotationDeg?: number;
+  squashX?: number;
+  squashY?: number;
+}): { x: number; y: number } {
+  const width = Math.max(1, finiteOr(mascot.width, 88));
+  const height = Math.max(1, finiteOr(mascot.height, 144));
+  const squashX = finiteOr(mascot.squashX ?? 1, 1);
+  const squashY = finiteOr(mascot.squashY ?? 1, 1);
+  // Centro da cabeça no espaço local: meio da largura, ~12% da altura a
+  // partir do topo (a figura ocupa o centro do container, object-bottom).
+  const localX = width / 2;
+  const localY = height * 0.12;
+  // Origem da rotação/escala: center bottom.
+  const originX = width / 2;
+  const originY = height;
+  const scaledX = originX + (localX - originX) * squashX;
+  const scaledY = originY + (localY - originY) * squashY;
+  const rad = (finiteOr(mascot.rotationDeg ?? 0, 0) * Math.PI) / 180;
+  const dx = scaledX - originX;
+  const dy = scaledY - originY;
+  return {
+    x: finiteOr(mascot.x, 0) + originX + dx * Math.cos(rad) - dy * Math.sin(rad),
+    y: finiteOr(mascot.y, 0) + originY + dx * Math.sin(rad) + dy * Math.cos(rad),
+  };
+}
+
 export function bubbleAnchor(
-  mascot: { x: number; y: number; width: number; height: number },
+  mascot: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    rotationDeg?: number;
+    squashX?: number;
+    squashY?: number;
+  },
   bubble: { width: number; height: number },
   viewport: { width: number; height: number },
   current: BubblePlacementLike,
@@ -443,22 +526,24 @@ export function bubbleAnchor(
   // enquanto o corpo seguia voando — balão separado dela no voo e
   // "acima/à direita" na aterrissagem. Colado, o rabinho fica exatamente
   // no centro da cabeça em qualquer posição, mesmo parcialmente fora.
+  const head = mascotHeadPoint(mascot);
   if (options?.glued) {
+    // Rabinho exatamente sobre a cabeça GIRADA dela (não sobre o topo do
+    // container): em qualquer ângulo do voo o balão encosta nela.
     const tailInsetPx = 28;
-    const headCenterX = mascot.x + mascot.width / 2;
     return {
       x:
         current.horizontal === "right"
-          ? headCenterX - tailInsetPx
-          : headCenterX - (bubble.width - tailInsetPx),
+          ? head.x - tailInsetPx
+          : head.x - (bubble.width - tailInsetPx),
       y:
         current.vertical === "above"
-          ? mascot.y - bubble.height - BUBBLE_GAP_PX
-          : mascot.y + mascot.height + BUBBLE_GAP_PX,
+          ? head.y - bubble.height - BUBBLE_GAP_PX
+          : head.y + BUBBLE_GAP_PX + 24,
       placement: current,
     };
   }
-  const aboveY = mascot.y - bubble.height - BUBBLE_GAP_PX;
+  const aboveY = head.y - bubble.height - BUBBLE_GAP_PX;
   const belowY = mascot.y + mascot.height + BUBBLE_GAP_PX;
   let vertical = current.vertical;
   if (vertical === "above" && aboveY < BUBBLE_EDGE_PX - BUBBLE_FLIP_MARGIN_PX) {
@@ -475,7 +560,7 @@ export function bubbleAnchor(
   // em vez de nascer na borda do container e ficar para trás quando o
   // clamp da tela segura a caixa larga do balão.
   const tailInsetPx = 28;
-  const headCenterX = mascot.x + mascot.width / 2;
+  const headCenterX = head.x;
   const rightX = headCenterX - tailInsetPx;
   const leftX = headCenterX - (bubble.width - tailInsetPx);
   let horizontal = current.horizontal;

@@ -1351,20 +1351,41 @@ button {
     ella-idle-float 3.6s ease-in-out infinite;
 }
 .ella-pose-enter.ella-pose-walk {
-  animation:
-    ella-pose-enter 0.16s ease-out,
-    ella-walk-step 0.55s ease-in-out infinite;
+  /* Só crossfade: o balanço da marcha vem do transform (distância),
+     reiniciar o bob em CSS a cada troca de quadro travava o passo. */
+  animation: ella-pose-enter 0.12s ease-out;
 }
 .ella-pose-enter.ella-pose-walk2 {
-  animation:
-    ella-pose-enter 0.16s ease-out,
-    ella-walk-step 0.55s ease-in-out infinite reverse;
+  /* Só crossfade: o balanço da marcha vem do transform (distância),
+     reiniciar o bob em CSS a cada troca de quadro travava o passo. */
+  animation: ella-pose-enter 0.12s ease-out;
 }
 .ella-pose-enter.ella-pose-run {
-  animation:
-    ella-pose-enter 0.16s ease-out,
-    ella-walk-step 0.34s ease-in-out infinite;
+  /* Só crossfade: o balanço da marcha vem do transform (distância),
+     reiniciar o bob em CSS a cada troca de quadro travava o passo. */
+  animation: ella-pose-enter 0.12s ease-out;
 }
+@keyframes ella-falling-sway {
+  0%,
+  100% {
+    transform: rotate(-2deg) translateY(0);
+  }
+  50% {
+    transform: rotate(2.4deg) translateY(2px);
+  }
+}
+
+.ella-pose-falling {
+  animation: ella-falling-sway 0.5s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+
+.ella-pose-enter.ella-pose-falling {
+  animation:
+    ella-pose-enter 0.22s ease-out,
+    ella-falling-sway 0.5s ease-in-out infinite;
+}
+
 .ella-pose-enter.ella-pose-jump {
   animation:
     ella-pose-enter 0.38s ease-out,
@@ -1461,6 +1482,7 @@ button {
   .ella-pose-walk2,
   .ella-pose-run,
   .ella-pose-jump,
+  .ella-pose-falling,
   .ella-pose-crouch,
   .ella-pose-wave,
   .ella-pose-present,

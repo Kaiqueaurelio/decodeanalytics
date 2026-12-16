@@ -9,6 +9,7 @@ export type MascotPose =
   | "walk2"
   | "run"
   | "jump"
+  | "falling"
   | "crouch"
   | "wave"
   | "present"
@@ -85,6 +86,7 @@ export const MASCOT_POSE_SRC: Record<MascotPose, string> = {
   walk2: "/ella/ella-azul-walk2.svg",
   run: "/ella/ella-azul-run.svg",
   jump: "/ella/ella-azul-jump.svg",
+  falling: "/ella/ella-azul-falling.svg",
   crouch: "/ella/ella-azul-crouch.svg",
   wave: "/ella/ella-azul-wave.svg",
   present: "/ella/ella-azul-present.svg",

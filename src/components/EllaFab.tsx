@@ -8,8 +8,10 @@ import {
   bubbleAnchor,
   clampPatrolLeft,
   patrolSpotIsClear,
-  easeInOutCubic,
+  easeInOutSine,
   easeOutCubic,
+  gaitBob,
+  gaitFrame,
   shadowForHeight,
   shouldDeferBubbleHide,
   spinFromThrow,
@@ -164,7 +166,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
   const contextualTips = useMemo(() => getContextualTips(audience, pathname), [audience, pathname]);
 
   // Pose exibida: a expressão da brincadeira manda na foto (tonta =
-  // agachada, segurada = assustada, voando = salto, pouso perfeito =
+  // agachada, segurada = assustada, subindo = salto, caindo = queda,
   // comemorando), sem deformar o rosto dela.
   const displayedPose: MascotPose =
     expression === "dizzy"
@@ -172,7 +174,9 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       : expression === "scared"
         ? "scared"
         : expression === "flying"
-          ? "jump"
+          ? pose === "falling"
+            ? "falling"
+            : "jump"
           : expression === "cool"
             ? "celebrate"
             : pose;
@@ -240,6 +244,11 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
         y: motionRef.current.y,
         width: bounds.width,
         height: bounds.height,
+        // Cabeça girada: sem isso o balão ancorava no topo do container
+        // e separava dela no voo (ela de lado, balão acima/à parte).
+        rotationDeg: motionRef.current.rotation + motionRef.current.tilt,
+        squashX: motionRef.current.squashX,
+        squashY: motionRef.current.squashY,
       },
       { width: wrap.offsetWidth || 180, height: wrap.offsetHeight || 56 },
       { width: window.innerWidth, height: window.innerHeight },
@@ -310,17 +319,17 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
         squashSpringXRef.current,
         squashTargetRef.current.x,
         dt,
-        { stiffness: 260, damping: 15 },
+        { stiffness: 210, damping: 17 },
       );
       squashSpringYRef.current = stepSpring(
         squashSpringYRef.current,
         squashTargetRef.current.y,
         dt,
-        { stiffness: 260, damping: 15 },
+        { stiffness: 210, damping: 17 },
       );
       tiltSpringRef.current = stepSpring(tiltSpringRef.current, tiltTargetRef.current, dt, {
-        stiffness: 170,
-        damping: 17,
+        stiffness: 140,
+        damping: 15,
       });
       motionRef.current.squashX = squashSpringXRef.current.value;
       motionRef.current.squashY = squashSpringYRef.current.value;
@@ -637,6 +646,8 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
 
   // Idle vivo: parada, ela acena, pensa, apresenta e comemora em
   // intervalos naturais — nunca congelada, sem virar distração.
+  // Primeira pose diferente em ~3s (antes eram 9-16s e a dica com balão
+  // bloqueava tudo: ela ficava só mão na cintura a rodada inteira).
   useEffect(() => {
     if (pathname === destination) return;
     const reduced =
@@ -646,7 +657,6 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     let timer: number | null = null;
     let cancelled = false;
     const idlePoses: MascotPose[] = [
-      "wave",
       "wave",
       "think",
       "present",
@@ -658,26 +668,34 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       "heart",
       "point",
     ];
-    const schedule = () => {
-      timer = window.setTimeout(
-        () => {
-          if (cancelled) return;
-          if (
-            poseRef.current === "idle" &&
-            !bubbleRef.current &&
-            !dragRef.current &&
-            throwFrameRef.current === null &&
-            document.visibilityState !== "hidden"
-          ) {
-            setPose(idlePoses[Math.floor(Math.random() * idlePoses.length)]);
-            schedulePoseReset(2100);
-          }
-          schedule();
-        },
-        9000 + Math.random() * 7000,
-      );
+    // Saco embaralhado: repertório inteiro antes de repetir qualquer pose.
+    let bag: MascotPose[] = [];
+    const nextIdlePose = (): MascotPose => {
+      if (bag.length === 0) {
+        bag = [...idlePoses].sort(() => Math.random() - 0.5);
+      }
+      return bag.pop() as MascotPose;
     };
-    schedule();
+    const schedule = (delayMs: number) => {
+      timer = window.setTimeout(() => {
+        if (cancelled) return;
+        const bubbleNow = bubbleRef.current;
+        if (
+          poseRef.current === "idle" &&
+          // Balão compacto (frase curta) não congela o repertório; só o
+          // cartão de dica com ações segura a pose de apresentação.
+          !bubbleNow?.showActions &&
+          !dragRef.current &&
+          throwFrameRef.current === null &&
+          document.visibilityState !== "hidden"
+        ) {
+          setPose(nextIdlePose());
+          schedulePoseReset(2400);
+        }
+        schedule(5500 + Math.random() * 3500);
+      }, delayMs);
+    };
+    schedule(3000);
     return () => {
       cancelled = true;
       if (timer !== null) window.clearTimeout(timer);
@@ -769,8 +787,8 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       // Velocidade de passeio (~280px/s andando, ~430 correndo): tempo
       // bastante para o ciclo de passo ficar nítido no deslocamento.
       const running = distance >= 520;
-      const travelMs = Math.max(1500, Math.min(4200, (distance / (running ? 430 : 280)) * 1000));
-      const lookMs = 450 + Math.random() * 550;
+      const travelMs = Math.max(1100, Math.min(3800, (distance / (running ? 460 : 300)) * 1000));
+      const lookMs = 350 + Math.random() * 400;
       const direction = Math.sign(target.left - startLeft) || 1;
 
       // Fase 1: pausa olhando ao redor (pose idle, inclinação leve).
@@ -820,22 +838,25 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
         }
 
         const t = Math.min(1, elapsed / travelMs);
-        const ease = easeInOutCubic(t);
-        // Ciclo de passo nítido: alterna as poses de andar (ou correr +
-        // passo) a cada 240ms, com balanço vertical no mesmo ritmo.
-        const stepPhase = Math.floor(elapsed / 240) % 2 === 0;
+        const ease = easeInOutSine(t);
+        // Marcha sincronizada com a DISTÂNCIA andada (não com o relógio):
+        // passo acelera junto com ela e para nas pontas do easing, sem
+        // patinar nem trocar de pose a cada 240ms fixos.
+        const travelled = distance * ease;
+        const stride = running ? 68 : 48;
+        const stepFrame = gaitFrame(travelled, stride);
         const stepPose: MascotPose = running
-          ? stepPhase
+          ? stepFrame === 0
             ? "run"
             : "walk2"
-          : stepPhase
+          : stepFrame === 0
             ? "walk"
             : "walk2";
         if (poseRef.current !== stepPose) setPose(stepPose);
-        const stepBob = Math.abs(Math.sin((elapsed / 240) * Math.PI)) * 3.4 * Math.sin(t * Math.PI);
+        const stepBob = gaitBob(travelled, stride, running ? 4.2 : 2.8) * Math.sin(t * Math.PI);
         // Inclinação acompanha a velocidade do easing (some nas pontas).
         const speedFactor = Math.sin(t * Math.PI);
-        tiltTargetRef.current = direction * 7 * speedFactor;
+        tiltTargetRef.current = direction * 5.5 * speedFactor;
         kickSprings();
         setMotionPosition(
           startLeft + (target.left - startLeft) * ease,
@@ -850,12 +871,12 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
           // Aterrissagem da patrulha: squash macio em vez de parada seca.
           applySquash(1.045, 0.955);
           setPose("crouch");
-          schedulePoseReset(700);
+          schedulePoseReset(550);
         }
       };
 
       throwFrameRef.current = requestAnimationFrame(stepPatrol);
-    }, 12000);
+    }, 7500);
 
     return () => window.clearInterval(patrolInterval);
   }, [
@@ -1095,7 +1116,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
 
     // Inclinação e stretch acompanham a velocidade do gesto via mola,
     // e a posição vai direto para o transform: colada no dedo, sem lag.
-    tiltTargetRef.current = Math.max(-16, Math.min(16, vx * 0.85));
+    tiltTargetRef.current = Math.max(-14, Math.min(14, vx * 0.7));
     const stretch = stretchForSpeed(drag.smoothedSpeed * 650);
     squashTargetRef.current = { x: stretch.scaleX, y: stretch.scaleY };
     kickSprings();
@@ -1170,6 +1191,11 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
           squashTargetRef.current = { x: stretch.scaleX, y: stretch.scaleY };
           kickSprings();
           applyMotion();
+          // Subida = pulo, descida = CAINDO (braços abertos, cabelo
+          // voando), com histerese no ápice para não piscar de pose:
+          // só troca quando a velocidade vertical cruza ±220px/s.
+          if (body.vy > 220 && poseRef.current !== "falling") setPose("falling");
+          else if (body.vy < -220 && poseRef.current !== "jump") setPose("jump");
 
           if (result.impactSpeed > 140) {
             const axis = result.hitFloor ? "floor" : result.hitWall ? "wall" : "ceiling";
