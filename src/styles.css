@@ -1315,55 +1315,44 @@ button {
   transform-origin: center bottom;
 }
 
-/* Crossfade curto entre poses: a nova entra sobre a anterior. */
+/* Troca de pose sem crossfade: uma foto só por vez. Duas fotos em
+   opacidade cruzada criavam fantasma/dupla exposição e silhueta
+   escura; a entrada agora é só micro-movimento em transform (GPU),
+   com opacidade sempre 1. */
 @keyframes ella-pose-enter {
   0% {
-    opacity: 0;
+    transform: translateY(3px) scale(0.985);
   }
   100% {
-    opacity: 1;
-  }
-}
-
-@keyframes ella-pose-exit {
-  0% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
+    transform: translateY(0) scale(1);
   }
 }
 
 .ella-pose-enter {
-  animation: ella-pose-enter 0.38s ease-out;
-  transform-origin: center bottom;
-}
-
-.ella-pose-exit {
-  animation: ella-pose-exit 0.38s ease-out forwards;
+  animation: ella-pose-enter 0.18s ease-out;
   transform-origin: center bottom;
 }
 
 /* Entrada (crossfade) + micro-movimento da pose ao mesmo tempo. */
 .ella-pose-enter.ella-pose-idle {
   animation:
-    ella-pose-enter 0.38s ease-out,
+    ella-pose-enter 0.18s ease-out,
     ella-idle-float 3.6s ease-in-out infinite;
 }
 .ella-pose-enter.ella-pose-walk {
   /* Só crossfade: o balanço da marcha vem do transform (distância),
      reiniciar o bob em CSS a cada troca de quadro travava o passo. */
-  animation: ella-pose-enter 0.12s ease-out;
+  animation: ella-pose-enter 0.1s ease-out;
 }
 .ella-pose-enter.ella-pose-walk2 {
   /* Só crossfade: o balanço da marcha vem do transform (distância),
      reiniciar o bob em CSS a cada troca de quadro travava o passo. */
-  animation: ella-pose-enter 0.12s ease-out;
+  animation: ella-pose-enter 0.1s ease-out;
 }
 .ella-pose-enter.ella-pose-run {
   /* Só crossfade: o balanço da marcha vem do transform (distância),
      reiniciar o bob em CSS a cada troca de quadro travava o passo. */
-  animation: ella-pose-enter 0.12s ease-out;
+  animation: ella-pose-enter 0.1s ease-out;
 }
 @keyframes ella-falling-sway {
   0%,
@@ -1382,66 +1371,151 @@ button {
 
 .ella-pose-enter.ella-pose-falling {
   animation:
-    ella-pose-enter 0.22s ease-out,
+    ella-pose-enter 0.14s ease-out,
     ella-falling-sway 0.5s ease-in-out infinite;
 }
 
 .ella-pose-enter.ella-pose-jump {
   animation:
-    ella-pose-enter 0.38s ease-out,
+    ella-pose-enter 0.18s ease-out,
     ella-jump-hop 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 .ella-pose-enter.ella-pose-crouch {
   animation:
-    ella-pose-enter 0.38s ease-out,
+    ella-pose-enter 0.18s ease-out,
     ella-crouch-land 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 .ella-pose-enter.ella-pose-wave {
   animation:
-    ella-pose-enter 0.38s ease-out,
+    ella-pose-enter 0.18s ease-out,
     ella-wave-sway 0.9s ease-in-out infinite;
 }
 .ella-pose-enter.ella-pose-present {
   animation:
-    ella-pose-enter 0.38s ease-out,
+    ella-pose-enter 0.18s ease-out,
     ella-present-bob 1.6s ease-in-out infinite;
 }
 .ella-pose-enter.ella-pose-think {
   animation:
-    ella-pose-enter 0.38s ease-out,
+    ella-pose-enter 0.18s ease-out,
     ella-think-tilt 2.2s ease-in-out infinite;
 }
 .ella-pose-enter.ella-pose-celebrate {
   animation:
-    ella-pose-enter 0.38s ease-out,
+    ella-pose-enter 0.18s ease-out,
     ella-celebrate-hop 0.72s ease-in-out infinite;
 }
 .ella-pose-enter.ella-pose-scared {
   animation:
-    ella-pose-enter 0.38s ease-out,
+    ella-pose-enter 0.18s ease-out,
     ella-scared-wiggle 0.42s ease-in-out infinite;
 }
 .ella-pose-enter.ella-pose-neutral,
 .ella-pose-enter.ella-pose-profile,
 .ella-pose-enter.ella-pose-back {
   animation:
-    ella-pose-enter 0.38s ease-out,
+    ella-pose-enter 0.18s ease-out,
     ella-idle-float 3.6s ease-in-out infinite;
 }
 .ella-pose-enter.ella-pose-invite {
   animation:
-    ella-pose-enter 0.38s ease-out,
+    ella-pose-enter 0.18s ease-out,
     ella-present-bob 1.8s ease-in-out infinite;
 }
 .ella-pose-enter.ella-pose-heart {
   animation:
-    ella-pose-enter 0.38s ease-out,
+    ella-pose-enter 0.18s ease-out,
     ella-celebrate-hop 1.1s ease-in-out infinite;
 }
 .ella-pose-enter.ella-pose-point {
   animation:
-    ella-pose-enter 0.38s ease-out,
+    ella-pose-enter 0.18s ease-out,
     ella-present-bob 1.3s ease-in-out infinite;
+}
+
+/* Repertório das 32 poses: micro-movimento próprio de cada uma. */
+.ella-pose-smile,
+.ella-pose-laugh,
+.ella-pose-kiss,
+.ella-pose-ok,
+.ella-pose-thumbs,
+.ella-pose-farewell {
+  animation: ella-present-bob 1.7s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+.ella-pose-bored,
+.ella-pose-perfume,
+.ella-pose-sitting,
+.ella-pose-kneeling {
+  animation: ella-idle-float 3.8s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+.ella-pose-call {
+  animation: ella-wave-sway 1.1s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+.ella-pose-dance,
+.ella-pose-spin {
+  animation: ella-celebrate-hop 0.62s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+.ella-pose-armsup {
+  animation: ella-celebrate-hop 0.9s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+.ella-pose-dizzy,
+.ella-pose-impact {
+  animation: ella-crouch-land 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transform-origin: center bottom;
+}
+.ella-pose-recovery {
+  animation: ella-think-tilt 2s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+.ella-pose-enter.ella-pose-smile,
+.ella-pose-enter.ella-pose-laugh,
+.ella-pose-enter.ella-pose-kiss,
+.ella-pose-enter.ella-pose-ok,
+.ella-pose-enter.ella-pose-thumbs,
+.ella-pose-enter.ella-pose-farewell {
+  animation:
+    ella-pose-enter 0.18s ease-out,
+    ella-present-bob 1.7s ease-in-out infinite;
+}
+.ella-pose-enter.ella-pose-bored,
+.ella-pose-enter.ella-pose-perfume,
+.ella-pose-enter.ella-pose-sitting,
+.ella-pose-enter.ella-pose-kneeling {
+  animation:
+    ella-pose-enter 0.18s ease-out,
+    ella-idle-float 3.8s ease-in-out infinite;
+}
+.ella-pose-enter.ella-pose-call {
+  animation:
+    ella-pose-enter 0.18s ease-out,
+    ella-wave-sway 1.1s ease-in-out infinite;
+}
+.ella-pose-enter.ella-pose-dance,
+.ella-pose-enter.ella-pose-spin {
+  animation:
+    ella-pose-enter 0.18s ease-out,
+    ella-celebrate-hop 0.62s ease-in-out infinite;
+}
+.ella-pose-enter.ella-pose-armsup {
+  animation:
+    ella-pose-enter 0.18s ease-out,
+    ella-celebrate-hop 0.9s ease-in-out infinite;
+}
+.ella-pose-enter.ella-pose-dizzy,
+.ella-pose-enter.ella-pose-impact {
+  animation:
+    ella-pose-enter 0.18s ease-out,
+    ella-crouch-land 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.ella-pose-enter.ella-pose-recovery {
+  animation:
+    ella-pose-enter 0.18s ease-out,
+    ella-think-tilt 2s ease-in-out infinite;
 }
 
 @keyframes ella-mascot-dizzy {
@@ -1495,7 +1569,23 @@ button {
   .ella-pose-invite,
   .ella-pose-heart,
   .ella-pose-point,
-  .ella-pose-exit,
+  .ella-pose-smile,
+  .ella-pose-laugh,
+  .ella-pose-bored,
+  .ella-pose-perfume,
+  .ella-pose-kiss,
+  .ella-pose-ok,
+  .ella-pose-thumbs,
+  .ella-pose-call,
+  .ella-pose-dance,
+  .ella-pose-spin,
+  .ella-pose-armsup,
+  .ella-pose-sitting,
+  .ella-pose-kneeling,
+  .ella-pose-dizzy,
+  .ella-pose-recovery,
+  .ella-pose-impact,
+  .ella-pose-farewell,
   .ella-bubble-pop,
   .ella-bubble-exit,
   .ella-pose-enter,

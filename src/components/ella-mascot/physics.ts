@@ -190,10 +190,17 @@ export function stepPhysics(
   };
 }
 
-/** Velocidade inicial do giro a partir do arremesso horizontal (teto 540°/s). */
-export function spinFromThrow(vx: number): number {
-  const spin = finiteOr(vx, 0) * 0.45;
-  return clamp(spin, -540, 540);
+/**
+ * Velocidade inicial do giro a partir do arremesso (teto 320°/s).
+ * Jogada para o ALTO ela gira bem menos: a pose de pulo/queda precisa
+ * ficar legível na subida e na descida, não virar um pião de cabeça
+ * para baixo. Quanto mais forte a subida, menor o giro (piso 35%).
+ */
+export function spinFromThrow(vx: number, vy = 0): number {
+  const upSpeed = Math.max(0, -finiteOr(vy, 0));
+  const upFactor = clamp(1 - Math.max(0, upSpeed - 400) / 1600, 0.35, 1);
+  const spin = finiteOr(vx, 0) * 0.45 * upFactor;
+  return clamp(spin, -320, 320);
 }
 
 /* ------------------------------------------------------------------ */
@@ -455,7 +462,9 @@ export interface BubbleAnchor {
   placement: BubblePlacementLike;
 }
 
-const BUBBLE_GAP_PX = 10;
+// Folga entre a base do balão e o TOPO da cabeça: o rabinho (6px)
+// encosta perto do cabelo sem cobrir cabeça/rosto em nenhum estado.
+const BUBBLE_GAP_PX = 18;
 const BUBBLE_EDGE_PX = 8;
 /** Margem extra para trocar de lado: evita o balão pulando de lado no voo. */
 const BUBBLE_FLIP_MARGIN_PX = 28;
@@ -488,10 +497,12 @@ export function mascotHeadPoint(mascot: {
   const height = Math.max(1, finiteOr(mascot.height, 144));
   const squashX = finiteOr(mascot.squashX ?? 1, 1);
   const squashY = finiteOr(mascot.squashY ?? 1, 1);
-  // Centro da cabeça no espaço local: meio da largura, ~12% da altura a
+  // Topo da cabeça no espaço local: meio da largura, ~8% da altura a
   // partir do topo (a figura ocupa o centro do container, object-bottom).
+  // Ancorar no centro do rosto fazia a base do balão + rabinho descerem
+  // sobre a testa/cabelo dela.
   const localX = width / 2;
-  const localY = height * 0.12;
+  const localY = height * 0.08;
   // Origem da rotação/escala: center bottom.
   const originX = width / 2;
   const originY = height;
@@ -539,18 +550,23 @@ export function bubbleAnchor(
       y:
         current.vertical === "above"
           ? head.y - bubble.height - BUBBLE_GAP_PX
-          : head.y + BUBBLE_GAP_PX + 24,
+          : // Abaixo = abaixo dos pés dela, nunca sobre o rosto/corpo.
+            mascot.y + mascot.height + BUBBLE_GAP_PX,
       placement: current,
     };
   }
   const aboveY = head.y - bubble.height - BUBBLE_GAP_PX;
   const belowY = mascot.y + mascot.height + BUBBLE_GAP_PX;
   let vertical = current.vertical;
-  if (vertical === "above" && aboveY < BUBBLE_EDGE_PX - BUBBLE_FLIP_MARGIN_PX) {
+  // Sem margem de histerese no vertical: se "acima" não cabe inteiro, o
+  // clamp empurraria o balão para baixo, sobre a cabeça/rosto dela.
+  // Não coube acima -> vai para baixo dos pés; não coube abaixo -> acima.
+  if (vertical === "above" && aboveY < BUBBLE_EDGE_PX) {
     vertical = "below";
   } else if (
     vertical === "below" &&
-    belowY + bubble.height > viewport.height - BUBBLE_EDGE_PX + BUBBLE_FLIP_MARGIN_PX
+    belowY + bubble.height > viewport.height - BUBBLE_EDGE_PX &&
+    aboveY >= BUBBLE_EDGE_PX
   ) {
     vertical = "above";
   }
@@ -628,6 +644,31 @@ export function patrolSpotIsClear(
       spot.top + mascot.height + padPx <= rect.top ||
       spot.top - padPx >= rect.bottom,
   );
+}
+
+/**
+ * Caminho da patrulha livre: não basta o ponto de pausa estar fora dos
+ * CTAs/WhatsApp/navegação — o trajeto em linha reta também não pode
+ * passar por cima deles. Amostra o segmento a cada ~24px.
+ */
+export function patrolPathIsClear(
+  start: { left: number; top: number },
+  spot: { left: number; top: number },
+  mascot: { width: number; height: number },
+  avoid: PatrolRect[],
+  padPx = 8,
+): boolean {
+  const distance = Math.hypot(spot.left - start.left, spot.top - start.top);
+  const steps = Math.max(1, Math.ceil(distance / 24));
+  for (let i = 0; i <= steps; i += 1) {
+    const t = i / steps;
+    const point = {
+      left: start.left + (spot.left - start.left) * t,
+      top: start.top + (spot.top - start.top) * t,
+    };
+    if (!patrolSpotIsClear(point, mascot, avoid, padPx)) return false;
+  }
+  return true;
 }
 
 /**

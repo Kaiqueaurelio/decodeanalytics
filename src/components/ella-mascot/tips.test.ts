@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   DRAG_QUIPS,
   LAND_QUIPS,
+  MASCOT_ESSENTIAL_POSES,
   MASCOT_MOOD_SRC,
   MASCOT_POSE_SRC,
   SHAKE_QUIPS,
@@ -24,7 +25,18 @@ describe("Ella mascot assets and tips", () => {
       const diskPath = resolve(PUBLIC_DIR, src.slice(1));
       expect(existsSync(diskPath)).toBe(true);
       expect(statSync(diskPath).size).toBeGreaterThan(1024);
+      // Teto mobile: nenhuma pose pode pesar no celular.
+      expect(statSync(diskPath).size).toBeLessThan(60 * 1024);
     }
+  });
+
+  it("preloads only the essential poses first (mobile-first)", () => {
+    expect(MASCOT_ESSENTIAL_POSES.length).toBeLessThanOrEqual(7);
+    for (const pose of MASCOT_ESSENTIAL_POSES) {
+      expect(MASCOT_POSE_SRC[pose]).toBeTruthy();
+    }
+    // Repertório das 32 poses presente no mapa.
+    expect(Object.keys(MASCOT_POSE_SRC).length).toBeGreaterThanOrEqual(32);
   });
 
   it("returns route-specific tips first for public storefront routes", () => {

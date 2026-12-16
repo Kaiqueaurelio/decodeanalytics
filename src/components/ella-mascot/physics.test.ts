@@ -3,6 +3,7 @@ import {
   HARD_IMPACT_PX_S,
   bubbleAnchor,
   clampPatrolLeft,
+  patrolPathIsClear,
   patrolSpotIsClear,
   easeInOutCubic,
   easeInOutSine,
@@ -82,8 +83,11 @@ describe("mascot throw physics", () => {
   it("spin follows throw direction and is capped", () => {
     expect(spinFromThrow(600)).toBeGreaterThan(0);
     expect(spinFromThrow(-600)).toBeLessThan(0);
-    expect(spinFromThrow(5000)).toBeLessThanOrEqual(720);
-    expect(spinFromThrow(-5000)).toBeGreaterThanOrEqual(-720);
+    expect(spinFromThrow(5000)).toBeLessThanOrEqual(320);
+    expect(spinFromThrow(-5000)).toBeGreaterThanOrEqual(-320);
+    // Jogada para o alto gira bem menos (pose de pulo/queda legível).
+    expect(Math.abs(spinFromThrow(800, -1600))).toBeLessThan(Math.abs(spinFromThrow(800, 0)) * 0.5);
+    expect(Math.abs(spinFromThrow(800, 600))).toBe(Math.abs(spinFromThrow(800, 0)));
   });
 });
 
@@ -142,8 +146,8 @@ describe("soft cartoon landing and energy loss", () => {
   });
 
   it("spin is capped lower and angular velocity is damped in the air", () => {
-    expect(spinFromThrow(5000)).toBeLessThanOrEqual(540);
-    expect(spinFromThrow(-5000)).toBeGreaterThanOrEqual(-540);
+    expect(spinFromThrow(5000)).toBeLessThanOrEqual(320);
+    expect(spinFromThrow(-5000)).toBeGreaterThanOrEqual(-320);
 
     const wide = { minX: 0, maxX: 100000, minY: 0, maxY: 100000 };
     let current = body({ x: 1000, y: 1000, angularVelocity: 540 });
@@ -390,21 +394,28 @@ describe("bubble anchor follows the mascot body", () => {
     const placement = { vertical: "above", horizontal: "right" } as const;
     const flying = bubbleAnchor({ ...mascot, x: 40, y: 300 }, bubble, viewport, placement);
     const landed = bubbleAnchor({ ...mascot, x: 40, y: 644 }, bubble, viewport, flying.placement);
-    // Balão sempre 10px acima da cabeça dela (12% da altura), onde estiver.
-    expect(flying.y).toBeCloseTo(300 + 144 * 0.12 - 56 - 10, 6);
-    expect(landed.y).toBeCloseTo(644 + 144 * 0.12 - 56 - 10, 6);
+    // Balão sempre 18px acima do TOPO da cabeça (8% da altura): base +
+    // rabinho (6px) nunca descem sobre cabelo/rosto dela.
+    expect(flying.y).toBeCloseTo(300 + 144 * 0.08 - 56 - 18, 6);
+    expect(landed.y).toBeCloseTo(644 + 144 * 0.08 - 56 - 18, 6);
+    expect(flying.y + 56 + 6).toBeLessThan(300 + 144 * 0.08);
     expect(landed.y - flying.y).toBe(644 - 300);
   });
 
-  it("flips below only when above would leave the screen, with hysteresis", () => {
+  it("flips below whenever above would not fit whole (never clamped over her face)", () => {
     const above = { vertical: "above", horizontal: "right" } as const;
-    // Perto do topo mas ainda cabendo com a margem: não pula de lado.
-    const nearTop = bubbleAnchor({ ...mascot, x: 40, y: 60 }, bubble, viewport, above);
+    // Cabendo inteiro acima da cabeça: fica acima.
+    const nearTop = bubbleAnchor({ ...mascot, x: 40, y: 90 }, bubble, viewport, above);
     expect(nearTop.placement.vertical).toBe("above");
-    // Colada no topo: vira para baixo dela.
+    expect(nearTop.y + bubble.height + 6).toBeLessThan(90 + 144 * 0.08);
+    // Perto do topo sem caber: vai para baixo dos pés em vez de o clamp
+    // empurrar o balão sobre a cabeça/rosto dela.
+    const tight = bubbleAnchor({ ...mascot, x: 40, y: 60 }, bubble, viewport, above);
+    expect(tight.placement.vertical).toBe("below");
+    expect(tight.y).toBe(60 + 144 + 18);
     const atTop = bubbleAnchor({ ...mascot, x: 40, y: 12 }, bubble, viewport, above);
     expect(atTop.placement.vertical).toBe("below");
-    expect(atTop.y).toBe(12 + 144 + 10);
+    expect(atTop.y).toBe(12 + 144 + 18);
     // E volta para cima ao aterrissar no chão.
     const landed = bubbleAnchor({ ...mascot, x: 40, y: 644 }, bubble, viewport, atTop.placement);
     expect(landed.placement.vertical).toBe("above");
@@ -444,7 +455,7 @@ describe("bubble stays glued through drag -> throw -> impact", () => {
       expect(anchor.placement).toEqual(placement);
       // Rabinho a 28px da borda direita do balão = centro da cabeça.
       expect(anchor.x + bubble.width - 28).toBe(pos.x + mascot.width / 2);
-      expect(anchor.y).toBeCloseTo(pos.y + mascot.height * 0.12 - bubble.height - 10, 6);
+      expect(anchor.y).toBeCloseTo(pos.y + mascot.height * 0.08 - bubble.height - 18, 6);
     }
   });
 
@@ -469,6 +480,24 @@ describe("patrol pause keeps the whole body visible", () => {
     expect(patrolSpotIsClear({ left: 12, top: 620 }, mascot, whatsapp)).toBe(true);
     expect(patrolSpotIsClear({ left: 300, top: 12 }, mascot, whatsapp)).toBe(true);
   });
+
+  it("rejects patrol paths that cross avoided CTAs even with clear endpoints", () => {
+    const mascot = { width: 76, height: 122 };
+    const bottomNav = [{ left: 0, top: 736, right: 400, bottom: 800 }];
+    const whatsapp = [{ left: 332, top: 640, right: 388, bottom: 696 }];
+    // De cima para o canto inferior: atravessa a navegação inferior.
+    expect(
+      patrolPathIsClear({ left: 12, top: 12 }, { left: 12, top: 666 }, mascot, bottomNav),
+    ).toBe(false);
+    // Pela lateral esquerda, parando acima da navegação: livre.
+    expect(
+      patrolPathIsClear({ left: 12, top: 12 }, { left: 12, top: 500 }, mascot, bottomNav),
+    ).toBe(true);
+    // Diagonal que passa sobre o WhatsApp: rejeitada.
+    expect(
+      patrolPathIsClear({ left: 12, top: 540 }, { left: 312, top: 540 }, mascot, whatsapp),
+    ).toBe(false);
+  });
 });
 
 describe("bubble tail follows the ROTATED head during flight", () => {
@@ -481,15 +510,15 @@ describe("bubble tail follows the ROTATED head during flight", () => {
     const base = { ...mascot, x: 400, y: 300 };
     const upright = mascotHeadPoint(base);
     expect(upright.x).toBeCloseTo(400 + 44, 6);
-    expect(upright.y).toBeCloseTo(300 + 144 * 0.12, 6);
+    expect(upright.y).toBeCloseTo(300 + 144 * 0.08, 6);
     // 90°: cabeça deitada para a direita da base, na altura da base.
     const sideways = mascotHeadPoint({ ...base, rotationDeg: 90 });
-    expect(sideways.x).toBeCloseTo(400 + 44 + (144 - 144 * 0.12), 6);
+    expect(sideways.x).toBeCloseTo(400 + 44 + (144 - 144 * 0.08), 6);
     expect(sideways.y).toBeCloseTo(300 + 144, 6);
     // 180°: cabeça embaixo da base — longe do topo do container.
     const upsideDown = mascotHeadPoint({ ...base, rotationDeg: 180 });
     expect(upsideDown.x).toBeCloseTo(400 + 44, 6);
-    expect(upsideDown.y).toBeCloseTo(300 + 144 + (144 - 144 * 0.12), 6);
+    expect(upsideDown.y).toBeCloseTo(300 + 144 + (144 - 144 * 0.08), 6);
   });
 
   it("glued tail stays on the rotated head at every flight angle (reproduction)", () => {
@@ -500,9 +529,10 @@ describe("bubble tail follows the ROTATED head during flight", () => {
       const body = { ...mascot, x: 500, y: 280, rotationDeg, squashX: 1.05, squashY: 0.94 };
       const head = mascotHeadPoint(body);
       const anchor = bubbleAnchor(body, bubble, viewport, placement, { glued: true });
-      // Rabinho a 28px da borda esquerda, base do balão 10px acima da cabeça.
+      // Rabinho a 28px da borda esquerda, base do balão 18px acima do
+      // topo da cabeça girada: encosta sem cobrir.
       expect(anchor.x + 28).toBeCloseTo(head.x, 6);
-      expect(anchor.y + bubble.height + 10).toBeCloseTo(head.y, 6);
+      expect(anchor.y + bubble.height + 18).toBeCloseTo(head.y, 6);
     }
   });
 });

@@ -7,6 +7,7 @@ import {
   HARD_IMPACT_PX_S,
   bubbleAnchor,
   clampPatrolLeft,
+  patrolPathIsClear,
   patrolSpotIsClear,
   easeInOutSine,
   easeOutCubic,
@@ -31,6 +32,7 @@ import {
   HELD_HIGH_QUIP,
   IMPACT_QUIP,
   LAND_QUIPS,
+  MASCOT_ESSENTIAL_POSES,
   MASCOT_MOOD_SRC,
   MASCOT_POSE_SRC,
   PERFECT_LAND_QUIP,
@@ -170,7 +172,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
   // comemorando), sem deformar o rosto dela.
   const displayedPose: MascotPose =
     expression === "dizzy"
-      ? "crouch"
+      ? "dizzy"
       : expression === "scared"
         ? "scared"
         : expression === "flying"
@@ -178,25 +180,15 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
             ? "falling"
             : "jump"
           : expression === "cool"
-            ? "celebrate"
-            : pose;
+            ? "thumbs"
+            : expression === "happy"
+              ? "wave"
+              : pose;
 
-  // Crossfade curto entre poses: a anterior sai por baixo da nova,
-  // sem corte seco nem fantasma permanente.
-  const [poseLayers, setPoseLayers] = useState<{
-    current: MascotPose;
-    previous: MascotPose | null;
-  }>({ current: "idle", previous: null });
-  useEffect(() => {
-    setPoseLayers((prev) =>
-      prev.current === displayedPose ? prev : { current: displayedPose, previous: prev.current },
-    );
-    const timer = window.setTimeout(
-      () => setPoseLayers((prev) => ({ ...prev, previous: null })),
-      400,
-    );
-    return () => window.clearTimeout(timer);
-  }, [displayedPose]);
+  // Troca de pose SEM crossfade: duas fotos sobrepostas (a anterior
+  // saindo em opacidade sob a nova) criavam fantasma/dupla exposição e
+  // silhueta escura nas transições. Agora é uma foto só por vez, com
+  // micro-movimento de entrada em transform (GPU), opacidade sempre 1.
 
   const poseRef = useRef(pose);
   poseRef.current = pose;
@@ -474,10 +466,9 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
         // Initialize numeric coordinates immediately so first patrol/drag never jumps from CSS bottom/right
         const bounds = getMascotBounds();
         const initLeft = audience === "public" ? 16 : window.innerWidth - bounds.width - 16;
-        const initTop =
-          audience === "public"
-            ? window.innerHeight - bounds.height - 20
-            : window.innerHeight - bounds.height - 84;
+        // Nasce acima da navegação inferior/WhatsApp (nunca sobre CTA):
+        // altura do mascote + barra inferior do celular + folga.
+        const initTop = window.innerHeight - bounds.height - 84;
         initMotion(clampPosition(initLeft, initTop, bounds.width, bounds.height));
       }
     } catch {
@@ -535,13 +526,38 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     const validateFrame = requestAnimationFrame(validateInitialPosition);
     const validateTimer = window.setTimeout(validateInitialPosition, 700);
 
+    // Mobile-first: só o essencial (boas-vindas/arrasto/voo + rosto)
+    // pré-carrega já; o repertório idle entra depois, em tempo ocioso,
+    // e nunca em economia de dados/conexão lenta.
     const preloadTimer = window.setTimeout(() => {
-      const urls = [...Object.values(MASCOT_POSE_SRC), ...Object.values(MASCOT_MOOD_SRC)];
-      urls.forEach((src) => {
+      const essential = [
+        ...MASCOT_ESSENTIAL_POSES.map((poseName) => MASCOT_POSE_SRC[poseName]),
+        ELLA_FACE_SRC,
+      ];
+      essential.forEach((src) => {
         const img = new Image();
+        img.decoding = "async";
         img.src = src;
       });
-    }, 800);
+      const connection = (
+        navigator as Navigator & {
+          connection?: { saveData?: boolean; effectiveType?: string };
+        }
+      ).connection;
+      if (connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType ?? "")) return;
+      const rest = Object.values(MASCOT_POSE_SRC).filter((src) => !essential.includes(src));
+      const loadRest = () =>
+        rest.forEach((src) => {
+          const img = new Image();
+          img.decoding = "async";
+          img.src = src;
+        });
+      if (typeof window.requestIdleCallback === "function") {
+        window.requestIdleCallback(loadRest, { timeout: 4000 });
+      } else {
+        window.setTimeout(loadRest, 2500);
+      }
+    }, 600);
 
     const handleResize = () => {
       const bounds = getMascotBounds();
@@ -570,6 +586,25 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       if (springFrameRef.current !== null) cancelAnimationFrame(springFrameRef.current);
     };
   }, [storageKey, clampPosition, applyMotion, setMotionPosition, getMascotBounds, audience]);
+
+  // Boas-vindas: ela acena ao chegar na página (pose do vídeo), antes
+  // do repertório idle e das dicas.
+  useEffect(() => {
+    if (pathname === destination) return;
+    const reduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) return;
+    const timer = window.setTimeout(() => {
+      if (!dragRef.current && throwFrameRef.current === null) {
+        setPose("wave");
+        schedulePoseReset(2600);
+      }
+    }, 900);
+    return () => window.clearTimeout(timer);
+    // Só na montagem/troca de rota.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname, destination]);
 
   // Balão novo já nasce ancorado na posição atual dela, sem salto.
   useLayoutEffect(() => {
@@ -611,11 +646,14 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       const tip = contextualTips[tipIndexRef.current % contextualTips.length];
       tipIndexRef.current += 1;
       // Dica/produto ela APRESENTA com a mão; dúvida, ela pensa.
+      // Dica ela APRESENTA variando o gesto: mão estendida, apontando,
+      // chamando (vem aqui) ou apresentando — sem repetir o mesmo.
+      const presentPoses: MascotPose[] = ["invite", "point", "call", "present"];
       const tipPose: MascotPose =
         tip.mood === "thinking"
           ? "think"
           : tip.showActions
-            ? "invite"
+            ? presentPoses[tipIndexRef.current % presentPoses.length]
             : tip.pose && tip.pose !== "idle" && tip.pose !== "walk"
               ? tip.pose
               : "point";
@@ -656,18 +694,37 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     if (reduced) return;
     let timer: number | null = null;
     let cancelled = false;
+    // Repertório idle da animação das 32 poses: neutra, sorriso, riso,
+    // pensando, espera/entediada, perfume, coração, beijo, OK, duplo
+    // joinha, chamada, dançando, girando, braços acima, sentada e
+    // ajoelhada de descanso, despedida — saco embaralhado, sem repetir.
     const idlePoses: MascotPose[] = [
-      "wave",
+      "neutral",
+      "smile",
+      "laugh",
       "think",
+      "bored",
+      "perfume",
+      "heart",
+      "kiss",
+      "ok",
+      "thumbs",
+      "call",
+      "dance",
+      "spin",
+      "armsup",
+      "sitting",
+      "kneeling",
+      "farewell",
+      "wave",
       "present",
       "celebrate",
-      "neutral",
       "profile",
       "back",
       "invite",
-      "heart",
       "point",
     ];
+    const restPoses = new Set<MascotPose>(["sitting", "kneeling", "bored", "armsup"]);
     // Saco embaralhado: repertório inteiro antes de repetir qualquer pose.
     let bag: MascotPose[] = [];
     const nextIdlePose = (): MascotPose => {
@@ -689,8 +746,10 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
           throwFrameRef.current === null &&
           document.visibilityState !== "hidden"
         ) {
-          setPose(nextIdlePose());
-          schedulePoseReset(2400);
+          const nextPose = nextIdlePose();
+          setPose(nextPose);
+          // Descanso (sentada/ajoelhada/entediada) fica um pouco mais.
+          schedulePoseReset(restPoses.has(nextPose) ? 3400 : 2400);
         }
         schedule(5500 + Math.random() * 3500);
       }, delayMs);
@@ -762,8 +821,16 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       // parada em âncora por 20s esperando o próximo tick.
       const scored = spots
         .map((rawSpot) => {
+          // 100% visível ao estacionar, inclusive nas bordas/cantos:
+          // margem dos dois lados, nunca metade para fora da tela.
           const spot = {
-            left: clampPatrolLeft(rawSpot.left, bounds.width, window.innerWidth),
+            left: Math.max(
+              margin,
+              Math.min(
+                clampPatrolLeft(rawSpot.left, bounds.width, window.innerWidth),
+                window.innerWidth - bounds.width - margin,
+              ),
+            ),
             top: Math.max(
               margin,
               Math.min(rawSpot.top, window.innerHeight - bounds.height - margin),
@@ -775,12 +842,18 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
           };
         })
         .filter((entry) => patrolSpotIsClear(entry.spot, bounds, avoidRects));
+      // E o caminho também: ela não atravessa por cima de WhatsApp,
+      // CTA ou navegação inferior para chegar ao ponto de pausa.
+      const pathClear = scored.filter((entry) =>
+        patrolPathIsClear({ left: startLeft, top: startTop }, entry.spot, bounds, avoidRects),
+      );
+      const reachable = pathClear.length > 0 ? pathClear : scored;
       if (scored.length === 0) return;
-      const farSpots = scored.filter((entry) => entry.distance >= 140);
+      const farSpots = reachable.filter((entry) => entry.distance >= 140);
       const chosen =
         farSpots.length > 0
           ? farSpots[Math.floor(Math.random() * farSpots.length)]
-          : scored.reduce((best, entry) => (entry.distance > best.distance ? entry : best));
+          : reachable.reduce((best, entry) => (entry.distance > best.distance ? entry : best));
       const target = chosen.spot;
       const distance = chosen.distance;
       if (distance < 60) return;
@@ -799,7 +872,17 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       // (poses do storyboard) antes de sair andando.
       const lookRoll = Math.random();
       setPose(
-        lookRoll < 0.3 ? "wave" : lookRoll < 0.5 ? "profile" : lookRoll < 0.65 ? "back" : "idle",
+        lookRoll < 0.25
+          ? "wave"
+          : lookRoll < 0.45
+            ? "profile"
+            : lookRoll < 0.6
+              ? "back"
+              : lookRoll < 0.75
+                ? "smile"
+                : lookRoll < 0.85
+                  ? "farewell"
+                  : "idle",
       );
       tiltTargetRef.current = direction * 4;
       kickSprings();
@@ -1168,7 +1251,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
           vx,
           vy,
           rotation: 0,
-          angularVelocity: spinFromThrow(vx),
+          angularVelocity: spinFromThrow(vx, vy),
         };
         let lastFrame = performance.now();
 
@@ -1223,8 +1306,8 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
           motionRef.current.rotation = 0;
           squashTargetRef.current = { x: 1, y: 1 };
           applyMotion();
-          setPose("crouch");
-          schedulePoseReset(650);
+          setPose(hardImpactRef.current ? "impact" : "crouch");
+          schedulePoseReset(hardImpactRef.current ? 1400 : 650);
           if (hardImpactRef.current) {
             setExpressionFor("dizzy", 2600);
             // Frase do impacto (re)aparece colada nela no pouso, mesmo se
@@ -1360,7 +1443,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     if (tip) showBubbleMessage(tip, 9000);
   }
 
-  const badgeSideClass = placement.horizontal === "left" ? "-left-3" : "-right-3";
+  const badgeSideClass = placement.horizontal === "left" ? "-left-2" : "-right-2";
 
   return (
     <>
@@ -1450,8 +1533,10 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
             showProductsAction={audience === "public"}
             onShowProducts={() => {
               setShowProducts((prev) => !prev);
-              setPose("celebrate");
-              schedulePoseReset(1100);
+              // Comemorar mostrando destaques: dança/gira/braços acima.
+              const celebratePoses: MascotPose[] = ["dance", "spin", "armsup", "celebrate"];
+              setPose(celebratePoses[Math.floor(Math.random() * celebratePoses.length)]);
+              schedulePoseReset(1600);
             }}
             onDismiss={() => {
               lastTipDismissedAtRef.current = Date.now();
@@ -1548,23 +1633,14 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
           >
             {!mascotImgFailed ? (
               <span className="relative block h-full w-full">
-                {poseLayers.previous && poseLayers.previous !== poseLayers.current && (
-                  <img
-                    key={`prev-${poseLayers.previous}`}
-                    src={MASCOT_POSE_SRC[poseLayers.previous]}
-                    alt=""
-                    aria-hidden="true"
-                    draggable={false}
-                    className="ella-pose-exit pointer-events-none absolute inset-0 h-full w-full object-contain object-bottom"
-                  />
-                )}
                 <img
-                  key={poseLayers.current}
-                  src={MASCOT_POSE_SRC[poseLayers.current]}
+                  key={displayedPose}
+                  src={MASCOT_POSE_SRC[displayedPose]}
                   alt="Mascote Ella Ribeiro"
                   onError={() => setMascotImgFailed(true)}
                   draggable={false}
-                  className={`ella-pose-enter ella-pose-${poseLayers.current} ${
+                  decoding="async"
+                  className={`ella-pose-enter ella-pose-${displayedPose} ${
                     expression === "dizzy" ? "ella-mascot-dizzy" : ""
                   } pointer-events-none relative h-full w-full object-contain object-bottom drop-shadow-[0_8px_16px_rgba(2,6,23,0.45)]`}
                 />
@@ -1580,40 +1656,42 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
               </div>
             )}
           </button>
-
-          {/* Attached circular chat trigger badge with online dot */}
-          <Link
-            to={destination}
-            onClick={suppressClickIfDragged}
-            aria-label="Abrir Ella — Atendimento Decode Analytics"
-            title={audience === "public" ? "Fale com a Ella" : "Assistente Ella"}
-            className={`absolute top-0 ${badgeSideClass} z-10 block rounded-full transition-transform hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#22D3EE]/50`}
-            draggable={false}
-          >
-            <div className="relative flex items-center justify-center rounded-full bg-[#7C3AED] p-[2px] shadow-[0_6px_18px_rgba(124,58,237,0.55)]">
-              <EllaAvatar
-                src={ELLA_FACE_SRC}
-                size={34}
-                alt="Avatar de Ella — Assistente Virtual"
-                ringClassName="ring-2 ring-[#0B1026]"
-                className="rounded-full"
-                loading="eager"
-              />
-              <span
-                aria-hidden="true"
-                className="absolute -bottom-1 -right-1 grid h-4 w-4 place-items-center rounded-full bg-[#7C3AED] text-white shadow ring-2 ring-[#0B1026]"
-              >
-                <MessageCircle className="h-2.5 w-2.5" />
-              </span>
-              <span
-                aria-hidden="true"
-                className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-[#0B1026]"
-              >
-                <span className="absolute inset-0 animate-ping rounded-full bg-emerald-400 opacity-60" />
-              </span>
-            </div>
-          </Link>
         </div>
+
+        {/* Selinho circular no canto INFERIOR, fora do corpo que gira:
+            no topo ele cobria cabeça/rosto dela no idle, no arrasto e
+            no voo. Embaixo, ao lado dos pés, nunca cobre o rosto. */}
+        <Link
+          to={destination}
+          onClick={suppressClickIfDragged}
+          aria-label="Abrir Ella — Atendimento Decode Analytics"
+          title={audience === "public" ? "Fale com a Ella" : "Assistente Ella"}
+          className={`absolute bottom-0 ${badgeSideClass} z-10 block rounded-full transition-transform hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#22D3EE]/50`}
+          draggable={false}
+        >
+          <div className="relative flex items-center justify-center rounded-full bg-[#7C3AED] p-[2px] shadow-[0_6px_18px_rgba(124,58,237,0.55)]">
+            <EllaAvatar
+              src={ELLA_FACE_SRC}
+              size={38}
+              alt="Avatar de Ella — Assistente Virtual"
+              ringClassName="ring-2 ring-[#0B1026]"
+              className="rounded-full"
+              loading="eager"
+            />
+            <span
+              aria-hidden="true"
+              className="absolute -bottom-1 -right-1 grid h-4 w-4 place-items-center rounded-full bg-[#7C3AED] text-white shadow ring-2 ring-[#0B1026]"
+            >
+              <MessageCircle className="h-2.5 w-2.5" />
+            </span>
+            <span
+              aria-hidden="true"
+              className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-[#0B1026]"
+            >
+              <span className="absolute inset-0 animate-ping rounded-full bg-emerald-400 opacity-60" />
+            </span>
+          </div>
+        </Link>
       </div>
     </>
   );
