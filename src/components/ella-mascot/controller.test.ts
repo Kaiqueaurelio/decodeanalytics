@@ -28,7 +28,9 @@ describe("MascotController state resolution", () => {
     expect(stateToPoseAsset("idle")).toBe("idle");
     expect(stateToPoseAsset("walking")).toBe("walk");
     expect(stateToPoseAsset("running")).toBe("run");
-    expect(stateToPoseAsset("thinking")).toBe("crouch");
-    expect(stateToPoseAsset("greeting")).toBe("jump");
+    expect(stateToPoseAsset("thinking")).toBe("think");
+    expect(stateToPoseAsset("greeting")).toBe("wave");
+    expect(stateToPoseAsset("success")).toBe("celebrate");
+    expect(stateToPoseAsset("reaction")).toBe("present");
   });
 });

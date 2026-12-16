@@ -3,7 +3,24 @@ import cartoesImg from "@/assets/products/cartoes.jpg";
 import adesivosImg from "@/assets/products/adesivos.jpg";
 import bannersImg from "@/assets/products/banners.jpg";
 
-export type MascotPose = "idle" | "walk" | "run" | "jump" | "crouch";
+export type MascotPose =
+  | "idle"
+  | "walk"
+  | "walk2"
+  | "run"
+  | "jump"
+  | "crouch"
+  | "wave"
+  | "present"
+  | "think"
+  | "celebrate"
+  | "scared"
+  | "neutral"
+  | "profile"
+  | "back"
+  | "invite"
+  | "heart"
+  | "point";
 
 export interface MascotProductCard {
   id: string;
@@ -52,10 +69,11 @@ export const POPULAR_MASCOT_PRODUCTS: MascotProductCard[] = [
 export type MascotMood = "happy" | "wink" | "celebrate" | "thinking" | "surprised" | "annoyed";
 
 /**
- * Foto oficial do mascote: Ella de vestido azul, recorte transparente
- * (SVG com WebP embutido, servido de /public). É uma foto só — quem se
- * move é o corpo inteiro (patrulha/arrasto/arremesso/física); as poses
- * viram classes de animação sobre a mesma imagem, sem deformar a foto.
+ * Fotos oficiais do mascote: Ella de vestido azul em várias poses
+ * (recortes transparentes, SVG com WebP embutido, servidos de /public),
+ * geradas a partir da foto escolhida pelo Kaique preservando rosto,
+ * cabelo, vestido e sandálias — nunca espelhadas. Cada estado da
+ * animação tem pose própria; o corpo inteiro se move com a física.
  */
 export const ELLA_MASCOT_SRC = "/ella/ella-azul.svg";
 /** Recorte do rosto da mesma foto, para selinho e avatar do balão. */
@@ -63,10 +81,23 @@ export const ELLA_FACE_SRC = "/ella/ella-azul-rosto.svg";
 
 export const MASCOT_POSE_SRC: Record<MascotPose, string> = {
   idle: ELLA_MASCOT_SRC,
-  walk: ELLA_MASCOT_SRC,
-  run: ELLA_MASCOT_SRC,
-  jump: ELLA_MASCOT_SRC,
-  crouch: ELLA_MASCOT_SRC,
+  walk: "/ella/ella-azul-walk.svg",
+  walk2: "/ella/ella-azul-walk2.svg",
+  run: "/ella/ella-azul-run.svg",
+  jump: "/ella/ella-azul-jump.svg",
+  crouch: "/ella/ella-azul-crouch.svg",
+  wave: "/ella/ella-azul-wave.svg",
+  present: "/ella/ella-azul-present.svg",
+  think: "/ella/ella-azul-think.svg",
+  celebrate: "/ella/ella-azul-celebrate.svg",
+  scared: "/ella/ella-azul-scared.svg",
+  // Poses do storyboard de 16 quadros que o Kaique mandou como base.
+  neutral: "/ella/ella-azul-neutral.svg",
+  profile: "/ella/ella-azul-profile.svg",
+  back: "/ella/ella-azul-back.svg",
+  invite: "/ella/ella-azul-invite.svg",
+  heart: "/ella/ella-azul-heart.svg",
+  point: "/ella/ella-azul-point.svg",
 };
 
 export const MASCOT_MOOD_SRC: Record<MascotMood, string> = {
@@ -90,7 +121,7 @@ const PUBLIC_GENERAL_TIPS: Omit<MascotMessage, "id">[] = [
   {
     text: "⚡ Precisando de cartões, banners, canecas ou site sob medida? Posso te ajudar a escolher!",
     mood: "happy",
-    pose: "idle",
+    pose: "present",
     showActions: true,
   },
   {
@@ -214,7 +245,7 @@ const STAFF_ROUTE_TIPS: Array<{
 ];
 
 export const DRAG_QUIPS: Omit<MascotMessage, "id">[] = [
-  { text: "Uoou! Me põe no chão! 😱", mood: "surprised", pose: "jump", showActions: false },
+  { text: "Uoou! Me põe no chão! 😱", mood: "surprised", pose: "scared", showActions: false },
   { text: "Tô voandooo! 🚀", mood: "celebrate", pose: "jump", showActions: false },
   { text: "Ei, olha a turbulência! 😅", mood: "surprised", pose: "run", showActions: false },
   { text: "Opa! Passeio aéreo pela tela! ✨", mood: "wink", pose: "jump", showActions: false },
@@ -240,7 +271,7 @@ export const LAND_QUIPS: Omit<MascotMessage, "id">[] = [
 export const GRAB_QUIP: Omit<MascotMessage, "id"> = {
   text: "Cuidado comigo!",
   mood: "surprised",
-  pose: "jump",
+  pose: "scared",
   showActions: false,
 };
 

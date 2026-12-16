@@ -40,11 +40,13 @@ export function stateToPoseAsset(state: MascotState): MascotPose {
     case "running":
       return "run";
     case "thinking":
-      return "crouch";
+      return "think";
     case "greeting":
+      return "wave";
     case "success":
+      return "celebrate";
     case "reaction":
-      return "jump";
+      return "present";
     case "error":
       return "crouch";
     case "idle":
