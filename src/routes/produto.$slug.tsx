@@ -230,7 +230,7 @@ function Gallery({
 
 function BuyBox({ product }: { product: StoreProduct }) {
   const waLink = useWaLink();
-  const showPrices = useShowPrices();
+  const showPrices = useShowPrices() && Number(product.base_price) > 0;
   const { addItem } = useCart();
   const min = product.min_quantity ?? 1;
   const [qty, setQty] = useState(min);

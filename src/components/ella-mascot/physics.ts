@@ -449,9 +449,14 @@ export function bubbleAnchor(
     vertical = "above";
   }
 
-  // horizontal "right": balão nasce na borda esquerda dela e cresce p/ direita.
-  const rightX = mascot.x;
-  const leftX = mascot.x + mascot.width - bubble.width;
+  // O rabinho do balão fica a 28px da borda dele: ancorar pelo rabinho no
+  // centro da cabeça dela faz o balão acompanhar o corpo no voo inteiro,
+  // em vez de nascer na borda do container e ficar para trás quando o
+  // clamp da tela segura a caixa larga do balão.
+  const tailInsetPx = 28;
+  const headCenterX = mascot.x + mascot.width / 2;
+  const rightX = headCenterX - tailInsetPx;
+  const leftX = headCenterX - (bubble.width - tailInsetPx);
   let horizontal = current.horizontal;
   if (
     horizontal === "right" &&
@@ -488,8 +493,33 @@ export function clampPatrolLeft(
   left: number,
   mascotWidth: number,
   viewportWidth: number,
-  minVisibleRatio = 0.75,
+  minVisibleRatio = 1,
 ): number {
+  // Padrão 100% visível: a figura ocupa só o centro do container, então
+  // esconder 25% do container cortava metade do corpo dela na prática.
   const maxHidden = mascotWidth * (1 - clamp(minVisibleRatio, 0, 1));
-  return clamp(left, -maxHidden, viewportWidth - mascotWidth + maxHidden);
+  return clamp(left, -maxHidden, viewportWidth - mascotWidth + maxHidden) + 0;
+}
+
+export interface PatrolRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** True se o ponto de pausa (com folga) não cobre nenhum retângulo evitado. */
+export function patrolSpotIsClear(
+  spot: { left: number; top: number },
+  mascot: { width: number; height: number },
+  avoid: PatrolRect[],
+  padPx = 8,
+): boolean {
+  return avoid.every(
+    (rect) =>
+      spot.left + mascot.width + padPx <= rect.left ||
+      spot.left - padPx >= rect.right ||
+      spot.top + mascot.height + padPx <= rect.top ||
+      spot.top - padPx >= rect.bottom,
+  );
 }

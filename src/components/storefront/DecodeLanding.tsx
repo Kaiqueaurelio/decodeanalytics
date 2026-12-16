@@ -249,14 +249,8 @@ export function DecodeLanding() {
                   >
                     <span
                       aria-hidden="true"
-                      className="absolute inset-0 -z-20 transition duration-500 group-hover:scale-105"
-                      style={{
-                        background: `radial-gradient(circle at 18% 18%, ${color}55, transparent 58%), linear-gradient(135deg, #0B1026 0%, #05070D 100%)`,
-                      }}
-                    />
-                    <span
-                      aria-hidden="true"
-                      className="absolute inset-0 -z-10 bg-gradient-to-t from-[#05070D] via-[#0B1026]/65 to-[#0B1026]/20"
+                      className="absolute inset-x-0 top-0 h-1"
+                      style={{ backgroundColor: color }}
                     />
                     <span
                       className="grid h-10 w-10 place-items-center rounded-xl border border-white/15 bg-[#080C1F]/80 backdrop-blur"

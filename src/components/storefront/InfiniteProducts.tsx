@@ -218,7 +218,7 @@ function FeedCard({
           src={product.image_url}
           fallbackSrc={resolveProductFallbackImage(product.category)}
           alt={product.name}
-          className="brightness-[1.02] contrast-[1.05] saturate-[1.08] transition-transform duration-500 group-hover:scale-110"
+          className="transition-transform duration-500 group-hover:scale-105"
         />
         {product.badge && (
           <span className="absolute left-2 top-2 rounded-sm bg-[#22D3EE] px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-[#0B1026]">
@@ -240,13 +240,13 @@ function FeedCard({
               <span className="text-[11px] font-bold text-white">{rating.toFixed(1)}</span>
             </div>
           )}
-          {showPrices ? (
+          {showPrices && Number(product.base_price) > 0 ? (
             <p className="font-display text-2xl leading-none">{brl(product.base_price)}</p>
           ) : (
             <p className="font-display text-base leading-none">Sob consulta</p>
           )}
         </div>
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[var(--store-radius-sm)] bg-gradient-to-br from-[#087CF0] to-[#7138F5] text-white transition-all group-hover:from-[#22D3EE] group-hover:to-[#087CF0] group-hover:text-[#0B1026]">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[var(--store-radius-sm)] bg-[#087CF0] text-white transition-colors group-hover:bg-[#22D3EE] group-hover:text-[#0B1026]">
           <Plus className="h-4 w-4" />
         </span>
       </div>

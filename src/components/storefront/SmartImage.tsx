@@ -21,7 +21,7 @@ export const SmartImage = memo(function SmartImage({
   src,
   alt,
   className,
-  fallbackClass = "bg-gradient-to-br from-[#10162E] via-[#0B1026] to-[#050505]",
+  fallbackClass = "bg-[#0B1026]",
   fallbackSrc,
   loading = "lazy",
   decoding = "async",
@@ -64,10 +64,7 @@ export const SmartImage = memo(function SmartImage({
   return (
     <div className={`relative h-full w-full overflow-hidden ${className ?? ""}`}>
       {imgLoading && (
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 animate-pulse bg-gradient-to-br from-[#111A38] via-[#172244] to-[#0B1026]"
-        />
+        <div aria-hidden="true" className="absolute inset-0 animate-pulse bg-[#111A38]" />
       )}
       {/* Renderização robusta sem forçar type="image/webp" sintético em arquivos jpg/png locais */}
       <img

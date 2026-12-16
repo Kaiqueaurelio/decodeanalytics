@@ -3,6 +3,7 @@ import {
   HARD_IMPACT_PX_S,
   bubbleAnchor,
   clampPatrolLeft,
+  patrolSpotIsClear,
   easeInOutCubic,
   easeOutCubic,
   shadowForHeight,
@@ -408,16 +409,25 @@ describe("bubble anchor follows the mascot body", () => {
     const right = { vertical: "above", horizontal: "right" } as const;
     const anchor = bubbleAnchor({ ...mascot, x: 312, y: 400 }, bubble, viewport, right);
     expect(anchor.placement.horizontal).toBe("left");
-    expect(anchor.x).toBe(312 + 76 - 180);
+    // Rabinho (28px da borda) ancorado no centro da cabeça dela.
+    expect(anchor.x).toBe(312 + 76 / 2 - (180 - 28));
     expect(anchor.x + bubble.width).toBeLessThanOrEqual(viewport.width - 8);
   });
 });
 
-describe("patrol pause keeps most of the body visible", () => {
-  it("clamps off-screen pause spots to at least 75% visible", () => {
-    expect(clampPatrolLeft(-30.4, 76, 400)).toBeCloseTo(-19, 5);
-    expect(clampPatrolLeft(400 - 45.6, 76, 400)).toBeCloseTo(400 - 76 + 19, 5);
+describe("patrol pause keeps the whole body visible", () => {
+  it("clamps off-screen pause spots to 100% visible by default", () => {
+    expect(clampPatrolLeft(-30.4, 76, 400)).toBe(0);
+    expect(clampPatrolLeft(400 - 45.6, 76, 400)).toBe(400 - 76);
     expect(clampPatrolLeft(16, 76, 400)).toBe(16);
     expect(clampPatrolLeft(400 - 76 - 16, 76, 400)).toBe(400 - 76 - 16);
+  });
+
+  it("rejects pause spots overlapping avoided CTAs", () => {
+    const mascot = { width: 88, height: 144 };
+    const whatsapp = [{ left: 320, top: 640, right: 376, bottom: 696 }];
+    expect(patrolSpotIsClear({ left: 300, top: 620 }, mascot, whatsapp)).toBe(false);
+    expect(patrolSpotIsClear({ left: 12, top: 620 }, mascot, whatsapp)).toBe(true);
+    expect(patrolSpotIsClear({ left: 300, top: 12 }, mascot, whatsapp)).toBe(true);
   });
 });

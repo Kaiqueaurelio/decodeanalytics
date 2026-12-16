@@ -7,6 +7,7 @@ import {
   HARD_IMPACT_PX_S,
   bubbleAnchor,
   clampPatrolLeft,
+  patrolSpotIsClear,
   easeInOutCubic,
   easeOutCubic,
   shadowForHeight,
@@ -183,7 +184,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     );
     const timer = window.setTimeout(
       () => setPoseLayers((prev) => ({ ...prev, previous: null })),
-      260,
+      400,
     );
     return () => window.clearTimeout(timer);
   }, [displayedPose]);
@@ -498,14 +499,27 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     if (bubble) applyMotion();
   }, [bubble, applyMotion]);
 
+  // Enquanto o balão está aberto, a âncora é recalculada a cada frame de
+  // animação — mesmo se o loop de movimento trocar de dono (arrasto ->
+  // arremesso -> patrulha), o balão nunca fica no ponto de soltura.
+  useEffect(() => {
+    if (!bubble) return;
+    let frame = requestAnimationFrame(function sync() {
+      syncBubbleAnchor();
+      frame = requestAnimationFrame(sync);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [bubble, syncBubbleAnchor]);
+
   // Escala da expressão entra no transform sem re-render por frame.
   useEffect(() => {
-    expressionScaleRef.current = expression === "dizzy" ? 0.96 : expression === "cool" ? 1.04 : 1;
+    // Sem escala por expressão: o tamanho dela é o mesmo no centro e nas bordas.
+    expressionScaleRef.current = 1;
     applyMotion();
   }, [expression, applyMotion]);
 
   useEffect(() => {
-    draggingScaleRef.current = isDragging ? 1.06 : 1;
+    draggingScaleRef.current = 1;
     applyMotion();
   }, [isDragging, applyMotion]);
 
@@ -628,8 +642,16 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       }
       const bounds = getMascotBounds();
 
-      // Passeia pelas bordas e cantos; às vezes sai parcialmente da tela e volta.
-      const margin = 16;
+      // Passeia pelas bordas e cantos, sempre 100% visível ao estacionar
+      // e nunca sobre CTA/botão flutuante/navegação inferior marcados
+      // com data-ella-avoid.
+      const margin = 12;
+      const avoidRects = Array.from(
+        document.querySelectorAll<HTMLElement>("[data-ella-avoid]"),
+      ).map((el) => {
+        const rect = el.getBoundingClientRect();
+        return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+      });
       const spots: Position[] = [
         { left: margin, top: margin },
         { left: window.innerWidth - bounds.width - margin, top: margin },
@@ -638,9 +660,9 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
           left: window.innerWidth - bounds.width - margin,
           top: window.innerHeight - bounds.height - margin,
         },
-        { left: -bounds.width * 0.25, top: window.innerHeight * (0.25 + Math.random() * 0.5) },
+        { left: margin, top: window.innerHeight * (0.25 + Math.random() * 0.5) },
         {
-          left: window.innerWidth - bounds.width * 0.75,
+          left: window.innerWidth - bounds.width - margin,
           top: window.innerHeight * (0.25 + Math.random() * 0.5),
         },
         {
@@ -652,17 +674,22 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       const startTop = motionRef.current.y;
       // Alvo sempre longe o bastante: nada de pular o ciclo e ficar
       // parada em âncora por 20s esperando o próximo tick.
-      const scored = spots.map((rawSpot) => {
-        // Pausa nunca estaciona cortada: pelo menos 75% do corpo visível.
-        const spot = {
-          ...rawSpot,
-          left: clampPatrolLeft(rawSpot.left, bounds.width, window.innerWidth),
-        };
-        return {
-          spot,
-          distance: Math.hypot(spot.left - startLeft, spot.top - startTop),
-        };
-      });
+      const scored = spots
+        .map((rawSpot) => {
+          const spot = {
+            left: clampPatrolLeft(rawSpot.left, bounds.width, window.innerWidth),
+            top: Math.max(
+              margin,
+              Math.min(rawSpot.top, window.innerHeight - bounds.height - margin),
+            ),
+          };
+          return {
+            spot,
+            distance: Math.hypot(spot.left - startLeft, spot.top - startTop),
+          };
+        })
+        .filter((entry) => patrolSpotIsClear(entry.spot, bounds, avoidRects));
+      if (scored.length === 0) return;
       const farSpots = scored.filter((entry) => entry.distance >= 140);
       const chosen =
         farSpots.length > 0
@@ -671,9 +698,11 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       const target = chosen.spot;
       const distance = chosen.distance;
       if (distance < 60) return;
-      const travelMs = Math.max(1600, Math.min(3400, distance * 4.2));
+      // Velocidade de passeio (~280px/s andando, ~430 correndo): tempo
+      // bastante para o ciclo de passo ficar nítido no deslocamento.
+      const running = distance >= 520;
+      const travelMs = Math.max(1500, Math.min(4200, (distance / (running ? 430 : 280)) * 1000));
       const lookMs = 450 + Math.random() * 550;
-      const hopHeight = Math.random() > 0.4 ? 42 + Math.random() * 38 : 0;
       const direction = Math.sign(target.left - startLeft) || 1;
 
       // Fase 1: pausa olhando ao redor (pose idle, inclinação leve).
@@ -716,7 +745,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
             phaseStart = now;
             tiltTargetRef.current = direction * 6;
             applySquash(1.05, 0.94);
-            setPose(hopHeight > 0 ? "jump" : distance >= 520 ? "run" : "walk");
+            setPose(running ? "run" : "walk");
           }
           throwFrameRef.current = requestAnimationFrame(stepPatrol);
           return;
@@ -724,22 +753,25 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
 
         const t = Math.min(1, elapsed / travelMs);
         const ease = easeInOutCubic(t);
-        const hop = Math.sin(t * Math.PI) * hopHeight;
-        const stepBob =
-          hopHeight > 0 ? 0 : Math.abs(Math.sin(t * Math.PI * 7)) * 2.2 * Math.sin(t * Math.PI);
-        // Ciclo de passo: alterna as duas poses de andar no ritmo do
-        // balanço; travessia longa corre com a pose de corrida.
-        if (hopHeight === 0 && distance < 520) {
-          const stepPose: MascotPose = Math.floor(elapsed / 300) % 2 === 0 ? "walk" : "walk2";
-          if (poseRef.current !== stepPose) setPose(stepPose);
-        }
+        // Ciclo de passo nítido: alterna as poses de andar (ou correr +
+        // passo) a cada 240ms, com balanço vertical no mesmo ritmo.
+        const stepPhase = Math.floor(elapsed / 240) % 2 === 0;
+        const stepPose: MascotPose = running
+          ? stepPhase
+            ? "run"
+            : "walk2"
+          : stepPhase
+            ? "walk"
+            : "walk2";
+        if (poseRef.current !== stepPose) setPose(stepPose);
+        const stepBob = Math.abs(Math.sin((elapsed / 240) * Math.PI)) * 3.4 * Math.sin(t * Math.PI);
         // Inclinação acompanha a velocidade do easing (some nas pontas).
         const speedFactor = Math.sin(t * Math.PI);
         tiltTargetRef.current = direction * 7 * speedFactor;
         kickSprings();
         setMotionPosition(
           startLeft + (target.left - startLeft) * ease,
-          startTop + (target.top - startTop) * ease - hop - stepBob,
+          startTop + (target.top - startTop) * ease - stepBob,
         );
         if (t < 1) {
           throwFrameRef.current = requestAnimationFrame(stepPatrol);

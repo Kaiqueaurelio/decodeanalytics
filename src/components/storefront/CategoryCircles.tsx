@@ -48,7 +48,7 @@ export function CategoryCircles() {
               className="group flex w-[76px] shrink-0 flex-col items-center gap-2 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-store-primary focus-visible:ring-offset-2 sm:w-28 animate-fade-in"
               style={{ animationDelay: `${60 + i * 40}ms`, animationFillMode: "both" }}
             >
-              <div className="relative grid h-[76px] w-[76px] place-items-center overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-[#111A38] to-[#0B1026] text-[#22D3EE] shadow-[0_12px_30px_rgba(0,0,0,.2)] transition-all duration-300 group-hover:-translate-y-1 group-hover:border-[#22D3EE]/50 group-hover:shadow-[0_16px_36px_rgba(8,124,240,.16)] sm:h-24 sm:w-24">
+              <div className="relative grid h-[76px] w-[76px] place-items-center overflow-hidden rounded-2xl border border-white/10 bg-[#0B1026] text-[#22D3EE] transition-all duration-300 group-hover:-translate-y-1 group-hover:border-[#22D3EE]/50 sm:h-24 sm:w-24">
                 <c.Icon
                   className="h-8 w-8 transition-transform duration-300 group-hover:scale-110 sm:h-9 sm:w-9"
                   strokeWidth={1.75}

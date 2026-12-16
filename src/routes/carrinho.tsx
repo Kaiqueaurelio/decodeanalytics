@@ -24,7 +24,7 @@ export const Route = createFileRoute("/carrinho")({
 function CartPage() {
   const waLink = useWaLink();
   const showPrices = useShowPrices();
-  const money = (v: number) => (showPrices ? brl(v) : "Sob consulta");
+  const money = (v: number) => (showPrices && v > 0 ? brl(v) : "Sob consulta");
   const { items, count, total, updateQuantity, removeItem, clear } = useCart();
 
   const message = useMemo(() => {

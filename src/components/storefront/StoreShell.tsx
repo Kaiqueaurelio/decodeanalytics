@@ -214,6 +214,7 @@ function StoreHeader() {
         <nav className="hidden items-center gap-2 md:flex">
           <Link
             to="/orcamento"
+            data-ella-avoid
             className="flex items-center gap-1.5 rounded-lg border border-[#22D3EE]/30 bg-[#22D3EE]/10 px-3 py-2 text-sm font-bold text-[#22D3EE] transition hover:bg-[#22D3EE]/20"
           >
             <FileText className="h-4 w-4 text-[#22D3EE]" />
@@ -448,16 +449,19 @@ function CategoryNav() {
           >
             Todos os produtos
           </Link>
-          {storefrontCategories.slice(0, 8).map((category) => (
-            <Link
-              key={category.slug}
-              to="/produtos"
-              search={{ cat: category.slug }}
-              className="shrink-0 rounded-full px-3 py-2 text-sm font-semibold text-slate-300 transition hover:bg-white/10 hover:text-white"
-            >
-              {category.label}
-            </Link>
-          ))}
+          {storefrontCategories
+            .filter(({ slug }) => slug !== "todos")
+            .slice(0, 8)
+            .map((category) => (
+              <Link
+                key={category.slug}
+                to="/produtos"
+                search={{ cat: category.slug }}
+                className="shrink-0 rounded-full px-3 py-2 text-sm font-semibold text-slate-300 transition hover:bg-white/10 hover:text-white"
+              >
+                {category.label}
+              </Link>
+            ))}
           <a
             href="#contato"
             className="ml-auto shrink-0 rounded-full px-4 py-2 text-sm font-semibold text-[#22D3EE] transition hover:bg-white/10"
@@ -745,6 +749,7 @@ function MobileBottomNav() {
   ] as const;
   return (
     <nav
+      data-ella-avoid
       aria-label="Navegação principal"
       className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#0B1026]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
     >
@@ -786,6 +791,7 @@ function FloatingWhatsApp() {
       href={waLink("Olá! Gostaria de um orçamento.")}
       target="_blank"
       rel="noopener noreferrer"
+      data-ella-avoid
       aria-label="Falar no WhatsApp"
       style={{ right: "calc(env(safe-area-inset-right) + 1.25rem)" }}
       className="fixed bottom-[calc(env(safe-area-inset-bottom)+5.25rem)] z-40 grid h-14 w-14 place-items-center rounded-full bg-[var(--store-success)] text-white shadow-lg transition-transform hover:scale-110 md:bottom-[calc(env(safe-area-inset-bottom)+1.25rem)]"

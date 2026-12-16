@@ -116,11 +116,12 @@ export function useCompanyInfo(): CompanyInfo {
 }
 
 /**
- * Preços na loja pública: sempre ocultos ("Sob consulta") por decisão do cliente.
- * Os valores continuam visíveis apenas no painel administrativo.
+ * Preços na loja pública: exibidos onde houver preço real cadastrado
+ * (base_price > 0); item sem preço continua "Sob consulta". O lojista pode
+ * ocultar tudo em Configurações > Preços na loja online (show_prices).
  */
 export function useShowPrices() {
-  return false;
+  return useCompanyInfo().showPrices;
 }
 
 export function useWaLink() {
