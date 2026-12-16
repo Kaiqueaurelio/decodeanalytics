@@ -3,7 +3,6 @@ import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { MessageCircle, Sparkles, X } from "lucide-react";
 import { EllaAvatar } from "./EllaAvatar";
 import { EllaSpeechBubble, type BubblePlacement } from "./ella-mascot/EllaSpeechBubble";
-import { EllaPixelMascot, type MascotExpression } from "./ella-mascot/EllaPixelMascot";
 import {
   HARD_IMPACT_PX_S,
   spinFromThrow,
@@ -18,6 +17,7 @@ import {
   IMPACT_QUIP,
   LAND_QUIPS,
   MASCOT_MOOD_SRC,
+  MASCOT_POSE_SRC,
   PERFECT_LAND_QUIP,
   POPULAR_MASCOT_PRODUCTS,
   SHAKE_QUIPS,
@@ -26,6 +26,8 @@ import {
   type MascotMessage,
   type MascotPose,
 } from "./ella-mascot/tips";
+
+type MascotExpression = "normal" | "happy" | "cool" | "dizzy" | "scared" | "flying";
 
 type EllaFabProps = {
   audience?: "public" | "staff";
@@ -80,7 +82,6 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [isThrowing, setIsThrowing] = useState(false);
   const [tiltDeg, setTiltDeg] = useState(0);
-  const [facingLeft, setFacingLeft] = useState(false);
   const [pose, setPose] = useState<MascotPose>("idle");
   const [bubble, setBubble] = useState<MascotMessage | null>(null);
   const [showProducts, setShowProducts] = useState(false);
@@ -89,6 +90,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
   >(null);
   const [tipsMuted, setTipsMuted] = useState(false);
   const [expression, setExpression] = useState<MascotExpression>("normal");
+  const [mascotImgFailed, setMascotImgFailed] = useState(false);
   const [spinDeg, setSpinDeg] = useState(0);
   const [placement, setPlacement] = useState<BubblePlacement>(() => ({
     vertical: "above",
@@ -219,7 +221,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     }
 
     const preloadTimer = window.setTimeout(() => {
-      const urls = Object.values(MASCOT_MOOD_SRC);
+      const urls = [...Object.values(MASCOT_POSE_SRC), ...Object.values(MASCOT_MOOD_SRC)];
       urls.forEach((src) => {
         const img = new Image();
         img.src = src;
@@ -333,7 +335,6 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       const startTime = performance.now();
       const hopHeight = Math.random() > 0.45 ? 46 + Math.random() * 40 : 0;
 
-      setFacingLeft(target.left < startLeft);
       setPose(hopHeight > 0 ? "jump" : "walk");
       setIsThrowing(true);
 
@@ -394,7 +395,6 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       const bounds = getMascotBounds();
 
       // Ella goes to the right edge and pulls the product to the center
-      setFacingLeft(true);
       setPose("run");
       setPosition(
         clampPosition(
@@ -586,10 +586,6 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     drag.vy = (stepDy / dt) * 16;
     drag.lastTime = now;
 
-    if (Math.abs(stepDx) > 1.5) {
-      setFacingLeft(stepDx < 0);
-    }
-
     const targetTilt = Math.max(-15, Math.min(15, vx * 0.75));
     setTiltDeg((prev) => prev * 0.6 + targetTilt * 0.4);
 
@@ -661,7 +657,6 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
           body = result.body;
           setPosition({ left: body.x, top: body.y });
           setSpinDeg(body.rotation);
-          if (Math.abs(body.vx) > 60) setFacingLeft(body.vx < 0);
 
           if (result.impactSpeed > HARD_IMPACT_PX_S) {
             hardImpactRef.current = true;
@@ -749,7 +744,6 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     event.preventDefault();
     const rect = containerRef.current?.getBoundingClientRect();
     if (!rect) return;
-    if (dx !== 0) setFacingLeft(dx < 0);
     setPose("walk");
     schedulePoseReset(500);
     const next = clampPosition(rect.left + dx, rect.top + dy, rect.width, rect.height);
@@ -786,6 +780,16 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     const tip = contextualTips[0];
     if (tip) showBubbleMessage(tip, 9000);
   }
+
+  // Expressões da brincadeira sem deformar o rosto: troca para uma pose
+  // oficial da Ella e escala leve do avatar inteiro.
+  const displayedPose: MascotPose =
+    expression === "dizzy"
+      ? "crouch"
+      : expression === "flying" || expression === "scared"
+        ? "jump"
+        : pose;
+  const expressionScale = expression === "dizzy" ? 0.96 : expression === "cool" ? 1.04 : 1;
 
   const badgeSideClass = placement.horizontal === "left" ? "-left-3" : "-right-3";
 
@@ -944,7 +948,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
         <div
           className="relative"
           style={{
-            transform: `rotate(${(tiltDeg + spinDeg).toFixed(1)}deg) scale(${isDragging ? 1.06 : 1}) scaleX(${facingLeft ? -1 : 1})`,
+            transform: `rotate(${(tiltDeg + spinDeg).toFixed(1)}deg) scale(${((isDragging ? 1.06 : 1) * expressionScale).toFixed(3)})`,
             transition:
               isDragging || isThrowing
                 ? "transform 90ms linear"
@@ -967,13 +971,27 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
             onKeyDown={handleMascotKeyDown}
             aria-label="Interagir com a mascote Ella"
             title="Arraste-me ou toque para falar com a Ella"
-            className="!min-h-0 relative block h-[104px] w-[74px] cursor-grab active:cursor-grabbing rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22D3EE] sm:h-[118px] sm:w-[84px]"
+            className="!min-h-0 relative block h-[122px] w-[70px] cursor-grab active:cursor-grabbing rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22D3EE] sm:h-[144px] sm:w-[82px]"
           >
-            <EllaPixelMascot
-              expression={expression}
-              pose={pose}
-              className={`ella-pose-${pose} pointer-events-none h-full w-full drop-shadow-[0_8px_16px_rgba(2,6,23,0.45)]`}
-            />
+            {!mascotImgFailed ? (
+              <img
+                src={MASCOT_POSE_SRC[displayedPose]}
+                alt="Mascote Ella Ribeiro"
+                onError={() => setMascotImgFailed(true)}
+                draggable={false}
+                className={`ella-pose-${displayedPose} ${
+                  expression === "dizzy" ? "ella-mascot-dizzy" : ""
+                } pointer-events-none h-full w-full object-contain object-bottom drop-shadow-[0_8px_16px_rgba(2,6,23,0.45)]`}
+              />
+            ) : (
+              <div className="grid h-full w-full place-items-end justify-center pb-2">
+                <EllaAvatar
+                  size={58}
+                  alt="Avatar de Ella — Assistente Virtual"
+                  ringClassName="ring-2 ring-[#22D3EE]"
+                />
+              </div>
+            )}
           </button>
 
           {/* Attached circular chat trigger badge with online dot */}
