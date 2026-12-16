@@ -7,6 +7,7 @@ import {
   easeInOutCubic,
   easeOutCubic,
   shadowForHeight,
+  shouldDeferBubbleHide,
   spinFromThrow,
   springSettled,
   squashForImpact,
@@ -412,6 +413,40 @@ describe("bubble anchor follows the mascot body", () => {
     // Rabinho (28px da borda) ancorado no centro da cabeça dela.
     expect(anchor.x).toBe(312 + 76 / 2 - (180 - 28));
     expect(anchor.x + bubble.width).toBeLessThanOrEqual(viewport.width - 8);
+  });
+});
+
+describe("bubble stays glued through drag -> throw -> impact", () => {
+  const viewport = { width: 400, height: 800 };
+  const bubble = { width: 250, height: 56 };
+  const mascot = { width: 88, height: 144 };
+  const placement = { vertical: "above", horizontal: "left" } as const;
+
+  it("tail stays exactly on her head center at every flight position, even at edges", () => {
+    // Arrasto no centro -> soltura -> voo até a borda esquerda/topo ->
+    // impacto -> aterrissagem no canto: sem flip, sem clamp, sem separar.
+    const positions = [
+      { x: 160, y: 320 },
+      { x: 90, y: 200 },
+      { x: 12, y: 60 },
+      { x: 12, y: 12 },
+      { x: 60, y: 420 },
+      { x: 300, y: 644 },
+    ];
+    for (const pos of positions) {
+      const anchor = bubbleAnchor({ ...mascot, ...pos }, bubble, viewport, placement, {
+        glued: true,
+      });
+      expect(anchor.placement).toEqual(placement);
+      // Rabinho a 28px da borda direita do balão = centro da cabeça.
+      expect(anchor.x + bubble.width - 28).toBe(pos.x + mascot.width / 2);
+      expect(anchor.y).toBe(pos.y - bubble.height - 10);
+    }
+  });
+
+  it("auto-hide is deferred while throwing so the bubble survives until landing", () => {
+    expect(shouldDeferBubbleHide(true)).toBe(true);
+    expect(shouldDeferBubbleHide(false)).toBe(false);
   });
 });
 

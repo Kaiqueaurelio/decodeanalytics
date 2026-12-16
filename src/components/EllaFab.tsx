@@ -11,6 +11,7 @@ import {
   easeInOutCubic,
   easeOutCubic,
   shadowForHeight,
+  shouldDeferBubbleHide,
   spinFromThrow,
   springSettled,
   squashForImpact,
@@ -155,6 +156,10 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
   const bubbleHideTimer = useRef<number | null>(null);
   const resetDragClickTimer = useRef<number | null>(null);
   const throwFrameRef = useRef<number | null>(null);
+  // Arremesso em andamento (só física, não patrulha): balão colado nela
+  // e auto-hide adiado até o pouso.
+  const throwingRef = useRef(false);
+  const interactedRef = useRef(false);
 
   const contextualTips = useMemo(() => getContextualTips(audience, pathname), [audience, pathname]);
 
@@ -239,6 +244,8 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       { width: wrap.offsetWidth || 180, height: wrap.offsetHeight || 56 },
       { width: window.innerWidth, height: window.innerHeight },
       placementRef.current,
+      // Segurada ou voando: colado nela, sem flip/clamp separando o balão.
+      { glued: Boolean(dragRef.current?.moved) || throwingRef.current },
     );
     wrap.style.transform = `translate3d(${anchor.x.toFixed(2)}px, ${anchor.y.toFixed(2)}px, 0)`;
     if (
@@ -364,10 +371,18 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       setBubbleExiting(false);
       setBubble({ ...next, id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}` });
       if (autoHideMs && autoHideMs > 0) {
-        bubbleHideTimer.current = window.setTimeout(() => {
-          bubbleHideTimer.current = null;
-          dismissBubble();
-        }, autoHideMs);
+        const scheduleHide = (ms: number) => {
+          bubbleHideTimer.current = window.setTimeout(() => {
+            // Não some no meio do voo: adia até ela pousar.
+            if (shouldDeferBubbleHide(throwingRef.current)) {
+              scheduleHide(350);
+              return;
+            }
+            bubbleHideTimer.current = null;
+            dismissBubble();
+          }, ms);
+        };
+        scheduleHide(autoHideMs);
       }
     },
     [dismissBubble],
@@ -460,6 +475,57 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       // Storage may be unavailable in restricted contexts.
     }
 
+    // Posição salva pode nascer sobre um CTA ("Pedir orçamento"): valida
+    // contra data-ella-avoid logo após montar (e de novo com o layout
+    // assentado) e reposiciona para o canto livre mais próximo. Só antes
+    // de qualquer interação/patrulha — nunca move ela debaixo do dedo.
+    const validateInitialPosition = () => {
+      if (interactedRef.current || dragRef.current || throwingRef.current) return;
+      if (!motionReadyRef.current) return;
+      const bounds = getMascotBounds();
+      const avoidRects = Array.from(
+        document.querySelectorAll<HTMLElement>("[data-ella-avoid]"),
+      ).map((el) => {
+        const rect = el.getBoundingClientRect();
+        return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+      });
+      if (avoidRects.length === 0) return;
+      const current = { left: motionRef.current.x, top: motionRef.current.y };
+      if (patrolSpotIsClear(current, bounds, avoidRects)) return;
+      const margin = 12;
+      const candidates: Position[] = [
+        { left: margin, top: window.innerHeight - bounds.height - margin },
+        {
+          left: window.innerWidth - bounds.width - margin,
+          top: window.innerHeight - bounds.height - margin,
+        },
+        { left: margin, top: margin },
+        { left: window.innerWidth - bounds.width - margin, top: margin },
+        { left: margin, top: window.innerHeight / 2 - bounds.height / 2 },
+        {
+          left: window.innerWidth - bounds.width - margin,
+          top: window.innerHeight / 2 - bounds.height / 2,
+        },
+      ];
+      const clear = candidates
+        .map((spot) => clampPosition(spot.left, spot.top, bounds.width, bounds.height))
+        .filter((spot) => patrolSpotIsClear(spot, bounds, avoidRects))
+        .sort(
+          (a, b) =>
+            Math.hypot(a.left - current.left, a.top - current.top) -
+            Math.hypot(b.left - current.left, b.top - current.top),
+        );
+      if (clear.length === 0) return;
+      setMotionPosition(clear[0].left, clear[0].top);
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(clear[0]));
+      } catch {
+        // Non-fatal if storage is blocked.
+      }
+    };
+    const validateFrame = requestAnimationFrame(validateInitialPosition);
+    const validateTimer = window.setTimeout(validateInitialPosition, 700);
+
     const preloadTimer = window.setTimeout(() => {
       const urls = [...Object.values(MASCOT_POSE_SRC), ...Object.values(MASCOT_MOOD_SRC)];
       urls.forEach((src) => {
@@ -481,6 +547,8 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
 
     window.addEventListener("resize", handleResize);
     return () => {
+      cancelAnimationFrame(validateFrame);
+      window.clearTimeout(validateTimer);
       window.clearTimeout(preloadTimer);
       window.removeEventListener("resize", handleResize);
       clearTimer(poseResetTimer);
@@ -899,12 +967,14 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
   function startDrag(event: React.PointerEvent<HTMLDivElement>) {
     if (event.pointerType === "mouse" && event.button !== 0) return;
     if (!motionReadyRef.current) return;
+    interactedRef.current = true;
 
     clearTimer(resetDragClickTimer);
     clearTimer(poseResetTimer);
     if (throwFrameRef.current !== null) {
       cancelAnimationFrame(throwFrameRef.current);
       throwFrameRef.current = null;
+      throwingRef.current = false;
       setIsThrowing(false);
       motionRef.current.rotation = 0;
       tiltTargetRef.current = 0;
@@ -1058,6 +1128,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       if (shouldThrow) {
         throwCountRef.current += 1;
         hardImpactRef.current = false;
+        throwingRef.current = true;
         setIsThrowing(true);
         setPose("jump");
         setExpressionFor("flying");
@@ -1121,6 +1192,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
           }
 
           throwFrameRef.current = null;
+          throwingRef.current = false;
           setIsThrowing(false);
           motionRef.current.rotation = 0;
           squashTargetRef.current = { x: 1, y: 1 };
@@ -1129,6 +1201,9 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
           schedulePoseReset(650);
           if (hardImpactRef.current) {
             setExpressionFor("dizzy", 2600);
+            // Frase do impacto (re)aparece colada nela no pouso, mesmo se
+            // a do voo já tiver vencido durante os quiques.
+            showBubbleMessage(IMPACT_QUIP, 3400);
           } else {
             setExpressionFor("cool", 3400);
             showBubbleMessage(PERFECT_LAND_QUIP, 3600);

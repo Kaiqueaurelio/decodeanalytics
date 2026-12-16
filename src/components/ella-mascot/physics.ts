@@ -436,7 +436,28 @@ export function bubbleAnchor(
   bubble: { width: number; height: number },
   viewport: { width: number; height: number },
   current: BubblePlacementLike,
+  options?: { glued?: boolean },
 ): BubbleAnchor {
+  // Modo colado (arrasto/arremesso): sem flip de lado e sem clamp na tela.
+  // Era o clamp/flip nas bordas que segurava a caixa larga do balão
+  // enquanto o corpo seguia voando — balão separado dela no voo e
+  // "acima/à direita" na aterrissagem. Colado, o rabinho fica exatamente
+  // no centro da cabeça em qualquer posição, mesmo parcialmente fora.
+  if (options?.glued) {
+    const tailInsetPx = 28;
+    const headCenterX = mascot.x + mascot.width / 2;
+    return {
+      x:
+        current.horizontal === "right"
+          ? headCenterX - tailInsetPx
+          : headCenterX - (bubble.width - tailInsetPx),
+      y:
+        current.vertical === "above"
+          ? mascot.y - bubble.height - BUBBLE_GAP_PX
+          : mascot.y + mascot.height + BUBBLE_GAP_PX,
+      placement: current,
+    };
+  }
   const aboveY = mascot.y - bubble.height - BUBBLE_GAP_PX;
   const belowY = mascot.y + mascot.height + BUBBLE_GAP_PX;
   let vertical = current.vertical;
@@ -522,4 +543,13 @@ export function patrolSpotIsClear(
       spot.top + mascot.height + padPx <= rect.top ||
       spot.top - padPx >= rect.bottom,
   );
+}
+
+/**
+ * Balão de brincadeira não some no meio do voo: se o auto-hide vencer
+ * enquanto ela ainda está sendo arremessada, adia até pousar (o pouso
+ * mostra a frase final e reinicia o relógio).
+ */
+export function shouldDeferBubbleHide(isThrowing: boolean): boolean {
+  return isThrowing;
 }
