@@ -37,10 +37,8 @@ export function EllaSpeechBubble({
     event.stopPropagation();
   };
 
-  const verticalClass =
-    placement.vertical === "above" ? "bottom-[calc(100%+10px)]" : "top-[calc(100%+10px)]";
-  const horizontalClass = placement.horizontal === "left" ? "right-0" : "left-0";
-
+  // A posição vem do pai (transform a cada frame, mesma fonte do corpo);
+  // aqui só o rabinho e a origem do pop dependem do lado.
   const tailVerticalClass =
     placement.vertical === "above" ? "-bottom-1.5 border-b border-r" : "-top-1.5 border-t border-l";
   const tailHorizontalClass = placement.horizontal === "left" ? "right-7" : "left-7";
@@ -57,7 +55,7 @@ export function EllaSpeechBubble({
           placement.vertical === "above" ? "100%" : "0%"
         }`,
       }}
-      className={`${exiting ? "ella-bubble-exit" : "ella-bubble-pop"} absolute ${verticalClass} ${horizontalClass} z-20 ${
+      className={`${exiting ? "ella-bubble-exit" : "ella-bubble-pop"} pointer-events-auto relative z-20 ${
         isCompact ? "w-max max-w-[min(250px,calc(100vw-24px))]" : "w-[min(278px,calc(100vw-24px))]"
       } rounded-2xl border border-[#8B5CF6]/50 bg-[#1B1140]/95 ${
         isCompact ? "px-3 py-2" : "p-3"

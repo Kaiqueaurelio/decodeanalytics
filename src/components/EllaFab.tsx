@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { MessageCircle, Sparkles, X } from "lucide-react";
 import { EllaAvatar } from "./EllaAvatar";
 import { EllaSpeechBubble, type BubblePlacement } from "./ella-mascot/EllaSpeechBubble";
 import {
   HARD_IMPACT_PX_S,
+  bubbleAnchor,
+  clampPatrolLeft,
   easeInOutCubic,
   easeOutCubic,
   shadowForHeight,
@@ -126,9 +128,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
   const motionRef = useRef<Motion>({ x: 16, y: 16, rotation: 0, tilt: 0, squashX: 1, squashY: 1 });
   const motionReadyRef = useRef(false);
   const placementRef = useRef<BubblePlacement>(placement);
-  // Com balão aberto o lado fica congelado: ele acompanha o mascote no
-  // voo sem pular de lado e ficar deslocado longe dela.
-  const placementFrozenRef = useRef(false);
+  const bubbleWrapRef = useRef<HTMLDivElement>(null);
   const expressionScaleRef = useRef(1);
   const draggingScaleRef = useRef(1);
   const squashSpringXRef = useRef<SpringState>({ value: 1, velocity: 0 });
@@ -185,43 +185,34 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
   );
 
   /**
-   * Lado do balão com histerese: só troca quando ela cruza bem o meio da
-   * tela, então o balão não fica pulando de lado enquanto ela se move.
+   * Âncora do balão recalculada da posição atual do corpo a cada frame:
+   * ele acompanha voo, quique e aterrissagem sem posição congelada, e o
+   * lado só troca quando sairia da tela (histerese em bubbleAnchor).
    */
-  const updateBubblePlacement = useCallback(
-    (force = false) => {
-      if (typeof window === "undefined") return;
-      if (placementFrozenRef.current && !force) return;
-      const bounds = getMascotBounds();
-      const centerX = motionRef.current.x + bounds.width / 2;
-      const centerY = motionRef.current.y + bounds.height / 2;
-      const current = placementRef.current;
-      const vertical: BubblePlacement["vertical"] = force
-        ? centerY < window.innerHeight * 0.42
-          ? "below"
-          : "above"
-        : centerY < window.innerHeight * 0.36
-          ? "below"
-          : centerY > window.innerHeight * 0.48
-            ? "above"
-            : current.vertical;
-      const horizontal: BubblePlacement["horizontal"] = force
-        ? centerX > window.innerWidth * 0.5
-          ? "left"
-          : "right"
-        : centerX > window.innerWidth * 0.58
-          ? "left"
-          : centerX < window.innerWidth * 0.42
-            ? "right"
-            : current.horizontal;
-      if (vertical !== current.vertical || horizontal !== current.horizontal) {
-        const next = { vertical, horizontal };
-        placementRef.current = next;
-        setPlacement(next);
-      }
-    },
-    [getMascotBounds],
-  );
+  const syncBubbleAnchor = useCallback(() => {
+    const wrap = bubbleWrapRef.current;
+    if (!wrap || typeof window === "undefined") return;
+    const bounds = getMascotBounds();
+    const anchor = bubbleAnchor(
+      {
+        x: motionRef.current.x,
+        y: motionRef.current.y,
+        width: bounds.width,
+        height: bounds.height,
+      },
+      { width: wrap.offsetWidth || 180, height: wrap.offsetHeight || 56 },
+      { width: window.innerWidth, height: window.innerHeight },
+      placementRef.current,
+    );
+    wrap.style.transform = `translate3d(${anchor.x.toFixed(2)}px, ${anchor.y.toFixed(2)}px, 0)`;
+    if (
+      anchor.placement.vertical !== placementRef.current.vertical ||
+      anchor.placement.horizontal !== placementRef.current.horizontal
+    ) {
+      placementRef.current = anchor.placement;
+      setPlacement(anchor.placement);
+    }
+  }, [getMascotBounds]);
 
   /** Escreve o movimento direto no DOM: só transform/opacity (GPU). */
   const applyMotion = useCallback(() => {
@@ -250,8 +241,8 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       shadow.style.opacity = motionReadyRef.current ? opacity.toFixed(3) : "0";
     }
     positionRef.current = { left: motion.x, top: motion.y };
-    updateBubblePlacement();
-  }, [getMascotBounds, updateBubblePlacement]);
+    syncBubbleAnchor();
+  }, [getMascotBounds, syncBubbleAnchor]);
 
   const setMotionPosition = useCallback(
     (x: number, y: number) => {
@@ -327,7 +318,6 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       setBubble(null);
       setBubbleExiting(false);
       bubbleExitTimer.current = null;
-      placementFrozenRef.current = false;
     }, 190);
   }, []);
 
@@ -336,8 +326,6 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       clearTimer(bubbleHideTimer);
       clearTimer(bubbleExitTimer);
       setBubbleExiting(false);
-      updateBubblePlacement(true);
-      placementFrozenRef.current = true;
       setBubble({ ...next, id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}` });
       if (autoHideMs && autoHideMs > 0) {
         bubbleHideTimer.current = window.setTimeout(() => {
@@ -346,7 +334,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
         }, autoHideMs);
       }
     },
-    [updateBubblePlacement, dismissBubble],
+    [dismissBubble],
   );
 
   /** Deslocamento curto e suave (teclado, idle) com easing, sem salto. */
@@ -453,7 +441,6 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
         bounds.height,
       );
       setMotionPosition(next.left, next.top);
-      updateBubblePlacement(true);
     };
 
     window.addEventListener("resize", handleResize);
@@ -469,15 +456,12 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       if (throwFrameRef.current !== null) cancelAnimationFrame(throwFrameRef.current);
       if (springFrameRef.current !== null) cancelAnimationFrame(springFrameRef.current);
     };
-  }, [
-    storageKey,
-    clampPosition,
-    updateBubblePlacement,
-    applyMotion,
-    setMotionPosition,
-    getMascotBounds,
-    audience,
-  ]);
+  }, [storageKey, clampPosition, applyMotion, setMotionPosition, getMascotBounds, audience]);
+
+  // Balão novo já nasce ancorado na posição atual dela, sem salto.
+  useLayoutEffect(() => {
+    if (bubble) applyMotion();
+  }, [bubble, applyMotion]);
 
   // Escala da expressão entra no transform sem re-render por frame.
   useEffect(() => {
@@ -563,9 +547,9 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
           left: window.innerWidth - bounds.width - margin,
           top: window.innerHeight - bounds.height - margin,
         },
-        { left: -bounds.width * 0.4, top: window.innerHeight * (0.25 + Math.random() * 0.5) },
+        { left: -bounds.width * 0.25, top: window.innerHeight * (0.25 + Math.random() * 0.5) },
         {
-          left: window.innerWidth - bounds.width * 0.6,
+          left: window.innerWidth - bounds.width * 0.75,
           top: window.innerHeight * (0.25 + Math.random() * 0.5),
         },
         {
@@ -577,10 +561,17 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       const startTop = motionRef.current.y;
       // Alvo sempre longe o bastante: nada de pular o ciclo e ficar
       // parada em âncora por 20s esperando o próximo tick.
-      const scored = spots.map((spot) => ({
-        spot,
-        distance: Math.hypot(spot.left - startLeft, spot.top - startTop),
-      }));
+      const scored = spots.map((rawSpot) => {
+        // Pausa nunca estaciona cortada: pelo menos 75% do corpo visível.
+        const spot = {
+          ...rawSpot,
+          left: clampPatrolLeft(rawSpot.left, bounds.width, window.innerWidth),
+        };
+        return {
+          spot,
+          distance: Math.hypot(spot.left - startLeft, spot.top - startTop),
+        };
+      });
       const farSpots = scored.filter((entry) => entry.distance >= 140);
       const chosen =
         farSpots.length > 0
@@ -1217,32 +1208,14 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
         style={{ opacity: 0 }}
       />
 
-      <div
-        ref={containerRef}
-        data-throwing={isThrowing || undefined}
-        className="fixed left-0 top-0 z-[9999] touch-none select-none will-change-transform"
-        style={{
-          ...(position
-            ? { transform: `translate3d(${position.left}px, ${position.top}px, 0)` }
-            : {
-                bottom:
-                  audience === "public"
-                    ? "calc(env(safe-area-inset-bottom) + 1.25rem)"
-                    : "calc(env(safe-area-inset-bottom) + 5.25rem)",
-                ...(audience === "public"
-                  ? { left: "calc(env(safe-area-inset-left) + 1rem)" }
-                  : { right: "calc(env(safe-area-inset-right) + 1rem)" }),
-              }),
-          cursor: isDragging ? "grabbing" : "grab",
-          touchAction: "none",
-          userSelect: "none",
-        }}
-        onPointerDown={startDrag}
-        onPointerMove={moveDrag}
-        onPointerUp={finishDrag}
-        onPointerCancel={finishDrag}
-      >
-        {bubble && (
+      {/* Balão fora do container do corpo: a posição dele é escrita a
+          cada frame a partir do mesmo motion (syncBubbleAnchor), então
+          acompanha voo/quique/aterrissagem sem ficar para trás. */}
+      {bubble && (
+        <div
+          ref={bubbleWrapRef}
+          className="pointer-events-none fixed left-0 top-0 z-[10000] will-change-transform"
+        >
           <EllaSpeechBubble
             key={bubble.id}
             message={bubble}
@@ -1263,8 +1236,27 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
             onMuteTips={handleMuteTips}
             onUnmuteTips={handleUnmuteTips}
           />
-        )}
+        </div>
+      )}
 
+      <div
+        ref={containerRef}
+        data-throwing={isThrowing || undefined}
+        className="fixed left-0 top-0 z-[9999] touch-none select-none will-change-transform"
+        style={{
+          // Sem transform no style do React: a posição é escrita direto
+          // no DOM (applyMotion) e um re-render nunca a sobrescreve com
+          // a posição inicial — era o que deslocava corpo e balão.
+          visibility: position ? "visible" : "hidden",
+          cursor: isDragging ? "grabbing" : "grab",
+          touchAction: "none",
+          userSelect: "none",
+        }}
+        onPointerDown={startDrag}
+        onPointerMove={moveDrag}
+        onPointerUp={finishDrag}
+        onPointerCancel={finishDrag}
+      >
         {showProducts && audience === "public" && (
           <div
             onPointerDown={(e) => e.stopPropagation()}

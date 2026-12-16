@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   HARD_IMPACT_PX_S,
+  bubbleAnchor,
+  clampPatrolLeft,
   easeInOutCubic,
   easeOutCubic,
   shadowForHeight,
@@ -370,5 +372,52 @@ describe("throw velocity from samples", () => {
     ]);
     expect(withDuplicate.vx).toBeCloseTo(200, 5);
     expect(Number.isFinite(withDuplicate.vx)).toBe(true);
+  });
+});
+
+describe("bubble anchor follows the mascot body", () => {
+  const viewport = { width: 400, height: 800 };
+  const bubble = { width: 180, height: 56 };
+  const mascot = { width: 76, height: 144 };
+
+  it("tracks the body continuously during flight and landing (no frozen offset)", () => {
+    const placement = { vertical: "above", horizontal: "right" } as const;
+    const flying = bubbleAnchor({ ...mascot, x: 40, y: 300 }, bubble, viewport, placement);
+    const landed = bubbleAnchor({ ...mascot, x: 40, y: 644 }, bubble, viewport, flying.placement);
+    // Balão sempre 10px acima da cabeça dela, onde ela estiver.
+    expect(flying.y).toBe(300 - 56 - 10);
+    expect(landed.y).toBe(644 - 56 - 10);
+    expect(landed.y - flying.y).toBe(644 - 300);
+  });
+
+  it("flips below only when above would leave the screen, with hysteresis", () => {
+    const above = { vertical: "above", horizontal: "right" } as const;
+    // Perto do topo mas ainda cabendo com a margem: não pula de lado.
+    const nearTop = bubbleAnchor({ ...mascot, x: 40, y: 60 }, bubble, viewport, above);
+    expect(nearTop.placement.vertical).toBe("above");
+    // Colada no topo: vira para baixo dela.
+    const atTop = bubbleAnchor({ ...mascot, x: 40, y: 12 }, bubble, viewport, above);
+    expect(atTop.placement.vertical).toBe("below");
+    expect(atTop.y).toBe(12 + 144 + 10);
+    // E volta para cima ao aterrissar no chão.
+    const landed = bubbleAnchor({ ...mascot, x: 40, y: 644 }, bubble, viewport, atTop.placement);
+    expect(landed.placement.vertical).toBe("above");
+  });
+
+  it("flips horizontally at the right edge and clamps inside the viewport", () => {
+    const right = { vertical: "above", horizontal: "right" } as const;
+    const anchor = bubbleAnchor({ ...mascot, x: 312, y: 400 }, bubble, viewport, right);
+    expect(anchor.placement.horizontal).toBe("left");
+    expect(anchor.x).toBe(312 + 76 - 180);
+    expect(anchor.x + bubble.width).toBeLessThanOrEqual(viewport.width - 8);
+  });
+});
+
+describe("patrol pause keeps most of the body visible", () => {
+  it("clamps off-screen pause spots to at least 75% visible", () => {
+    expect(clampPatrolLeft(-30.4, 76, 400)).toBeCloseTo(-19, 5);
+    expect(clampPatrolLeft(400 - 45.6, 76, 400)).toBeCloseTo(400 - 76 + 19, 5);
+    expect(clampPatrolLeft(16, 76, 400)).toBe(16);
+    expect(clampPatrolLeft(400 - 76 - 16, 76, 400)).toBe(400 - 76 - 16);
   });
 });

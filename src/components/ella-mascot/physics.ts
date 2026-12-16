@@ -404,3 +404,92 @@ export function throwVelocityFromSamples(samples: Array<{ x: number; y: number; 
   }
   return { vx, vy };
 }
+
+/* ------------------------------------------------------------------ */
+/* Âncora do balão de fala                                             */
+/* ------------------------------------------------------------------ */
+
+export interface BubblePlacementLike {
+  vertical: "above" | "below";
+  horizontal: "left" | "right";
+}
+
+export interface BubbleAnchor {
+  x: number;
+  y: number;
+  placement: BubblePlacementLike;
+}
+
+const BUBBLE_GAP_PX = 10;
+const BUBBLE_EDGE_PX = 8;
+/** Margem extra para trocar de lado: evita o balão pulando de lado no voo. */
+const BUBBLE_FLIP_MARGIN_PX = 28;
+
+/**
+ * Posição do balão a partir da MESMA posição do corpo (motion), recalculada
+ * a cada frame de voo/quique/aterrissagem — nunca uma posição congelada da
+ * abertura. O lado só troca quando o balão sairia da tela (com margem de
+ * histerese), então ele acompanha ela sem jitter nem salto de lado.
+ */
+export function bubbleAnchor(
+  mascot: { x: number; y: number; width: number; height: number },
+  bubble: { width: number; height: number },
+  viewport: { width: number; height: number },
+  current: BubblePlacementLike,
+): BubbleAnchor {
+  const aboveY = mascot.y - bubble.height - BUBBLE_GAP_PX;
+  const belowY = mascot.y + mascot.height + BUBBLE_GAP_PX;
+  let vertical = current.vertical;
+  if (vertical === "above" && aboveY < BUBBLE_EDGE_PX - BUBBLE_FLIP_MARGIN_PX) {
+    vertical = "below";
+  } else if (
+    vertical === "below" &&
+    belowY + bubble.height > viewport.height - BUBBLE_EDGE_PX + BUBBLE_FLIP_MARGIN_PX
+  ) {
+    vertical = "above";
+  }
+
+  // horizontal "right": balão nasce na borda esquerda dela e cresce p/ direita.
+  const rightX = mascot.x;
+  const leftX = mascot.x + mascot.width - bubble.width;
+  let horizontal = current.horizontal;
+  if (
+    horizontal === "right" &&
+    rightX + bubble.width > viewport.width - BUBBLE_EDGE_PX + BUBBLE_FLIP_MARGIN_PX
+  ) {
+    horizontal = "left";
+  } else if (horizontal === "left" && leftX < BUBBLE_EDGE_PX - BUBBLE_FLIP_MARGIN_PX) {
+    horizontal = "right";
+  }
+
+  const rawX = horizontal === "right" ? rightX : leftX;
+  const rawY = vertical === "above" ? aboveY : belowY;
+  return {
+    x: clamp(
+      rawX,
+      BUBBLE_EDGE_PX,
+      Math.max(BUBBLE_EDGE_PX, viewport.width - bubble.width - BUBBLE_EDGE_PX),
+    ),
+    y: clamp(
+      rawY,
+      BUBBLE_EDGE_PX,
+      Math.max(BUBBLE_EDGE_PX, viewport.height - bubble.height - BUBBLE_EDGE_PX),
+    ),
+    placement: { vertical, horizontal },
+  };
+}
+
+/**
+ * Ponto de pausa da patrulha: sair parcialmente da tela é charme de
+ * passagem, mas estacionada ela mantém pelo menos `minVisibleRatio` do
+ * corpo visível (padrão 75%).
+ */
+export function clampPatrolLeft(
+  left: number,
+  mascotWidth: number,
+  viewportWidth: number,
+  minVisibleRatio = 0.75,
+): number {
+  const maxHidden = mascotWidth * (1 - clamp(minVisibleRatio, 0, 1));
+  return clamp(left, -maxHidden, viewportWidth - mascotWidth + maxHidden);
+}
