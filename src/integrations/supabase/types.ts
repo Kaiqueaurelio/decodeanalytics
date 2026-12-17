@@ -66,6 +66,51 @@ export type Database = {
         }
         Relationships: []
       }
+      art_comments: {
+        Row: {
+          art_version_id: string
+          author_id: string | null
+          author_name: string | null
+          author_type: string
+          comment: string
+          created_at: string
+          id: string
+          marker_x: number | null
+          marker_y: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          art_version_id: string
+          author_id?: string | null
+          author_name?: string | null
+          author_type: string
+          comment: string
+          created_at?: string
+          id?: string
+          marker_x?: number | null
+          marker_y?: number | null
+        }
+        Update: {
+          art_version_id?: string
+          author_id?: string | null
+          author_name?: string | null
+          author_type?: string
+          comment?: string
+          created_at?: string
+          id?: string
+          marker_x?: number | null
+          marker_y?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "art_comments_art_version_id_fkey"
+            columns: ["art_version_id"]
+            isOneToOne: false
+            referencedRelation: "art_versions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       art_proofs: {
         Row: {
           client_feedback: string | null
@@ -132,6 +177,196 @@ export type Database = {
             columns: ["order_id"]
             isOneToOne: false
             referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      art_versions: {
+        Row: {
+          client_comment: string | null
+          created_at: string
+          created_by: string | null
+          file_name: string
+          id: string
+          link_id: string
+          mime_type: string | null
+          notes: string | null
+          order_id: string
+          reviewed_at: string | null
+          size_bytes: number | null
+          status: string
+          storage_path: string
+          title: string | null
+          version_number: number
+        }
+        ComputedFields: never
+        Insert: {
+          client_comment?: string | null
+          created_at?: string
+          created_by?: string | null
+          file_name: string
+          id?: string
+          link_id: string
+          mime_type?: string | null
+          notes?: string | null
+          order_id: string
+          reviewed_at?: string | null
+          size_bytes?: number | null
+          status?: string
+          storage_path: string
+          title?: string | null
+          version_number: number
+        }
+        Update: {
+          client_comment?: string | null
+          created_at?: string
+          created_by?: string | null
+          file_name?: string
+          id?: string
+          link_id?: string
+          mime_type?: string | null
+          notes?: string | null
+          order_id?: string
+          reviewed_at?: string | null
+          size_bytes?: number | null
+          status?: string
+          storage_path?: string
+          title?: string | null
+          version_number?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "art_versions_link_id_fkey"
+            columns: ["link_id"]
+            isOneToOne: false
+            referencedRelation: "briefing_links"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "art_versions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      briefing_files: {
+        Row: {
+          briefing_id: string | null
+          category: string
+          created_at: string
+          file_name: string
+          id: string
+          link_id: string
+          mime_type: string | null
+          order_id: string | null
+          size_bytes: number | null
+          storage_path: string
+          uploaded_by: string | null
+          uploaded_by_client: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          briefing_id?: string | null
+          category?: string
+          created_at?: string
+          file_name: string
+          id?: string
+          link_id: string
+          mime_type?: string | null
+          order_id?: string | null
+          size_bytes?: number | null
+          storage_path: string
+          uploaded_by?: string | null
+          uploaded_by_client?: boolean
+        }
+        Update: {
+          briefing_id?: string | null
+          category?: string
+          created_at?: string
+          file_name?: string
+          id?: string
+          link_id?: string
+          mime_type?: string | null
+          order_id?: string | null
+          size_bytes?: number | null
+          storage_path?: string
+          uploaded_by?: string | null
+          uploaded_by_client?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "briefing_files_briefing_id_fkey"
+            columns: ["briefing_id"]
+            isOneToOne: false
+            referencedRelation: "client_briefings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "briefing_files_link_id_fkey"
+            columns: ["link_id"]
+            isOneToOne: false
+            referencedRelation: "briefing_links"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "briefing_files_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      briefing_links: {
+        Row: {
+          active: boolean
+          created_at: string
+          created_by: string | null
+          expires_at: string | null
+          id: string
+          last_accessed_at: string | null
+          order_id: string | null
+          quote_id: string | null
+          token: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string | null
+          id?: string
+          last_accessed_at?: string | null
+          order_id?: string | null
+          quote_id?: string | null
+          token?: string
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string | null
+          id?: string
+          last_accessed_at?: string | null
+          order_id?: string | null
+          quote_id?: string | null
+          token?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "briefing_links_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "briefing_links_quote_id_fkey"
+            columns: ["quote_id"]
+            isOneToOne: false
+            referencedRelation: "quotes"
             referencedColumns: ["id"]
           },
         ]
@@ -257,6 +492,77 @@ export type Database = {
             columns: ["order_id"]
             isOneToOne: false
             referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      client_briefings: {
+        Row: {
+          answers: NonNullable<Json>
+          client_name: string
+          desired_deadline: string | null
+          id: string
+          link_id: string
+          observations: string | null
+          order_id: string | null
+          product_type: string
+          quantity: number | null
+          quote_id: string | null
+          submitted_at: string
+          updated_at: string
+          whatsapp: string
+        }
+        ComputedFields: never
+        Insert: {
+          answers?: NonNullable<Json>
+          client_name: string
+          desired_deadline?: string | null
+          id?: string
+          link_id: string
+          observations?: string | null
+          order_id?: string | null
+          product_type: string
+          quantity?: number | null
+          quote_id?: string | null
+          submitted_at?: string
+          updated_at?: string
+          whatsapp: string
+        }
+        Update: {
+          answers?: NonNullable<Json>
+          client_name?: string
+          desired_deadline?: string | null
+          id?: string
+          link_id?: string
+          observations?: string | null
+          order_id?: string | null
+          product_type?: string
+          quantity?: number | null
+          quote_id?: string | null
+          submitted_at?: string
+          updated_at?: string
+          whatsapp?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_briefings_link_id_fkey"
+            columns: ["link_id"]
+            isOneToOne: true
+            referencedRelation: "briefing_links"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_briefings_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_briefings_quote_id_fkey"
+            columns: ["quote_id"]
+            isOneToOne: false
+            referencedRelation: "quotes"
             referencedColumns: ["id"]
           },
         ]
@@ -1395,6 +1701,7 @@ export type Database = {
         Args: { p_month: number; p_year: number }
         Returns: Json
       }
+      get_public_briefing: { Args: { _token: string }; Returns: Json }
       get_public_service_contract: {
         Args: { p_token_hash: string }
         Returns: Json
@@ -1407,6 +1714,7 @@ export type Database = {
         Returns: boolean
       }
       is_admin: { Args: { _user_id: string }; Returns: boolean }
+      is_valid_briefing_token: { Args: { _token: string }; Returns: boolean }
       replace_order_items: {
         Args: { _items: Json; _order_id: string }
         Returns: undefined
@@ -1419,6 +1727,21 @@ export type Database = {
           p_token_hash: string
         }
         Returns: boolean
+      }
+      review_public_art: {
+        Args: {
+          _comment?: string
+          _decision: string
+          _marker_x?: number
+          _marker_y?: number
+          _token: string
+          _version_id: string
+        }
+        Returns: undefined
+      }
+      submit_public_briefing: {
+        Args: { _files?: Json; _payload: Json; _token: string }
+        Returns: string
       }
     }
     Enums: {

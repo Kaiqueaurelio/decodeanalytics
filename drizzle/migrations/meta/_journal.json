@@ -64,6 +64,13 @@
       "when": 1797471136860,
       "tag": "0008_apply_pending_20260611180000_production_tracking",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797471230923,
+      "tag": "0009_apply_20260612103000_without_bucket_writes",
+      "breakpoints": true
     }
   ]
 }
