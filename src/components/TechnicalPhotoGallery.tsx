@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { photoCategories, type TechnicalData, type TechnicalPhoto } from "@/lib/technical-order";
+import { confirmAction } from "@/components/confirm-dialog";
 
 export function TechnicalPhotoGallery({
   value,
@@ -207,8 +208,8 @@ export function TechnicalPhotoGallery({
               variant="ghost"
               size="sm"
               disabled={busy}
-              onClick={() => {
-                if (window.confirm("Remover esta foto da ordem?"))
+              onClick={async () => {
+                if (await confirmAction("Remover esta foto da ordem?"))
                   onChange({ ...value, photos: value.photos.filter((p) => p.id !== photo.id) });
               }}
             >

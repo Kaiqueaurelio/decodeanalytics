@@ -18,6 +18,7 @@ import { Trash2, Send, UserCircle2, Clock } from "lucide-react";
 import { toast } from "sonner";
 import { brl, fmtDate, fmtDateTime, PRODUCTION_STATUS_LABEL } from "@/lib/format";
 import type { Database, Tables } from "@/integrations/supabase/types";
+import { confirmAction } from "@/components/confirm-dialog";
 
 type ProductionStatus = Database["public"]["Enums"]["production_status"];
 type ProductionOrder = Tables<"orders"> & {
@@ -112,9 +113,10 @@ export function ProductionDetail({
   }
 
   async function delUpdate(id: string) {
-    if (!confirm("Excluir esta atualização?")) return;
-    const { error } = await db.from("production_updates").delete().eq("id", id);
+    if (!(await confirmAction("Excluir esta atualização?"))) return;
+    const { data: deleted, error } = await db.from("production_updates").delete().eq("id", id).select("id");
     if (error) return toast.error(error.message);
+    if (!deleted?.length) return toast.error("Nada foi excluído: atualização não encontrada ou sem permissão.");
     load();
   }
 

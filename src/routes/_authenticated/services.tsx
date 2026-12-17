@@ -39,6 +39,7 @@ import {
   Layers,
 } from "lucide-react";
 import { brl, SERVICE_CATEGORIES } from "@/lib/format";
+import { confirmAction } from "@/components/confirm-dialog";
 
 export const Route = createFileRoute("/_authenticated/services")({ component: ServicesPage });
 
@@ -121,9 +122,10 @@ function ServicesPage() {
   }
 
   async function remove(id: string) {
-    if (!confirm("Excluir serviço?")) return;
-    const { error } = await supabase.from("services").delete().eq("id", id);
+    if (!(await confirmAction("Excluir serviço?"))) return;
+    const { data: deleted, error } = await supabase.from("services").delete().eq("id", id).select("id");
     if (error) return toast.error(error.message);
+    if (!deleted?.length) return toast.error("Nada foi excluído: serviço não encontrado ou sem permissão.");
     qc.invalidateQueries({ queryKey: ["services"] });
   }
 

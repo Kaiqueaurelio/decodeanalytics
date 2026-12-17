@@ -23,6 +23,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { BRIEFING_ACCEPT, isAllowedBriefingFile, safeFileName } from "@/lib/briefing";
+import { confirmAction } from "@/components/confirm-dialog";
 
 export function BriefingCenter({ order, onChanged }: { order: any; onChanged: () => void }) {
   const db = supabase as any;
@@ -166,10 +167,11 @@ export function BriefingCenter({ order, onChanged }: { order: any; onChanged: ()
   }
 
   async function removeFile(file: any) {
-    if (!confirm(`Excluir ${file.file_name}?`)) return;
+    if (!(await confirmAction(`Excluir ${file.file_name}?`))) return;
     await supabase.storage.from("briefing-files").remove([file.storage_path]);
-    const { error } = await db.from("briefing_files").delete().eq("id", file.id);
+    const { data: deleted, error } = await db.from("briefing_files").delete().eq("id", file.id).select("id");
     if (error) return toast.error(error.message);
+    if (!deleted?.length) return toast.error("Nada foi excluído: arquivo não encontrado ou sem permissão.");
     load();
   }
 

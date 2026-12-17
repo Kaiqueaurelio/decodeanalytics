@@ -40,6 +40,7 @@ import {
   Download,
   Loader2,
 } from "lucide-react";
+import { promptFields } from "@/components/confirm-dialog";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -606,19 +607,29 @@ function PDVPage() {
 
   async function editEntry(entry: CashEntry) {
     if (!entry?.id) return;
-    const rawAmount = prompt(
-      `Novo valor para "${entry.description || entry.category || "lançamento"}" (ex.: 1.234,56):`,
-      String(entry.amount ?? ""),
-    );
-    if (rawAmount === null) return;
-    const amount = parseMoneyBR(rawAmount);
+    const edited = await promptFields({
+      title: `Editar lançamento "${entry.description || entry.category || "lançamento"}"`,
+      fields: [
+        {
+          name: "amount",
+          label: "Novo valor (ex.: 1.234,56)",
+          initial: String(entry.amount ?? ""),
+          inputMode: "decimal",
+        },
+        { name: "description", label: "Descrição", initial: entry.description || "" },
+      ],
+    });
+    if (!edited) return;
+    const amount = parseMoneyBR(edited.amount);
     if (amount == null || amount < 0) return toast.error("Valor inválido");
-    const description = prompt("Descrição:", entry.description || "") ?? entry.description;
-    const { error } = await supabase
+    const description = edited.description || entry.description;
+    const { data: updated, error } = await supabase
       .from("cash_entries")
       .update({ amount, description })
-      .eq("id", entry.id);
+      .eq("id", entry.id)
+      .select("id");
     if (error) return toast.error(error.message);
+    if (!updated?.length) return toast.error("Nada foi atualizado: lançamento não encontrado.");
     toast.success("Lançamento atualizado");
     qc.invalidateQueries({ queryKey: ["pdv_cash_entries_today"] });
     qc.invalidateQueries({ queryKey: ["cash_entries"] });

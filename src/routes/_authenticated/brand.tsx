@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { LoaderCircle, Palette, Save } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -61,8 +61,12 @@ function BrandSettingsPage() {
       return data as unknown as Brand | null;
     },
   });
+  // Inicializa uma vez por registro: refetch em segundo plano não pode
+  // apagar o que está sendo digitado (mesmo defeito da chave Pix).
+  const initializedIdRef = useRef<string | null>(null);
   useEffect(() => {
-    if (data)
+    if (data?.id && initializedIdRef.current !== data.id) {
+      initializedIdRef.current = data.id;
       setForm({
         id: data.id,
         name: data.name || defaults.name,
@@ -74,6 +78,7 @@ function BrandSettingsPage() {
         brand_secondary: data.brand_secondary || defaults.brand_secondary,
         brand_accent: data.brand_accent || defaults.brand_accent,
       });
+    }
   }, [data]);
   if (authLoading || isLoading)
     return (

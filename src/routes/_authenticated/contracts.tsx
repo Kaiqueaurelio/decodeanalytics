@@ -41,6 +41,7 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { confirmAction } from "@/components/confirm-dialog";
 
 export const Route = createFileRoute("/_authenticated/contracts")({ component: ContractsPage });
 
@@ -358,7 +359,7 @@ function ContractsPage() {
     );
   }
   async function activateContract(item: ContractRow) {
-    if (!confirm(`Confirmar ativação direta do contrato #${item.number}?`)) return;
+    if (!(await confirmAction(`Confirmar ativação direta do contrato #${item.number}?`))) return;
     const { error } = await supabase
       .from("service_contracts")
       .update({
@@ -383,7 +384,7 @@ function ContractsPage() {
     await qc.invalidateQueries({ queryKey: ["service-contracts"] });
   }
   async function terminateContract(item: ContractRow) {
-    if (!confirm(`Encerrar em definitivo o contrato #${item.number}?`)) return;
+    if (!(await confirmAction(`Encerrar em definitivo o contrato #${item.number}?`))) return;
     const { error } = await supabase
       .from("service_contracts")
       .update({ status: "encerrado" })

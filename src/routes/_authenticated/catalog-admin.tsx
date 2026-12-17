@@ -24,6 +24,7 @@ import { catalogSlug, missingCatalogItems } from "@/lib/catalog-seed";
 import { loadFinanceConfig, saveFinanceConfig, type FinanceConfig } from "@/lib/finance-store";
 import { brl } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { confirmAction } from "@/components/confirm-dialog";
 
 export const Route = createFileRoute("/_authenticated/catalog-admin")({
   component: CatalogAdminPage,
@@ -385,9 +386,10 @@ function CatalogAdminPage() {
       return;
     }
     if (
-      !confirm(
+      !(await confirmAction(
         `Importar ${missingSeed.length} item(ns) que faltam do catálogo da Decode? Preços e itens existentes não são alterados.`,
-      )
+        "Importar",
+      ))
     ) {
       return;
     }

@@ -41,6 +41,7 @@ import {
   Check,
   ShieldCheck,
 } from "lucide-react";
+import { confirmAction } from "@/components/confirm-dialog";
 
 export const Route = createFileRoute("/_authenticated/subscriptions")({
   component: SubscriptionsPage,
@@ -293,7 +294,7 @@ export function SubscriptionsPage() {
 
   // Baixa rápida de fatura recebida
   async function markAsPaid(rec: ReceivableRow) {
-    if (!confirm(`Confirmar recebimento de ${brl(rec.amount)} para ${rec.clients?.name}?`)) return;
+    if (!(await confirmAction(`Confirmar recebimento de ${brl(rec.amount)} para ${rec.clients?.name}?`))) return;
 
     const settleRpc = supabase.rpc.bind(supabase) as unknown as SettleReceivableRpc;
     const { error } = await settleRpc("settle_receivable_and_cash", {

@@ -29,6 +29,7 @@ import { brl, fmtDate, QUOTE_STATUS_LABEL } from "@/lib/format";
 import { generateQuotePDF } from "@/lib/pdf";
 import { OrderEditor } from "@/components/OrderEditor";
 import type { Database, Tables } from "@/integrations/supabase/types";
+import { confirmAction } from "@/components/confirm-dialog";
 
 export const Route = createFileRoute("/_authenticated/quotes")({ component: QuotesPage });
 
@@ -111,9 +112,10 @@ function QuotesPage() {
   });
 
   async function remove(id: string, n: number) {
-    if (!confirm(`Excluir orçamento #${n}?`)) return;
-    const { error } = await supabase.from("quotes").delete().eq("id", id);
+    if (!(await confirmAction(`Excluir orçamento #${n}?`))) return;
+    const { data: deleted, error } = await supabase.from("quotes").delete().eq("id", id).select("id");
     if (error) return toast.error(error.message);
+    if (!deleted?.length) return toast.error("Nada foi excluído: orçamento não encontrado ou sem permissão.");
     qc.invalidateQueries({ queryKey: ["quotes"] });
   }
   async function printQuote(id: string) {

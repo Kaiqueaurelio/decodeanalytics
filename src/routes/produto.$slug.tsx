@@ -273,13 +273,13 @@ function BuyBox({ product }: { product: StoreProduct }) {
 
       <div className="rounded-[var(--store-radius-lg)] bg-[var(--store-surface-soft)] p-4">
         <p className="text-[10px] font-bold uppercase tracking-wide text-[var(--store-text-light)]">
-          {showPrices ? "Preço unitário" : "Valor"}
+          {showPrices && Number(product.base_price) > 0 ? "Preço unitário" : "Valor"}
         </p>
         <p className="text-3xl font-extrabold leading-tight text-[var(--store-primary)]">
-          {showPrices ? brl(product.base_price) : "Sob consulta"}
+          {showPrices && Number(product.base_price) > 0 ? brl(product.base_price) : "Sob consulta"}
         </p>
         <p className="text-xs text-[var(--store-text-muted)]">
-          {showPrices
+          {showPrices && Number(product.base_price) > 0
             ? `${product.unit ? `por ${product.unit}` : ""}${product.min_quantity ? ` · mínimo ${product.min_quantity}` : ""}`
             : `Peça seu orçamento no WhatsApp${product.min_quantity ? ` · mínimo ${product.min_quantity}` : ""}`}
         </p>

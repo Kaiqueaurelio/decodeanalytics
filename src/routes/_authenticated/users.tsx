@@ -19,6 +19,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { adminDeleteUsersAccount } from "@/lib/api/users.functions";
+import { confirmAction } from "@/components/confirm-dialog";
 
 // `delete_user_account` is not present in the generated Supabase types
 // (Database["public"]["Functions"]), so its RPC signature is declared locally.
@@ -332,8 +333,8 @@ function UsersPage() {
                       variant="outline"
                       className="h-8 text-xs"
                       disabled={!row.isActive || isActionPending}
-                      onClick={() => {
-                        if (confirm(`Revogar o acesso de ${row.email}?`)) revoke.mutate(row);
+                      onClick={async () => {
+                        if (await confirmAction(`Revogar o acesso de ${row.email}?`)) revoke.mutate(row);
                       }}
                     >
                       <UserX className="mr-1 h-3.5 w-3.5" /> Revogar
@@ -489,8 +490,8 @@ function UsersPage() {
                             variant="outline"
                             title="Remove os cargos e impede o acesso ao sistema"
                             disabled={self || !row.isActive || isActionPending}
-                            onClick={() => {
-                              if (confirm(`Revogar o acesso de ${row.email}?`)) revoke.mutate(row);
+                            onClick={async () => {
+                              if (await confirmAction(`Revogar o acesso de ${row.email}?`)) revoke.mutate(row);
                             }}
                           >
                             <UserX className="mr-1 h-4 w-4" /> Revogar

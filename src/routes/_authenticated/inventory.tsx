@@ -39,6 +39,7 @@ import { brl } from "@/lib/format";
 import { normalizeSearchText } from "@/lib/finance";
 import { cn } from "@/lib/utils";
 import type { PostgrestError } from "@supabase/supabase-js";
+import { confirmAction } from "@/components/confirm-dialog";
 
 export const Route = createFileRoute("/_authenticated/inventory")({
   component: InventoryPage,
@@ -130,6 +131,9 @@ type InventoryMovementInsert = Omit<InventoryMovement, "id" | "created_at" | "in
 // tipado com as linhas acima, só com os métodos usados nesta tela.
 interface InventoryFilter extends PromiseLike<{ error: PostgrestError | null }> {
   eq(column: string, value: string): InventoryFilter;
+  select(
+    columns: string,
+  ): PromiseLike<{ data: Array<{ id: string }> | null; error: PostgrestError | null }>;
 }
 interface InventorySelect<Row> extends PromiseLike<{
   data: Row[] | null;
@@ -329,9 +333,10 @@ function InventoryPage() {
   }
 
   async function deleteItem(item: InventoryItem) {
-    if (!confirm(`Excluir "${item.name}" do estoque?`)) return;
-    const { error } = await inventoryItemsTable().delete().eq("id", item.id);
+    if (!(await confirmAction(`Excluir "${item.name}" do estoque?`))) return;
+    const { data: deleted, error } = await inventoryItemsTable().delete().eq("id", item.id).select("id");
     if (error) return toast.error(error.message);
+    if (!deleted?.length) return toast.error("Nada foi excluído: item não encontrado ou sem permissão.");
     toast.success("Item removido do estoque.");
     qc.invalidateQueries({ queryKey: ["inventory_items"] });
     qc.invalidateQueries({ queryKey: ["inventory_movements"] });

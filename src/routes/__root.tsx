@@ -20,6 +20,7 @@ import { installAnalytics } from "@/lib/analytics";
 import { initPerformanceMonitoring } from "@/lib/performanceMonitoring";
 import { SafeAreaDebug } from "@/components/SafeAreaDebug";
 import { CookieConsentBanner } from "@/components/CookieConsentBanner";
+import { ConfirmDialogHost } from "@/components/confirm-dialog";
 import { captureReferralFromUrl } from "@/lib/referral";
 
 function NotFoundComponent() {
@@ -191,6 +192,7 @@ function RootComponent() {
             <Outlet />
             <Toaster richColors position="top-right" />
             <CookieConsentBanner />
+            <ConfirmDialogHost />
             <SafeAreaDebug />
           </CartProvider>
         </AuthProvider>
