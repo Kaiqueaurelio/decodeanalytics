@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  paidAmountMatches,
+  receivableCents,
   sanitizedUpstreamCode,
+  stripePaidCents,
+  sumupPaidCents,
   settleAsAdmin,
   settleErrorDetail,
   validRedirectUrl,
@@ -81,5 +85,28 @@ describe("settleAsAdmin", () => {
     await expect(
       settleAsAdmin(fakeClient as never, "00000000-0000-0000-0000-000000000001", "sumup"),
     ).resolves.toBeNull();
+  });
+});
+
+describe("valor pago x valor da conta (furo do preço no navegador)", () => {
+  it("Stripe: só BRL e centavos inteiros", () => {
+    expect(stripePaidCents({ currency: "brl", amount_total: 3700 })).toBe(3700);
+    expect(stripePaidCents({ currency: "usd", amount_total: 3700 })).toBeNull();
+    expect(stripePaidCents({ currency: "brl", amount_total: 37.5 })).toBeNull();
+    expect(stripePaidCents({ currency: "brl" })).toBeNull();
+    expect(stripePaidCents(null)).toBeNull();
+  });
+  it("SumUp: só BRL, reais viram centavos", () => {
+    expect(sumupPaidCents({ currency: "BRL", amount: 37 })).toBe(3700);
+    expect(sumupPaidCents({ currency: "EUR", amount: 37 })).toBeNull();
+    expect(sumupPaidCents({ currency: "BRL", amount: "abc" })).toBeNull();
+  });
+  it("baixa só com igualdade exata; adulterar pra R$ 1 não baixa R$ 37", () => {
+    expect(paidAmountMatches(3700, receivableCents(37))).toBe(true);
+    expect(paidAmountMatches(100, receivableCents(37))).toBe(false);
+    expect(paidAmountMatches(null, 3700)).toBe(false);
+    expect(paidAmountMatches(3700, null)).toBe(false);
+    expect(receivableCents("37,00")).toBe(3700);
+    expect(receivableCents(0)).toBeNull();
   });
 });

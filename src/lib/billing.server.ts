@@ -410,3 +410,107 @@ export async function verifyStripeSignature(
   const expected = [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, "0")).join("");
   return signatures.some((sig) => timingSafeEqual(sig, expected));
 }
+
+// ------------------------------------------- valor pago x valor da conta ---
+// Furo clássico (Reel 17/12/2026): confiar no preço do navegador ou baixar
+// sem conferir quanto realmente entrou. A cobrança nasce do valor do banco
+// (receivable.amount, admin-only) e a baixa só acontece se o valor pago no
+// provedor, reconsultado no servidor, bater centavo a centavo com a conta.
+
+/** Centavos pagos numa sessão Stripe (só BRL); inválido/outra moeda = null. */
+export function stripePaidCents(session: unknown): number | null {
+  if (!session || typeof session !== "object") return null;
+  const s = session as Record<string, unknown>;
+  if (String(s.currency ?? "").toLowerCase() !== "brl") return null;
+  const cents = Number(s.amount_total);
+  return Number.isInteger(cents) && cents > 0 ? cents : null;
+}
+
+/** Centavos pagos num checkout SumUp (só BRL); inválido/outra moeda = null. */
+export function sumupPaidCents(checkout: unknown): number | null {
+  if (!checkout || typeof checkout !== "object") return null;
+  const c = checkout as Record<string, unknown>;
+  if (String(c.currency ?? "").toUpperCase() !== "BRL") return null;
+  const amount = Number(c.amount);
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  return Math.round(amount * 100);
+}
+
+export function receivableCents(amount: unknown): number | null {
+  const n = typeof amount === "string" ? Number(amount.replace(",", ".")) : Number(amount);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return Math.round(n * 100);
+}
+
+/** Baixa só com igualdade exata; qualquer dúvida (null) não baixa. */
+export function paidAmountMatches(paidCents: number | null, expectedCents: number | null): boolean {
+  return paidCents !== null && expectedCents !== null && paidCents === expectedCents;
+}
+
+/** Valor esperado via RPC com segredo do webhook; sem segredo = null. */
+export async function expectedAmountCentsAsWebhook(receivableId: string): Promise<number | null> {
+  const secret = process.env.BILLING_WEBHOOK_SECRET;
+  const client = anonSupabaseClient();
+  if (!secret || !client) return null;
+  const rpc = client.rpc.bind(client) as unknown as (
+    fn: string,
+    args: Record<string, unknown>,
+  ) => Promise<{ data: unknown; error: unknown }>;
+  try {
+    const { data, error } = await rpc("billing_receivable_amount_cents", {
+      p_receivable_id: receivableId,
+      p_webhook_secret: secret,
+    });
+    if (error) return null;
+    const cents = Number(data);
+    return Number.isInteger(cents) && cents > 0 ? cents : null;
+  } catch {
+    return null;
+  }
+}
+
+type UnsettleRpc = (
+  fn: "unsettle_receivable_refund",
+  args: { p_receivable_id: string; p_payment_method: string; p_webhook_secret?: string },
+) => Promise<{ error: { code?: string; message?: string } | null }>;
+
+/** Reembolso confirmado desfaz a baixa (conta volta a pendente + estorno). */
+export async function unsettleAsWebhook(
+  receivableId: string,
+  paymentMethod: string,
+): Promise<{ ok: true } | { ok: false; status: number; body: Record<string, unknown> }> {
+  const secret = process.env.BILLING_WEBHOOK_SECRET;
+  const client = anonSupabaseClient();
+  if (!secret || !client)
+    return { ok: false, status: 503, body: { code: "BILLING_NOT_CONFIGURED" } };
+  const rpc = client.rpc.bind(client) as unknown as UnsettleRpc;
+  try {
+    const { error } = await rpc("unsettle_receivable_refund", {
+      p_receivable_id: receivableId,
+      p_payment_method: paymentMethod,
+      p_webhook_secret: secret,
+    });
+    if (error)
+      return { ok: false, status: 500, body: { code: "UNSETTLE_FAILED", detail: settleErrorDetail(error) } };
+  } catch {
+    return { ok: false, status: 500, body: { code: "UNSETTLE_FAILED" } };
+  }
+  return { ok: true };
+}
+
+export async function unsettleAsAdmin(
+  client: SupabaseClient,
+  receivableId: string,
+  paymentMethod: string,
+): Promise<{ code?: string; message?: string } | null> {
+  const rpc = client.rpc.bind(client) as unknown as UnsettleRpc;
+  try {
+    const { error } = await rpc("unsettle_receivable_refund", {
+      p_receivable_id: receivableId,
+      p_payment_method: paymentMethod,
+    });
+    return error;
+  } catch {
+    return { code: "UNSETTLE_EXCEPTION", message: "Exceção ao estornar a cobrança." };
+  }
+}

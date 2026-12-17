@@ -3,12 +3,16 @@ import {
   billingJson,
   fetchSumUpCheckout,
   loadReceivable,
+  paidAmountMatches,
+  receivableCents,
   requireBillingAdmin,
   saveChargeRecord,
   settleAsAdmin,
   settleErrorDetail,
   siteUrl,
   sumupFetch,
+  sumupPaidCents,
+  unsettleAsAdmin,
   upstreamFailure,
   validRedirectUrl,
 } from "@/lib/billing.server";
@@ -62,6 +66,11 @@ export const Route = createFileRoute("/api/billing/sumup-checkout")({
               502,
             );
           const checkout = result.checkout;
+          if (String(checkout.status ?? "").toUpperCase() === "REFUNDED") {
+            const rid = receivableIdFromReference(checkout.checkout_reference);
+            if (rid) await unsettleAsAdmin(client, rid, "sumup");
+            return billingJson({ status: checkout.status, paid: false, settled: false, refunded: true });
+          }
           const paid = isSumUpPaid(checkout.status);
           let settled = false;
           if (paid) {
@@ -70,6 +79,12 @@ export const Route = createFileRoute("/api/billing/sumup-checkout")({
               return billingJson(
                 { code: "UNKNOWN_REFERENCE", error: "Referência da cobrança desconhecida." },
                 400,
+              );
+            const receivable = await loadReceivable(client, receivableId);
+            if (!paidAmountMatches(sumupPaidCents(checkout), receivableCents(receivable?.amount)))
+              return billingJson(
+                { code: "AMOUNT_MISMATCH", error: "Valor pago difere do valor da conta; baixa não feita.", paid, settled: false },
+                409,
               );
             const error = await settleAsAdmin(client, receivableId, "sumup");
             if (error) {

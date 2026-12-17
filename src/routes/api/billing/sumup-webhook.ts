@@ -1,5 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { billingJson, fetchSumUpCheckout, settleAsWebhook } from "@/lib/billing.server";
+import {
+  billingJson,
+  expectedAmountCentsAsWebhook,
+  fetchSumUpCheckout,
+  paidAmountMatches,
+  settleAsWebhook,
+  sumupPaidCents,
+  unsettleAsWebhook,
+} from "@/lib/billing.server";
 import { isSumUpPaid, parseSumUpWebhook, receivableIdFromReference } from "@/lib/sumup";
 
 // SumUp webhook (return_url do checkout), sem JWT, na Vercel. O payload
@@ -23,12 +31,23 @@ export const Route = createFileRoute("/api/billing/sumup-webhook")({
         const result = await fetchSumUpCheckout(webhook.checkoutId, apiKey);
         if (!result.ok) return billingJson({ ...result.failure, settled: false }, 502);
         const checkout = result.checkout;
+        if (String(checkout.status ?? "").toUpperCase() === "REFUNDED") {
+          const rid = receivableIdFromReference(checkout.checkout_reference);
+          if (!rid) return billingJson({ status: checkout.status, settled: false, refunded: false });
+          const unsettled = await unsettleAsWebhook(rid, "sumup");
+          if (!unsettled.ok)
+            return billingJson({ status: checkout.status, ...unsettled.body }, unsettled.status);
+          return billingJson({ status: checkout.status, settled: false, refunded: true });
+        }
         if (!isSumUpPaid(checkout.status))
           return billingJson({ status: checkout.status, settled: false });
 
         const receivableId = receivableIdFromReference(checkout.checkout_reference);
         if (!receivableId)
           return billingJson({ code: "UNKNOWN_REFERENCE", error: "Referência desconhecida." }, 400);
+        const expected = await expectedAmountCentsAsWebhook(receivableId);
+        if (!paidAmountMatches(sumupPaidCents(checkout), expected))
+          return billingJson({ status: checkout.status, settled: false, code: "AMOUNT_MISMATCH" }, 409);
 
         const settled = await settleAsWebhook(receivableId, "sumup");
         if (!settled.ok)

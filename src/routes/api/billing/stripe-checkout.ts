@@ -5,8 +5,11 @@ import {
   loadReceivable,
   requireBillingAdmin,
   saveChargeRecord,
+  paidAmountMatches,
+  receivableCents,
   settleAsAdmin,
   siteUrl,
+  stripePaidCents,
   stripeFetch,
 } from "@/lib/billing.server";
 import { amountToCents, isStripePaid, isValidReceivableId } from "@/lib/stripe";
@@ -57,6 +60,12 @@ export const Route = createFileRoute("/api/billing/stripe-checkout")({
                 ? (session.client_reference_id as string)
                 : null;
             if (receivableId) {
+              const receivable = await loadReceivable(client, receivableId);
+              if (!paidAmountMatches(stripePaidCents(session), receivableCents(receivable?.amount)))
+                return billingJson(
+                  { code: "AMOUNT_MISMATCH", error: "Valor pago difere do valor da conta; baixa não feita.", paid, settled: false },
+                  409,
+                );
               const error = await settleAsAdmin(client, receivableId, "stripe");
               settled = !error;
             }
@@ -143,6 +152,7 @@ export const Route = createFileRoute("/api/billing/stripe-checkout")({
           form.set("mode", "payment");
           form.set("client_reference_id", receivable!.id);
           form.set("metadata[receivable_id]", receivable!.id);
+          form.set("payment_intent_data[metadata][receivable_id]", receivable!.id);
           form.set("success_url", `${base}/receivables?stripe=ok`);
           form.set("cancel_url", `${base}/receivables?stripe=cancelado`);
           form.set("expires_at", String(Math.floor(Date.now() / 1000) + 23 * 60 * 60));
