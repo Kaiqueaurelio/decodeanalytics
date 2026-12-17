@@ -71,6 +71,7 @@ import { PdvCalculator } from "@/components/pdv/PdvCalculator";
 import { FinanceAreaTabs } from "@/components/finance/AreaTabs";
 import { NumericKeypad, type KeypadMode } from "@/components/finance/NumericKeypad";
 import { ReceiptDialog } from "@/components/finance/ReceiptDialog";
+import { ChargeFlowDialogs, type ChargeTarget } from "@/components/billing/ChargeFlow";
 import {
   addDaysIso,
   boxOf,
@@ -336,7 +337,9 @@ function PDVPage() {
     title: string;
     text: string;
     whatsapp?: string | null;
+    chargeTarget?: ChargeTarget | null;
   } | null>(null);
+  const [pdvChargeTarget, setPdvChargeTarget] = useState<ChargeTarget | null>(null);
   const [showQuote, setShowQuote] = useState(false);
   const [quoteValidityDays, setQuoteValidityDays] = useState("7");
   const [lastQuote, setLastQuote] = useState<{ id: string; number: number } | null>(null);
@@ -444,19 +447,17 @@ function PDVPage() {
         rows.push(...(data ?? []));
         if (!data || data.length < PAGE) break;
       }
-      return rows.map(
-        (s): PdvProduct => ({
-          id: s.id,
-          serviceId: s.id,
-          slug: s.slug,
-          active: s.active,
-          name: s.name,
-          category: s.category || "Sem categoria",
-          price: Number(s.base_price || 0),
-          detail: s.short_description || s.description || "",
-          imageUrl: resolveProductImage(s.image_url, s.category, s.slug ?? s.id ?? s.name),
-        }),
-      );
+      return rows.map((s): PdvProduct => ({
+        id: s.id,
+        serviceId: s.id,
+        slug: s.slug,
+        active: s.active,
+        name: s.name,
+        category: s.category || "Sem categoria",
+        price: Number(s.base_price || 0),
+        detail: s.short_description || s.description || "",
+        imageUrl: resolveProductImage(s.image_url, s.category, s.slug ?? s.id ?? s.name),
+      }));
     },
   });
 
@@ -1614,6 +1615,7 @@ function PDVPage() {
           throw itemsError;
         }
 
+        let fiadoReceivableId: string | null = null;
         if (isFiado) {
           // O trigger sync_order_receivable_after já cria o recebível do pedido;
           // atualiza vencimento/forma em vez de duplicar.
@@ -1623,6 +1625,7 @@ function PDVPage() {
             .eq("order_id", order.id)
             .limit(1)
             .maybeSingle();
+          fiadoReceivableId = existingReceivable?.id ?? null;
           const receivablePayload = {
             client_id: client.id,
             order_id: order.id,
@@ -1632,12 +1635,22 @@ function PDVPage() {
             payment_method: "Fiado",
             notes: `Fiado da venda PDV nº ${order.number}`,
           };
-          const { error: receivableError } = existingReceivable
-            ? await supabase
-                .from("receivables")
-                .update(receivablePayload)
-                .eq("id", existingReceivable.id)
-            : await supabase.from("receivables").insert(receivablePayload);
+          let receivableError: { message: string } | null = null;
+          if (existingReceivable) {
+            const res = await supabase
+              .from("receivables")
+              .update(receivablePayload)
+              .eq("id", existingReceivable.id);
+            receivableError = res.error;
+          } else {
+            const res = await supabase
+              .from("receivables")
+              .insert(receivablePayload)
+              .select("id")
+              .single();
+            receivableError = res.error;
+            fiadoReceivableId = res.data?.id ?? null;
+          }
           if (receivableError) {
             await supabase.from("order_items").delete().eq("order_id", order.id);
             await supabase.from("orders").delete().eq("id", order.id);
@@ -1693,6 +1706,16 @@ function PDVPage() {
             companyName: companyInfo.name,
           }),
           whatsapp: client.whatsapp || clientWhatsapp,
+          chargeTarget:
+            isFiado && fiadoReceivableId
+              ? {
+                  receivableId: fiadoReceivableId,
+                  amount: total,
+                  clientName: client.name,
+                  orderNumber: order.number,
+                  whatsapp: client.whatsapp || clientWhatsapp || null,
+                }
+              : null,
         });
       }
 
@@ -3488,9 +3511,18 @@ function PDVPage() {
           title={receipt.title}
           text={receipt.text}
           whatsapp={receipt.whatsapp}
+          onCharge={
+            receipt.chargeTarget
+              ? () => {
+                  setPdvChargeTarget(receipt.chargeTarget ?? null);
+                  setReceipt(null);
+                }
+              : undefined
+          }
           onClose={() => setReceipt(null)}
         />
       )}
+      <ChargeFlowDialogs target={pdvChargeTarget} onClose={() => setPdvChargeTarget(null)} />
       <Dialog open={showQuote} onOpenChange={setShowQuote}>
         <DialogContent className="max-w-md rounded-3xl">
           <DialogHeader>

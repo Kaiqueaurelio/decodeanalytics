@@ -1,4 +1,4 @@
-import { Copy, MessageCircle, Share2 } from "lucide-react";
+import { Copy, MessageCircle, Share2, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { whatsappLink } from "@/lib/finance";
@@ -16,11 +16,20 @@ interface ReceiptDialogProps {
   text: string;
   /** WhatsApp do cliente (só dígitos ou formatado); sem ele, abre o compartilhamento genérico. */
   whatsapp?: string | null;
+  /** Venda ainda não paga: oferece cobrar sem sair do PDV. */
+  onCharge?: () => void;
   onClose: () => void;
 }
 
 /** Recibo/orçamento em texto pronto para copiar ou enviar no WhatsApp. */
-export function ReceiptDialog({ open, title, text, whatsapp, onClose }: ReceiptDialogProps) {
+export function ReceiptDialog({
+  open,
+  title,
+  text,
+  whatsapp,
+  onCharge,
+  onClose,
+}: ReceiptDialogProps) {
   async function copy() {
     try {
       await navigator.clipboard.writeText(text);
@@ -53,6 +62,11 @@ export function ReceiptDialog({ open, title, text, whatsapp, onClose }: ReceiptD
         <pre className="max-h-[50vh] overflow-y-auto whitespace-pre-wrap rounded-2xl bg-slate-50 p-4 font-sans text-sm leading-relaxed text-slate-800">
           {text}
         </pre>
+        {onCharge && (
+          <Button type="button" className="h-11 w-full rounded-xl font-black" onClick={onCharge}>
+            <Wallet className="mr-1.5 h-4 w-4" /> Cobrar agora (Pix/cartão)
+          </Button>
+        )}
         <DialogFooter className="grid grid-cols-3 gap-2 sm:grid-cols-3">
           <Button
             type="button"

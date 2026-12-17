@@ -35,6 +35,7 @@ import { Route as AuthenticatedEllaSandboxRouteImport } from './routes/_authenti
 import { Route as AuthenticatedEllaTrainingRouteImport } from './routes/_authenticated/ella-training'
 import { Route as AuthenticatedInventoryRouteImport } from './routes/_authenticated/inventory'
 import { Route as AuthenticatedOrdersRouteImport } from './routes/_authenticated/orders'
+import { Route as AuthenticatedPagamentosRouteImport } from './routes/_authenticated/pagamentos'
 import { Route as AuthenticatedPdvRouteImport } from './routes/_authenticated/pdv'
 import { Route as AuthenticatedProductionRouteImport } from './routes/_authenticated/production'
 import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticated/profile'
@@ -188,6 +189,11 @@ const AuthenticatedOrdersRoute = AuthenticatedOrdersRouteImport.update({
   path: '/orders',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedPagamentosRoute = AuthenticatedPagamentosRouteImport.update({
+  id: '/pagamentos',
+  path: '/pagamentos',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedPdvRoute = AuthenticatedPdvRouteImport.update({
   id: '/pdv',
   path: '/pdv',
@@ -319,6 +325,7 @@ export interface FileRoutesByFullPath {
   '/ella-training': typeof AuthenticatedEllaTrainingRoute
   '/inventory': typeof AuthenticatedInventoryRoute
   '/orders': typeof AuthenticatedOrdersRoute
+  '/pagamentos': typeof AuthenticatedPagamentosRoute
   '/pdv': typeof AuthenticatedPdvRoute
   '/production': typeof AuthenticatedProductionRoute
   '/profile': typeof AuthenticatedProfileRoute
@@ -366,6 +373,7 @@ export interface FileRoutesByTo {
   '/ella-training': typeof AuthenticatedEllaTrainingRoute
   '/inventory': typeof AuthenticatedInventoryRoute
   '/orders': typeof AuthenticatedOrdersRoute
+  '/pagamentos': typeof AuthenticatedPagamentosRoute
   '/pdv': typeof AuthenticatedPdvRoute
   '/production': typeof AuthenticatedProductionRoute
   '/profile': typeof AuthenticatedProfileRoute
@@ -415,6 +423,7 @@ export interface FileRoutesById {
   '/_authenticated/ella-training': typeof AuthenticatedEllaTrainingRoute
   '/_authenticated/inventory': typeof AuthenticatedInventoryRoute
   '/_authenticated/orders': typeof AuthenticatedOrdersRoute
+  '/_authenticated/pagamentos': typeof AuthenticatedPagamentosRoute
   '/_authenticated/pdv': typeof AuthenticatedPdvRoute
   '/_authenticated/production': typeof AuthenticatedProductionRoute
   '/_authenticated/profile': typeof AuthenticatedProfileRoute
@@ -464,6 +473,7 @@ export interface FileRouteTypes {
     | '/ella-training'
     | '/inventory'
     | '/orders'
+    | '/pagamentos'
     | '/pdv'
     | '/production'
     | '/profile'
@@ -511,6 +521,7 @@ export interface FileRouteTypes {
     | '/ella-training'
     | '/inventory'
     | '/orders'
+    | '/pagamentos'
     | '/pdv'
     | '/production'
     | '/profile'
@@ -559,6 +570,7 @@ export interface FileRouteTypes {
     | '/_authenticated/ella-training'
     | '/_authenticated/inventory'
     | '/_authenticated/orders'
+    | '/_authenticated/pagamentos'
     | '/_authenticated/pdv'
     | '/_authenticated/production'
     | '/_authenticated/profile'
@@ -789,6 +801,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedOrdersRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/pagamentos': {
+      id: '/_authenticated/pagamentos'
+      path: '/pagamentos'
+      fullPath: '/pagamentos'
+      preLoaderRoute: typeof AuthenticatedPagamentosRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/pdv': {
       id: '/_authenticated/pdv'
       path: '/pdv'
@@ -947,6 +966,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedEllaTrainingRoute: typeof AuthenticatedEllaTrainingRoute
   AuthenticatedInventoryRoute: typeof AuthenticatedInventoryRoute
   AuthenticatedOrdersRoute: typeof AuthenticatedOrdersRoute
+  AuthenticatedPagamentosRoute: typeof AuthenticatedPagamentosRoute
   AuthenticatedPdvRoute: typeof AuthenticatedPdvRoute
   AuthenticatedProductionRoute: typeof AuthenticatedProductionRoute
   AuthenticatedProfileRoute: typeof AuthenticatedProfileRoute
@@ -975,6 +995,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedEllaTrainingRoute: AuthenticatedEllaTrainingRoute,
   AuthenticatedInventoryRoute: AuthenticatedInventoryRoute,
   AuthenticatedOrdersRoute: AuthenticatedOrdersRoute,
+  AuthenticatedPagamentosRoute: AuthenticatedPagamentosRoute,
   AuthenticatedPdvRoute: AuthenticatedPdvRoute,
   AuthenticatedProductionRoute: AuthenticatedProductionRoute,
   AuthenticatedProfileRoute: AuthenticatedProfileRoute,

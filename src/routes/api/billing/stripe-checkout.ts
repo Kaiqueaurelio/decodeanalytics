@@ -4,6 +4,7 @@ import {
   fetchStripeSession,
   loadReceivable,
   requireBillingAdmin,
+  saveChargeRecord,
   settleAsAdmin,
   siteUrl,
   stripeFetch,
@@ -157,6 +158,14 @@ export const Route = createFileRoute("/api/billing/stripe-checkout")({
           );
         }
 
+        await saveChargeRecord(client, receivable.id, {
+          provider: "stripe",
+          method: "stripe",
+          checkoutId: String(session.id),
+          url: String(session.url),
+          status: "pendente",
+          expiresAt: new Date(Date.now() + 23 * 60 * 60 * 1000).toISOString(),
+        });
         return billingJson({
           sessionId: session.id,
           status: session.status ?? "open",

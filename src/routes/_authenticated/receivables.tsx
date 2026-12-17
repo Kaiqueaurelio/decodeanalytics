@@ -34,6 +34,7 @@ import {
   type ChargeMethod,
 } from "@/lib/charge-options";
 import { errorMessage } from "@/lib/utils";
+import { ChargeFlowDialogs, type ChargeTarget } from "@/components/billing/ChargeFlow";
 import type { Tables } from "@/integrations/supabase/types";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { toast } from "sonner";
@@ -75,19 +76,6 @@ type ReceivableRow = Tables<"receivables"> & {
 };
 
 type EnrichedReceivable = ReceivableRow & { bucket: Bucket };
-
-type GeneratedChargeLink = {
-  methodLabel: string;
-  amount: number;
-  clientName: string | null;
-  orderNumber: number | null;
-  /** Link de pagamento (cartão/Stripe). No Pix SumUp não há link. */
-  url?: string;
-  /** Pix SumUp (artefato): copia-e-cola + validade, QR gerado dele. */
-  pixCopyPaste?: string;
-  pixValidUntil?: string | null;
-  whatsapp: string | null;
-};
 
 type ActiveContractRow = Pick<
   Tables<"service_contracts">,
@@ -311,182 +299,7 @@ function Page() {
     );
   }
 
-  const [sumupBusy, setSumupBusy] = useState<string | null>(null);
-  const [sumupSetupOpen, setSumupSetupOpen] = useState(false);
-  const [stripeBusy, setStripeBusy] = useState<string | null>(null);
-  const [stripeSetupOpen, setStripeSetupOpen] = useState(false);
-  const [chargeTarget, setChargeTarget] = useState<ReceivableRow | null>(null);
-  const [generatedLink, setGeneratedLink] = useState<GeneratedChargeLink | null>(null);
-
-  // Mostra o link gerado num diálogo (URL visível/selecionável). A cópia
-  // automática é bônus: se falhar, o link continua na tela.
-  async function showGeneratedLink(link: GeneratedChargeLink) {
-    setGeneratedLink(link);
-    const copyText = link.pixCopyPaste ?? link.url ?? "";
-    try {
-      await navigator.clipboard.writeText(copyText);
-      toast.success(
-        link.pixCopyPaste
-          ? "Pix criado e copia-e-cola copiado. Mostre o QR ou envie ao cliente."
-          : "Link criado e copiado. Confira e envie ao cliente.",
-      );
-    } catch {
-      toast.success(
-        link.pixCopyPaste
-          ? "Pix criado. Copie pelo botão do diálogo."
-          : "Link criado. Copie pelo botão do diálogo.",
-      );
-    }
-  }
-
-  // QR do Pix SumUp gerado do copia-e-cola (a imagem da API pode exigir
-  // autenticação; o copia-e-cola é a fonte confiável).
-  const [pixQrDataUrl, setPixQrDataUrl] = useState<string | null>(null);
-  useEffect(() => {
-    const code = generatedLink?.pixCopyPaste;
-    if (!code) {
-      setPixQrDataUrl(null);
-      return;
-    }
-    let cancelled = false;
-    QRCode.toDataURL(code, { width: 280, margin: 2 })
-      .then((url) => {
-        if (!cancelled) setPixQrDataUrl(url);
-      })
-      .catch(() => {
-        if (!cancelled) setPixQrDataUrl(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [generatedLink?.pixCopyPaste]);
-  const [lastMethod, setLastMethod] = useState<ChargeMethod | null>(() =>
-    typeof window === "undefined" ? null : loadLastChargeMethod(window.localStorage),
-  );
-
-  async function chargeByPixDirect(r: ReceivableRow) {
-    const pixKey = company?.pix_key?.trim();
-    if (!pixKey) {
-      toast.error("Chave Pix não configurada em Configurações.");
-      return;
-    }
-    const text = `Decode Analytics\nValor: ${brl(r.amount)}\nChave Pix: ${pixKey}`;
-    await navigator.clipboard?.writeText(text).catch(() => undefined);
-    toast.success("Cobrança Pix copiada. Envie ao cliente e dê baixa ao confirmar o recebimento.");
-  }
-
-  function chooseChargeMethod(method: ChargeMethod) {
-    const r = chargeTarget;
-    if (!r) return;
-    saveLastChargeMethod(window.localStorage, method);
-    setLastMethod(method);
-    setChargeTarget(null);
-    if (method === "pix") void chargeByPixDirect(r);
-    else if (method === "sumup-pix") void chargeBySumUp(r, "pix");
-    else if (method === "sumup-card") void chargeBySumUp(r, "card");
-    else void chargeByStripe(r);
-  }
-
-  async function chargeByStripe(r: ReceivableRow) {
-    if (stripeBusy) return;
-    if (isCancelled(r)) return toast.error("Cobrança cancelada não pode ser cobrada.");
-    setStripeBusy(r.id);
-    try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (!session?.access_token) {
-        toast.error("Sessão expirada. Entre de novo para cobrar.");
-        return;
-      }
-      // Cobrança roda na Vercel (/api/billing/*), com a sessão do admin.
-      const { ok, payload } = await fetchBillingCharge(
-        "/api/billing/stripe-checkout",
-        { receivableId: r.id },
-        session.access_token,
-      );
-      if (payload.code === STRIPE_NOT_CONFIGURED) {
-        setStripeSetupOpen(true);
-        return;
-      }
-      if (!ok || payload.error || !payload.paymentUrl) {
-        toast.error(describeEdgeError(payload, "Não foi possível criar a cobrança Stripe."));
-        return;
-      }
-      await showGeneratedLink({
-        methodLabel: "Stripe — Pix e cartão",
-        amount: Number(r.amount),
-        clientName: r.clients?.name ?? null,
-        orderNumber: r.orders?.number ?? null,
-        url: payload.paymentUrl,
-        whatsapp: r.clients?.whatsapp ?? null,
-      });
-    } finally {
-      setStripeBusy(null);
-    }
-  }
-
-  async function chargeBySumUp(r: ReceivableRow, method: "pix" | "card") {
-    if (sumupBusy) return;
-    if (isCancelled(r)) return toast.error("Cobrança cancelada não pode ser cobrada.");
-    if (Number(r.amount) < SUMUP_MIN_AMOUNT) {
-      return toast.error(
-        `A SumUp só aceita cobrança a partir de ${brl(SUMUP_MIN_AMOUNT)}. Esta conta é de ${brl(r.amount)}.`,
-      );
-    }
-    setSumupBusy(r.id);
-    try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (!session?.access_token) {
-        toast.error("Sessão expirada. Entre de novo para cobrar.");
-        return;
-      }
-      // Cobrança roda na Vercel (/api/billing/*), com a sessão do admin.
-      // O corpo com `code` vem mesmo em erro HTTP — é daqui que sai o
-      // SUMUP_NOT_CONFIGURED e o código que a SumUp recusou.
-      const { ok, payload } = await fetchBillingCharge(
-        "/api/billing/sumup-checkout",
-        { receivableId: r.id, method, redirectUrl: `${window.location.origin}/receivables` },
-        session.access_token,
-      );
-      if (payload.code === SUMUP_NOT_CONFIGURED) {
-        setSumupSetupOpen(true);
-        return;
-      }
-      if (method === "pix") {
-        if (!ok || payload.error || !payload.pixCopyPaste) {
-          toast.error(describeEdgeError(payload, "Não foi possível gerar o Pix SumUp."));
-          return;
-        }
-        await showGeneratedLink({
-          methodLabel: "SumUp Pix",
-          amount: Number(r.amount),
-          clientName: r.clients?.name ?? null,
-          orderNumber: r.orders?.number ?? null,
-          pixCopyPaste: payload.pixCopyPaste,
-          pixValidUntil: payload.pixValidUntil ?? null,
-          whatsapp: r.clients?.whatsapp ?? null,
-        });
-        return;
-      }
-      if (!ok || payload.error || !payload.paymentUrl) {
-        toast.error(describeEdgeError(payload, "Não foi possível criar a cobrança SumUp."));
-        return;
-      }
-      await showGeneratedLink({
-        methodLabel: "SumUp cartão",
-        amount: Number(r.amount),
-        clientName: r.clients?.name ?? null,
-        orderNumber: r.orders?.number ?? null,
-        url: payload.paymentUrl,
-        whatsapp: r.clients?.whatsapp ?? null,
-      });
-    } finally {
-      setSumupBusy(null);
-    }
-  }
+  const [chargeTarget, setChargeTarget] = useState<ChargeTarget | null>(null);
 
   async function markPaid(r: ReceivableRow) {
     if (isCancelled(r)) return toast.error("Cobrança cancelada não pode ser baixada.");
@@ -796,12 +609,17 @@ function Page() {
                         <Button
                           size="sm"
                           className="w-full mt-3 min-h-11"
-                          disabled={sumupBusy === r.id || stripeBusy === r.id}
-                          onClick={() => setChargeTarget(r)}
+                          onClick={() =>
+                            setChargeTarget({
+                              receivableId: r.id,
+                              amount: Number(r.amount),
+                              clientName: r.clients?.name ?? null,
+                              orderNumber: r.orders?.number ?? null,
+                              whatsapp: r.clients?.whatsapp ?? null,
+                            })
+                          }
                         >
-                          {sumupBusy === r.id || stripeBusy === r.id
-                            ? "Gerando cobrança…"
-                            : "Cobrar"}
+                          Cobrar
                         </Button>
                       )}
                       {b !== "paid" && b !== "cancelled" && (
@@ -830,209 +648,7 @@ function Page() {
         )}
       </div>
 
-      <Dialog open={Boolean(chargeTarget)} onOpenChange={(open) => !open && setChargeTarget(null)}>
-        <DialogContent className="w-[calc(100%-1rem)] max-w-lg">
-          <DialogHeader>
-            <DialogTitle>
-              Cobrar {chargeTarget ? brl(chargeTarget.amount) : ""} — por onde?
-            </DialogTitle>
-            <DialogDescription>
-              Escolha o jeito de cobrar. A gente lembra sua última escolha.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-2">
-            {CHARGE_OPTIONS.map((option) => {
-              const recommended =
-                option.method === recommendedMethod(Boolean(company?.pix_key?.trim()));
-              return (
-                <button
-                  key={option.method}
-                  type="button"
-                  onClick={() => chooseChargeMethod(option.method)}
-                  className="w-full rounded-xl border p-3 text-left transition hover:border-primary/60 min-h-11"
-                >
-                  <span className="flex items-center gap-2 font-bold">
-                    {option.title}
-                    {recommended && <Badge>Recomendado</Badge>}
-                    {lastMethod === option.method && <Badge variant="outline">Última usada</Badge>}
-                  </span>
-                  <span className="mt-1 block text-sm">{option.description}</span>
-                  <span className="mt-0.5 block text-xs text-muted-foreground">
-                    {option.detail}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog
-        open={Boolean(generatedLink)}
-        onOpenChange={(open) => !open && setGeneratedLink(null)}
-      >
-        <DialogContent className="w-[calc(100%-1rem)] max-w-lg">
-          <DialogHeader>
-            <DialogTitle>
-              {generatedLink?.pixCopyPaste
-                ? "Pix criado — mostre o QR Code"
-                : "Link de cobrança criado"}
-            </DialogTitle>
-            <DialogDescription>
-              {generatedLink
-                ? `${generatedLink.methodLabel} · ${brl(generatedLink.amount)}` +
-                  (generatedLink.clientName ? ` · ${generatedLink.clientName}` : "") +
-                  (generatedLink.orderNumber ? ` · OS #${generatedLink.orderNumber}` : "")
-                : ""}
-            </DialogDescription>
-          </DialogHeader>
-          {generatedLink && (
-            <div className="space-y-3">
-              {generatedLink.pixCopyPaste ? (
-                <>
-                  {pixQrDataUrl ? (
-                    <img
-                      src={pixQrDataUrl}
-                      alt="QR Code Pix para pagamento"
-                      className="mx-auto h-56 w-56 rounded-xl bg-white p-2"
-                    />
-                  ) : (
-                    <p className="text-center text-sm text-muted-foreground">
-                      Gerando o QR Code… o copia-e-cola abaixo já funciona.
-                    </p>
-                  )}
-                  <textarea
-                    readOnly
-                    value={generatedLink.pixCopyPaste}
-                    aria-label="Pix copia e cola"
-                    rows={3}
-                    onFocus={(e) => e.currentTarget.select()}
-                    className="w-full rounded-md border bg-transparent p-3 text-xs break-all"
-                  />
-                  {generatedLink.pixValidUntil && (
-                    <p className="text-xs text-muted-foreground">
-                      Válido até{" "}
-                      {new Date(generatedLink.pixValidUntil).toLocaleString("pt-BR", {
-                        timeZone: "America/Sao_Paulo",
-                      })}
-                      .
-                    </p>
-                  )}
-                </>
-              ) : (
-                <Input
-                  readOnly
-                  value={generatedLink.url ?? ""}
-                  aria-label="Link de pagamento"
-                  onFocus={(e) => e.currentTarget.select()}
-                  className="min-h-11 text-sm"
-                />
-              )}
-              <div className="grid gap-2 sm:grid-cols-2">
-                {generatedLink.url && (
-                  <Button asChild className="min-h-11">
-                    <a href={generatedLink.url} target="_blank" rel="noopener noreferrer">
-                      <ExternalLink className="mr-2 h-4 w-4" /> Abrir link
-                    </a>
-                  </Button>
-                )}
-                <Button
-                  type="button"
-                  variant={generatedLink.pixCopyPaste ? "default" : "outline"}
-                  className="min-h-11"
-                  onClick={async () => {
-                    try {
-                      await navigator.clipboard.writeText(
-                        generatedLink.pixCopyPaste ?? generatedLink.url ?? "",
-                      );
-                      toast.success(
-                        generatedLink.pixCopyPaste ? "Pix copia-e-cola copiado." : "Link copiado.",
-                      );
-                    } catch {
-                      toast.error(
-                        "Não consegui copiar. Selecione o texto acima e copie manualmente.",
-                      );
-                    }
-                  }}
-                >
-                  <Copy className="mr-2 h-4 w-4" />{" "}
-                  {generatedLink.pixCopyPaste ? "Copiar Pix copia-e-cola" : "Copiar link"}
-                </Button>
-                {generatedLink.whatsapp && (
-                  <Button asChild variant="outline" className="min-h-11 sm:col-span-2">
-                    <a
-                      href={`https://wa.me/55${generatedLink.whatsapp.replace(/\D/g, "").replace(/^55/, "")}?text=${encodeURIComponent(
-                        generatedLink.pixCopyPaste
-                          ? `Olá${generatedLink.clientName ? `, ${generatedLink.clientName}` : ""}! Segue o Pix da Decode Analytics no valor de ${brl(generatedLink.amount)}. Copia-e-cola: ${generatedLink.pixCopyPaste}`
-                          : `Olá${generatedLink.clientName ? `, ${generatedLink.clientName}` : ""}! Segue o link de pagamento da Decode Analytics (${generatedLink.methodLabel}) no valor de ${brl(generatedLink.amount)}: ${generatedLink.url}`,
-                      )}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      <MessageCircle className="mr-2 h-4 w-4" /> Enviar no WhatsApp
-                    </a>
-                  </Button>
-                )}
-              </div>
-              <p className="text-xs text-muted-foreground">
-                {generatedLink.pixCopyPaste
-                  ? "Aguardando o pagamento: a baixa no caixa acontece sozinha quando o Pix confirmar."
-                  : "A baixa no caixa acontece sozinha quando o pagamento for confirmado."}
-              </p>
-            </div>
-          )}
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="ghost"
-              className="min-h-11"
-              onClick={() => setGeneratedLink(null)}
-            >
-              Fechar
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={sumupSetupOpen} onOpenChange={setSumupSetupOpen}>
-        <DialogContent className="w-[calc(100%-1rem)] max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Ligar a SumUp (uma vez só)</DialogTitle>
-            <DialogDescription>
-              A chave fica só no servidor, nunca no site nem no chat. Sem ela, o resto continua
-              funcionando normalmente.
-            </DialogDescription>
-          </DialogHeader>
-          <ol className="list-decimal space-y-2 pl-5 text-sm">
-            {SUMUP_SETUP_STEPS.map((step) => (
-              <li key={step}>{step}</li>
-            ))}
-          </ol>
-          <DialogFooter>
-            <Button onClick={() => setSumupSetupOpen(false)}>Entendi</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={stripeSetupOpen} onOpenChange={setStripeSetupOpen}>
-        <DialogContent className="w-[calc(100%-1rem)] max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Ligar a Stripe (uma vez só)</DialogTitle>
-            <DialogDescription>
-              As chaves ficam só no servidor, nunca no site nem no chat. Sem elas, o resto continua
-              funcionando normalmente.
-            </DialogDescription>
-          </DialogHeader>
-          <ol className="list-decimal space-y-2 pl-5 text-sm">
-            {STRIPE_SETUP_STEPS.map((step) => (
-              <li key={step}>{step}</li>
-            ))}
-          </ol>
-          <DialogFooter>
-            <Button onClick={() => setStripeSetupOpen(false)}>Entendi</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ChargeFlowDialogs target={chargeTarget} onClose={() => setChargeTarget(null)} />
 
       {/* Modal de Lançamento em Lote de Cobranças Mensais */}
       <Dialog open={batchOpen} onOpenChange={setBatchOpen}>

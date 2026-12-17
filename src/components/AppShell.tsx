@@ -136,6 +136,14 @@ const NAV: NavItem[] = [
     roles: ["administrador"],
   },
   {
+    to: "/pagamentos",
+    label: "Pagamentos",
+    description: "Gerar e gerenciar cobranças Pix/cartão",
+    icon: Wallet,
+    section: "Financeiro",
+    roles: ["administrador", "financeiro", "atendente"],
+  },
+  {
     to: "/receivables",
     label: "Contas a Receber",
     description: "Cobranças e vencimentos",

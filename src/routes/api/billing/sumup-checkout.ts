@@ -4,6 +4,7 @@ import {
   fetchSumUpCheckout,
   loadReceivable,
   requireBillingAdmin,
+  saveChargeRecord,
   settleAsAdmin,
   siteUrl,
   sumupFetch,
@@ -274,6 +275,14 @@ export const Route = createFileRoute("/api/billing/sumup-checkout")({
               502,
             );
           }
+          await saveChargeRecord(client, receivable.id, {
+            provider: "sumup",
+            method: pixMethod,
+            checkoutId,
+            pixCode: artifact.copyPaste,
+            status: "pendente",
+            expiresAt: artifact.validUntil,
+          });
           return billingJson({
             checkoutId,
             status: processed.status ?? checkout.status ?? "PENDING",
@@ -299,6 +308,13 @@ export const Route = createFileRoute("/api/billing/sumup-checkout")({
           );
         }
 
+        await saveChargeRecord(client, receivable.id, {
+          provider: "sumup",
+          method: "card",
+          checkoutId: String(checkout.id),
+          url: paymentUrl,
+          status: "pendente",
+        });
         return billingJson({
           checkoutId: checkout.id,
           status: checkout.status ?? "PENDING",

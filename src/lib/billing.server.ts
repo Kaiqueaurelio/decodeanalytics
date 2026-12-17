@@ -43,8 +43,7 @@ export function anonSupabaseClient(): SupabaseClient | null {
 }
 
 export type AdminGate =
-  | { ok: true; client: SupabaseClient; userId: string }
-  | { ok: false; response: Response };
+  { ok: true; client: SupabaseClient; userId: string } | { ok: false; response: Response };
 
 /**
  * Admin only, com a sessão do chamador: valida o JWT, resolve o papel em
@@ -192,6 +191,42 @@ export async function settleAsWebhook(
   return { ok: true };
 }
 
+export type ChargeRecord = {
+  provider: "sumup" | "stripe";
+  method: string;
+  checkoutId: string;
+  url?: string | null;
+  pixCode?: string | null;
+  status?: string | null;
+  expiresAt?: string | null;
+};
+
+/**
+ * Persiste a cobrança gerada no recebível (link/QR reabríveis na tela de
+ * Pagamentos). Nunca guarda segredo. Best-effort: falhar aqui não invalida
+ * a cobrança já criada no provedor — só perde o atalho de reabrir.
+ */
+export async function saveChargeRecord(
+  client: SupabaseClient,
+  receivableId: string,
+  charge: ChargeRecord,
+): Promise<void> {
+  const { error } = await client
+    .from("receivables")
+    .update({
+      charge_provider: charge.provider,
+      charge_method: charge.method,
+      charge_checkout_id: charge.checkoutId,
+      charge_url: charge.url ?? null,
+      charge_pix_code: charge.pixCode ?? null,
+      charge_status: charge.status ?? "pendente",
+      charge_created_at: new Date().toISOString(),
+      charge_expires_at: charge.expiresAt ?? null,
+    } as never)
+    .eq("id", receivableId);
+  if (error) console.error(`[billing] save charge failed code=${error.code ?? "unknown"}`);
+}
+
 /** Só https sem credenciais embutidas pode ser destino pós-pagamento. */
 export function validRedirectUrl(value: unknown): string | null {
   if (typeof value !== "string" || !value.trim()) return null;
@@ -248,8 +283,7 @@ export function upstreamFailure(where: string, status: number, body: unknown): U
 }
 
 export type CheckoutFetchResult =
-  | { ok: true; checkout: Record<string, unknown> }
-  | { ok: false; failure: UpstreamFailure };
+  { ok: true; checkout: Record<string, unknown> } | { ok: false; failure: UpstreamFailure };
 
 /** Verify a checkout directly with SumUp (never trust webhook payloads). */
 export async function fetchSumUpCheckout(
