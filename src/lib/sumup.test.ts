@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  availablePixMethod,
   buildCheckoutPayload,
+  parsePixArtifact,
   parseSumUpMethod,
   describeEdgeError,
   edgeFunctionPayload,
@@ -78,16 +80,51 @@ describe("sumup", () => {
     });
   });
 
-  it("payload Pix leva payment_type pix; cartão não leva", () => {
+  it("Pix nasce sem hosted/payment_type (artefato); cartão leva hosted", () => {
     const base = { receivableId: ID, amount: 1, merchantCode: "M123", attempt: "deadbeef" };
-    expect(buildCheckoutPayload({ ...base, method: "pix" })).toMatchObject({
-      payment_type: "pix",
+    const pix = buildCheckoutPayload({ ...base, method: "pix" });
+    expect(pix).not.toHaveProperty("hosted_checkout");
+    expect(pix).not.toHaveProperty("payment_type");
+    expect(buildCheckoutPayload({ ...base, method: "card" })).toMatchObject({
+      hosted_checkout: { enabled: true },
     });
-    expect(buildCheckoutPayload({ ...base, method: "card" })).not.toHaveProperty("payment_type");
     expect(parseSumUpMethod("card")).toBe("card");
     expect(parseSumUpMethod("pix")).toBe("pix");
     expect(parseSumUpMethod(undefined)).toBe("pix");
     expect(parseSumUpMethod("outro")).toBe("pix");
+  });
+
+  it("método Pix disponível: prefere pix, reserva qr_code_pix, senão null", () => {
+    const items = (...ids: string[]) => ({ items: ids.map((id) => ({ id, name: id })) });
+    expect(availablePixMethod(items("card", "pix", "qr_code_pix"))).toBe("pix");
+    expect(availablePixMethod(items("card", "qr_code_pix"))).toBe("qr_code_pix");
+    expect(availablePixMethod(items("card", "apple_pay"))).toBeNull();
+    expect(availablePixMethod({})).toBeNull();
+    expect(availablePixMethod(null)).toBeNull();
+  });
+
+  it("artefato Pix: extrai copia-e-cola, imagem e validade (aninhado ou não)", () => {
+    const artefacts = [
+      {
+        name: "barcode",
+        content_type: "image/jpeg",
+        location: "https://api.sumup.com/v0.1/artefacts/abc/content",
+      },
+      { name: "code", content_type: "text/plain", content: "00020126pix-copia-e-cola" },
+    ];
+    expect(parsePixArtifact({ pix: { artefacts } })).toEqual({
+      copyPaste: "00020126pix-copia-e-cola",
+      qrImageUrl: "https://api.sumup.com/v0.1/artefacts/abc/content",
+      validUntil: null,
+    });
+    expect(
+      parsePixArtifact({
+        status: "PENDING",
+        next_step: { payload: { qr_code_pix: { valid_until: "2026-12-17T13:00:00Z", artefacts } } },
+      }),
+    ).toMatchObject({ copyPaste: "00020126pix-copia-e-cola", validUntil: "2026-12-17T13:00:00Z" });
+    expect(parsePixArtifact({ status: "PENDING" })).toBeNull();
+    expect(parsePixArtifact(null)).toBeNull();
   });
 
   it("erro da Edge Function é lido de error.context.json", async () => {

@@ -11,16 +11,21 @@ import {
   validRedirectUrl,
 } from "@/lib/billing.server";
 import {
+  availablePixMethod,
   buildCheckoutPayload,
   isSumUpPaid,
+  parsePixArtifact,
   parseSumUpMethod,
   receivableIdFromReference,
   SUMUP_MIN_AMOUNT,
 } from "@/lib/sumup";
 
-// Admin-only: create a SumUp hosted checkout (Pix/card link) for a
-// receivable, or poll a checkout status. Settlement happens only on
-// confirmed PAID. Roda na Vercel com a sessão do administrador (RLS);
+// Admin-only: cobrar uma conta a receber via SumUp ou consultar status.
+// Cartão = hosted checkout (link). Pix = fluxo de artefato APM (hosted
+// só mostra cartão/carteiras, provado ao vivo): criar checkout sem
+// hosted, consultar payment-methods, processar com pix/qr_code_pix e
+// devolver o copia-e-cola. Baixa só com PAID confirmado (webhook ou
+// polling). Roda na Vercel com a sessão do administrador (RLS);
 // SUMUP_API_KEY vive só nas variáveis de ambiente da Vercel.
 export const Route = createFileRoute("/api/billing/sumup-checkout")({
   server: {
@@ -189,6 +194,95 @@ export const Route = createFileRoute("/api/billing/sumup-checkout")({
             },
             502,
           );
+        }
+
+        const method = parseSumUpMethod(body.method);
+        if (method === "pix") {
+          // Fluxo de artefato Pix: métodos disponíveis da conta neste
+          // checkout → processar → copia-e-cola. Sem Pix disponível,
+          // erro honesto: nunca devolver link de cartão como se fosse Pix.
+          const checkoutId = String(checkout.id);
+          let methodsRes: Response;
+          try {
+            methodsRes = await sumupFetch(
+              `/v0.1/checkouts/${encodeURIComponent(checkoutId)}/payment-methods`,
+              apiKey,
+            );
+          } catch {
+            const failure = upstreamFailure("payment-methods network", 0, null);
+            return billingJson({ ...failure, error: "Não foi possível falar com a SumUp." }, 502);
+          }
+          const methods = (await methodsRes.json().catch(() => null)) as unknown;
+          if (!methodsRes.ok) {
+            const failure = upstreamFailure("payment-methods", methodsRes.status, methods);
+            return billingJson(
+              { ...failure, error: "Não foi possível conferir o Pix na sua conta SumUp." },
+              502,
+            );
+          }
+          const pixMethod = availablePixMethod(methods);
+          if (!pixMethod) {
+            return billingJson(
+              {
+                code: "SUMUP_PIX_NOT_ENABLED",
+                error:
+                  "Pix não habilitado na sua conta SumUp — use Stripe ou Pix direto, ou peça a ativação do Pix à SumUp.",
+                checkoutId,
+              },
+              422,
+            );
+          }
+          let processRes: Response;
+          try {
+            processRes = await sumupFetch(
+              `/v0.1/checkouts/${encodeURIComponent(checkoutId)}`,
+              apiKey,
+              {
+                method: "PUT",
+                body: JSON.stringify({ payment_type: pixMethod }),
+              },
+            );
+          } catch {
+            const failure = upstreamFailure("process-pix network", 0, null);
+            return billingJson({ ...failure, error: "Não foi possível falar com a SumUp." }, 502);
+          }
+          const processed = (await processRes.json().catch(() => null)) as Record<
+            string,
+            unknown
+          > | null;
+          if (!processRes.ok || !processed) {
+            const failure = upstreamFailure("process-pix", processRes.status, processed);
+            return billingJson(
+              {
+                ...failure,
+                error:
+                  "A SumUp não gerou o Pix. Confira o código e tente de novo, ou use SumUp cartão/Stripe.",
+              },
+              502,
+            );
+          }
+          const artifact = parsePixArtifact(processed);
+          if (!artifact) {
+            console.error("[sumup-checkout] artefato Pix ausente na resposta da SumUp");
+            return billingJson(
+              {
+                code: "SUMUP_PIX_ARTIFACT_MISSING",
+                error:
+                  "A SumUp processou sem devolver o código Pix. Tente de novo ou use Stripe/Pix direto.",
+                checkoutId,
+              },
+              502,
+            );
+          }
+          return billingJson({
+            checkoutId,
+            status: processed.status ?? checkout.status ?? "PENDING",
+            amount,
+            pixMethod,
+            pixCopyPaste: artifact.copyPaste,
+            pixQrImageUrl: artifact.qrImageUrl,
+            pixValidUntil: artifact.validUntil,
+          });
         }
 
         const paymentUrl =

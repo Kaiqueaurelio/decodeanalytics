@@ -9,9 +9,10 @@ export interface ChargeOption {
   detail: string;
 }
 
-// A SumUp não mistura Pix e cartão no mesmo link: checkout criado com
-// payment_type "pix" mostra só Pix; sem ele, só cartão/carteiras.
-// Por isso são duas escolhas separadas, sem prometer os dois num link só.
+// A SumUp não mistura Pix e cartão: o link (hosted checkout) só mostra
+// cartão/carteiras — provado ao vivo. Pix é QR Code/copia-e-cola gerado
+// pela API (artefato), mostrado aqui no site. Escolhas separadas, sem
+// prometer os dois no mesmo lugar.
 export const CHARGE_OPTIONS: ChargeOption[] = [
   {
     method: "pix",
@@ -22,7 +23,7 @@ export const CHARGE_OPTIONS: ChargeOption[] = [
   {
     method: "sumup-pix",
     title: "SumUp Pix",
-    description: "Link de pagamento Pix da sua conta SumUp.",
+    description: "QR Code Pix da sua conta SumUp, gerado aqui no site.",
     detail: "Baixa automática quando o pagamento confirma.",
   },
   {

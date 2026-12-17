@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import QRCode from "qrcode";
 import { useActionGuard } from "@/lib/use-action-guard";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -80,7 +81,11 @@ type GeneratedChargeLink = {
   amount: number;
   clientName: string | null;
   orderNumber: number | null;
-  url: string;
+  /** Link de pagamento (cartão/Stripe). No Pix SumUp não há link. */
+  url?: string;
+  /** Pix SumUp (artefato): copia-e-cola + validade, QR gerado dele. */
+  pixCopyPaste?: string;
+  pixValidUntil?: string | null;
   whatsapp: string | null;
 };
 
@@ -317,13 +322,44 @@ function Page() {
   // automática é bônus: se falhar, o link continua na tela.
   async function showGeneratedLink(link: GeneratedChargeLink) {
     setGeneratedLink(link);
+    const copyText = link.pixCopyPaste ?? link.url ?? "";
     try {
-      await navigator.clipboard.writeText(link.url);
-      toast.success("Link criado e copiado. Confira e envie ao cliente.");
+      await navigator.clipboard.writeText(copyText);
+      toast.success(
+        link.pixCopyPaste
+          ? "Pix criado e copia-e-cola copiado. Mostre o QR ou envie ao cliente."
+          : "Link criado e copiado. Confira e envie ao cliente.",
+      );
     } catch {
-      toast.success("Link criado. Copie pelo botão do diálogo.");
+      toast.success(
+        link.pixCopyPaste
+          ? "Pix criado. Copie pelo botão do diálogo."
+          : "Link criado. Copie pelo botão do diálogo.",
+      );
     }
   }
+
+  // QR do Pix SumUp gerado do copia-e-cola (a imagem da API pode exigir
+  // autenticação; o copia-e-cola é a fonte confiável).
+  const [pixQrDataUrl, setPixQrDataUrl] = useState<string | null>(null);
+  useEffect(() => {
+    const code = generatedLink?.pixCopyPaste;
+    if (!code) {
+      setPixQrDataUrl(null);
+      return;
+    }
+    let cancelled = false;
+    QRCode.toDataURL(code, { width: 280, margin: 2 })
+      .then((url) => {
+        if (!cancelled) setPixQrDataUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setPixQrDataUrl(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [generatedLink?.pixCopyPaste]);
   const [lastMethod, setLastMethod] = useState<ChargeMethod | null>(() =>
     typeof window === "undefined" ? null : loadLastChargeMethod(window.localStorage),
   );
@@ -419,12 +455,28 @@ function Page() {
         setSumupSetupOpen(true);
         return;
       }
+      if (method === "pix") {
+        if (!ok || payload.error || !payload.pixCopyPaste) {
+          toast.error(describeEdgeError(payload, "Não foi possível gerar o Pix SumUp."));
+          return;
+        }
+        await showGeneratedLink({
+          methodLabel: "SumUp Pix",
+          amount: Number(r.amount),
+          clientName: r.clients?.name ?? null,
+          orderNumber: r.orders?.number ?? null,
+          pixCopyPaste: payload.pixCopyPaste,
+          pixValidUntil: payload.pixValidUntil ?? null,
+          whatsapp: r.clients?.whatsapp ?? null,
+        });
+        return;
+      }
       if (!ok || payload.error || !payload.paymentUrl) {
         toast.error(describeEdgeError(payload, "Não foi possível criar a cobrança SumUp."));
         return;
       }
       await showGeneratedLink({
-        methodLabel: method === "pix" ? "SumUp Pix" : "SumUp cartão",
+        methodLabel: "SumUp cartão",
         amount: Number(r.amount),
         clientName: r.clients?.name ?? null,
         orderNumber: r.orders?.number ?? null,
@@ -821,7 +873,11 @@ function Page() {
       >
         <DialogContent className="w-[calc(100%-1rem)] max-w-lg">
           <DialogHeader>
-            <DialogTitle>Link de cobrança criado</DialogTitle>
+            <DialogTitle>
+              {generatedLink?.pixCopyPaste
+                ? "Pix criado — mostre o QR Code"
+                : "Link de cobrança criado"}
+            </DialogTitle>
             <DialogDescription>
               {generatedLink
                 ? `${generatedLink.methodLabel} · ${brl(generatedLink.amount)}` +
@@ -832,41 +888,83 @@ function Page() {
           </DialogHeader>
           {generatedLink && (
             <div className="space-y-3">
-              <Input
-                readOnly
-                value={generatedLink.url}
-                aria-label="Link de pagamento"
-                onFocus={(e) => e.currentTarget.select()}
-                className="min-h-11 text-sm"
-              />
+              {generatedLink.pixCopyPaste ? (
+                <>
+                  {pixQrDataUrl ? (
+                    <img
+                      src={pixQrDataUrl}
+                      alt="QR Code Pix para pagamento"
+                      className="mx-auto h-56 w-56 rounded-xl bg-white p-2"
+                    />
+                  ) : (
+                    <p className="text-center text-sm text-muted-foreground">
+                      Gerando o QR Code… o copia-e-cola abaixo já funciona.
+                    </p>
+                  )}
+                  <textarea
+                    readOnly
+                    value={generatedLink.pixCopyPaste}
+                    aria-label="Pix copia e cola"
+                    rows={3}
+                    onFocus={(e) => e.currentTarget.select()}
+                    className="w-full rounded-md border bg-transparent p-3 text-xs break-all"
+                  />
+                  {generatedLink.pixValidUntil && (
+                    <p className="text-xs text-muted-foreground">
+                      Válido até{" "}
+                      {new Date(generatedLink.pixValidUntil).toLocaleString("pt-BR", {
+                        timeZone: "America/Sao_Paulo",
+                      })}
+                      .
+                    </p>
+                  )}
+                </>
+              ) : (
+                <Input
+                  readOnly
+                  value={generatedLink.url ?? ""}
+                  aria-label="Link de pagamento"
+                  onFocus={(e) => e.currentTarget.select()}
+                  className="min-h-11 text-sm"
+                />
+              )}
               <div className="grid gap-2 sm:grid-cols-2">
-                <Button asChild className="min-h-11">
-                  <a href={generatedLink.url} target="_blank" rel="noopener noreferrer">
-                    <ExternalLink className="mr-2 h-4 w-4" /> Abrir link
-                  </a>
-                </Button>
+                {generatedLink.url && (
+                  <Button asChild className="min-h-11">
+                    <a href={generatedLink.url} target="_blank" rel="noopener noreferrer">
+                      <ExternalLink className="mr-2 h-4 w-4" /> Abrir link
+                    </a>
+                  </Button>
+                )}
                 <Button
                   type="button"
-                  variant="outline"
+                  variant={generatedLink.pixCopyPaste ? "default" : "outline"}
                   className="min-h-11"
                   onClick={async () => {
                     try {
-                      await navigator.clipboard.writeText(generatedLink.url);
-                      toast.success("Link copiado.");
+                      await navigator.clipboard.writeText(
+                        generatedLink.pixCopyPaste ?? generatedLink.url ?? "",
+                      );
+                      toast.success(
+                        generatedLink.pixCopyPaste ? "Pix copia-e-cola copiado." : "Link copiado.",
+                      );
                     } catch {
                       toast.error(
-                        "Não consegui copiar. Selecione o link acima e copie manualmente.",
+                        "Não consegui copiar. Selecione o texto acima e copie manualmente.",
                       );
                     }
                   }}
                 >
-                  <Copy className="mr-2 h-4 w-4" /> Copiar link
+                  <Copy className="mr-2 h-4 w-4" />{" "}
+                  {generatedLink.pixCopyPaste ? "Copiar Pix copia-e-cola" : "Copiar link"}
                 </Button>
                 {generatedLink.whatsapp && (
                   <Button asChild variant="outline" className="min-h-11 sm:col-span-2">
                     <a
                       href={`https://wa.me/55${generatedLink.whatsapp.replace(/\D/g, "").replace(/^55/, "")}?text=${encodeURIComponent(
-                        `Olá${generatedLink.clientName ? `, ${generatedLink.clientName}` : ""}! Segue o link de pagamento da Decode Analytics (${generatedLink.methodLabel}) no valor de ${brl(generatedLink.amount)}: ${generatedLink.url}`,
+                        generatedLink.pixCopyPaste
+                          ? `Olá${generatedLink.clientName ? `, ${generatedLink.clientName}` : ""}! Segue o Pix da Decode Analytics no valor de ${brl(generatedLink.amount)}. Copia-e-cola: ${generatedLink.pixCopyPaste}`
+                          : `Olá${generatedLink.clientName ? `, ${generatedLink.clientName}` : ""}! Segue o link de pagamento da Decode Analytics (${generatedLink.methodLabel}) no valor de ${brl(generatedLink.amount)}: ${generatedLink.url}`,
                       )}`}
                       target="_blank"
                       rel="noopener noreferrer"
@@ -877,7 +975,9 @@ function Page() {
                 )}
               </div>
               <p className="text-xs text-muted-foreground">
-                A baixa no caixa acontece sozinha quando o pagamento for confirmado.
+                {generatedLink.pixCopyPaste
+                  ? "Aguardando o pagamento: a baixa no caixa acontece sozinha quando o Pix confirmar."
+                  : "A baixa no caixa acontece sozinha quando o pagamento for confirmado."}
               </p>
             </div>
           )}

@@ -71,11 +71,103 @@ export function parseSumUpWebhook(payload: unknown): SumUpWebhook | null {
   return { checkoutId: id, eventType };
 }
 
-/** Pix e cartão são checkouts separados na SumUp (payment_type "pix"). */
+/**
+ * Pix e cartão são fluxos separados na SumUp. Provado ao vivo em
+ * 17/12/2026: o hosted checkout só mostra cartão/carteiras, mesmo criando
+ * com payment_type "pix". Pix de verdade é o fluxo de artefato da
+ * documentação APM: criar checkout sem hosted, consultar
+ * GET /v0.1/checkouts/{id}/payment-methods e processar com
+ * PUT /v0.1/checkouts/{id} payment_type "pix" ou "qr_code_pix", que
+ * devolve artefatos (imagem do QR + copia-e-cola) para apresentar ao
+ * pagador e aguardar o checkout completar (webhook/polling baixam).
+ */
 export type SumUpMethod = "pix" | "card";
 
 export function parseSumUpMethod(value: unknown): SumUpMethod {
   return value === "card" ? "card" : "pix";
+}
+
+/** Métodos Pix da API APM da SumUp. */
+export type SumUpPixMethod = "pix" | "qr_code_pix";
+
+/**
+ * Escolhe o método Pix disponível para a conta neste checkout.
+ * Preferência: "pix" primeiro — cai direto na conta SumUp do lojista,
+ * sem a taxa do repasse; "qr_code_pix" é o reserva (repasse normal,
+ * com taxa). Nenhum dos dois na lista = Pix não habilitado na conta.
+ */
+export function availablePixMethod(payload: unknown): SumUpPixMethod | null {
+  const items =
+    payload && typeof payload === "object" ? (payload as { items?: unknown }).items : null;
+  if (!Array.isArray(items)) return null;
+  const ids = new Set(
+    items
+      .map((item) => (item && typeof item === "object" ? (item as { id?: unknown }).id : null))
+      .filter((id): id is string => typeof id === "string"),
+  );
+  if (ids.has("pix")) return "pix";
+  if (ids.has("qr_code_pix")) return "qr_code_pix";
+  return null;
+}
+
+export type SumUpPixArtifact = {
+  copyPaste: string;
+  qrImageUrl: string | null;
+  validUntil: string | null;
+};
+
+type Artefact = {
+  name?: unknown;
+  content_type?: unknown;
+  content?: unknown;
+  location?: unknown;
+};
+
+/**
+ * Extrai o artefato Pix da resposta do processamento. Formato da
+ * documentação: { pix|qr_code_pix: { artefacts: [
+ *   { name: "barcode", content_type: "image/jpeg", location: url },
+ *   { name: "code", content_type: "text/plain", content: "<copia-e-cola>" },
+ * ] } } — mas a resposta real pode aninhar isso (next_step etc.), então
+ * a busca é recursiva por qualquer lista "artefacts" com código Pix.
+ * A imagem em api.sumup.com pode exigir autenticação; o copia-e-cola é
+ * a fonte confiável (o frontend gera o QR a partir dele).
+ */
+export function parsePixArtifact(payload: unknown): SumUpPixArtifact | null {
+  let copyPaste = "";
+  let qrImageUrl: string | null = null;
+  let validUntil: string | null = null;
+
+  const visit = (node: unknown, depth: number) => {
+    if (!node || typeof node !== "object" || depth > 6) return;
+    if (Array.isArray(node)) {
+      for (const item of node) visit(item, depth + 1);
+      return;
+    }
+    const record = node as Record<string, unknown>;
+    if (typeof record.valid_until === "string" && record.valid_until.trim()) {
+      validUntil = record.valid_until.trim();
+    }
+    const artefacts = record.artefacts;
+    if (Array.isArray(artefacts)) {
+      for (const raw of artefacts as Artefact[]) {
+        if (!raw || typeof raw !== "object") continue;
+        const content = typeof raw.content === "string" ? raw.content.trim() : "";
+        const location = typeof raw.location === "string" ? raw.location.trim() : "";
+        const contentType = typeof raw.content_type === "string" ? raw.content_type : "";
+        if (content && (raw.name === "code" || contentType.startsWith("text/"))) {
+          if (!copyPaste) copyPaste = content;
+        } else if (location && contentType.startsWith("image/")) {
+          if (!qrImageUrl) qrImageUrl = location;
+        }
+      }
+    }
+    for (const value of Object.values(record)) visit(value, depth + 1);
+  };
+  visit(payload, 0);
+
+  if (!copyPaste) return null;
+  return { copyPaste, qrImageUrl, validUntil };
 }
 
 export function buildCheckoutPayload(input: {
@@ -96,8 +188,10 @@ export function buildCheckoutPayload(input: {
     currency: "BRL",
     merchant_code: input.merchantCode,
     description: input.description?.trim() || "Cobrança Decode Analytics",
-    hosted_checkout: { enabled: true },
-    ...(input.method === "pix" ? { payment_type: "pix" } : {}),
+    // Cartão usa o hosted checkout (link). Pix NÃO: hosted só mostra
+    // cartão/carteiras; Pix é artefato processado via API (ver acima),
+    // então o checkout nasce sem hosted e sem payment_type na criação.
+    ...(input.method === "pix" ? {} : { hosted_checkout: { enabled: true } }),
     ...(input.returnUrl ? { return_url: input.returnUrl } : {}),
     ...(input.redirectUrl ? { redirect_url: input.redirectUrl } : {}),
   };
@@ -112,6 +206,11 @@ export type EdgeFunctionPayload = {
   status?: string;
   paid?: boolean;
   settled?: boolean;
+  /** Pix SumUp (artefato): copia-e-cola é a fonte do QR no frontend. */
+  pixCopyPaste?: string;
+  pixQrImageUrl?: string | null;
+  pixMethod?: SumUpPixMethod;
+  pixValidUntil?: string | null;
 };
 
 /**
