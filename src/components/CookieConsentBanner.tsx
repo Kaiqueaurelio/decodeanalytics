@@ -57,7 +57,7 @@ export function CookieConsentBanner() {
       role="dialog"
       aria-modal="false"
       aria-label="Preferências de cookies e privacidade"
-      className="fixed inset-x-3 bottom-3 z-[9998] mx-auto max-w-2xl rounded-2xl border border-white/15 bg-[#0B1026]/95 p-4 text-slate-100 shadow-2xl backdrop-blur-xl sm:inset-x-6 sm:bottom-5 sm:p-5"
+      className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-[9998] mx-auto max-h-[calc(100dvh-6rem)] overflow-y-auto max-w-2xl rounded-2xl border border-white/15 bg-[#0B1026]/95 p-4 text-slate-100 shadow-2xl backdrop-blur-xl sm:inset-x-6 lg:bottom-5 sm:p-5"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-3">

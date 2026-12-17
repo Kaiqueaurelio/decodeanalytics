@@ -2,11 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { generateText, tool, stepCountIs } from "ai";
 import { z } from "zod";
-import {
-  createGeminiProvider,
-  createLovableGateway,
-  createNvidiaProvider,
-} from "@/lib/ai-gateway.server";
+import { resolveNvidiaModel } from "@/lib/ai-gateway.server";
 import type { Database } from "@/integrations/supabase/types";
 import { getRequestIP } from "@tanstack/react-start/server";
 import { PUBLIC_SYSTEM_PROMPT } from "./ella.helpers.server";
@@ -48,13 +44,10 @@ export const ellaPublicChat = createServerFn({ method: "POST" })
     } catch {
       ipKey = "unknown";
     }
-    const nvidiaKey = process.env.NVIDIA_API_KEY;
-    const geminiKey = process.env.GEMINI_API_KEY;
-    const lovableKey = process.env.LOVABLE_API_KEY;
-    const key = nvidiaKey || geminiKey || lovableKey;
+    const ai = resolveNvidiaModel();
     const url = process.env.SUPABASE_URL;
     const anonKey = process.env.SUPABASE_PUBLISHABLE_KEY;
-    if (!key || !url || !anonKey) throw new Error("Configuração de servidor ausente.");
+    if (!ai || !url || !anonKey) throw new Error("Configuração de servidor ausente.");
 
     // Cliente anônimo — RLS trata como visitante (sem sessão).
     const supabase = createClient<Database>(url, anonKey, {
@@ -70,21 +63,11 @@ export const ellaPublicChat = createServerFn({ method: "POST" })
       };
     }
 
-    const nvidiaModel = process.env.NVIDIA_MODEL || "mistralai/mistral-large-4-1t-a52b";
-    const nvidiaBaseUrl = process.env.NVIDIA_BASE_URL || "https://integrate.api.nvidia.com/v1";
-    const model = nvidiaKey
-      ? createNvidiaProvider(nvidiaKey, nvidiaBaseUrl)(nvidiaModel)
-      : geminiKey
-        ? createGeminiProvider(geminiKey)("gemini-2.5-flash")
-        : createLovableGateway(lovableKey!)("google/gemini-2.5-flash");
+    const model = ai.model;
     const traceId = newTraceId();
     const startedAt = Date.now();
-    const providerName = nvidiaKey ? "nvidia" : geminiKey ? "gemini" : "lovable-ai-gateway";
-    const providerModel = nvidiaKey
-      ? nvidiaModel
-      : geminiKey
-        ? "gemini-2.5-flash"
-        : "google/gemini-2.5-flash";
+    const providerName = ai.provider;
+    const providerModel = ai.modelName;
 
     // Se o LLM falhar, preço/produto ainda sai do catálogo real do banco.
     const catalogFallback = async (): Promise<string | null> => {

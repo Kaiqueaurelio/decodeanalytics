@@ -1,71 +1,36 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 
-const NVIDIA_MODEL = "mistralai/mistral-large-4-1t-a52b";
-const NVIDIA_BASE_URL = "https://integrate.api.nvidia.com/v1";
+// Regra do Kaique: IA do site só NVIDIA, com a chave separada deste app
+// (NVIDIA_API_KEY nas envs do servidor). Sem provedor reserva.
+export const NVIDIA_DEFAULT_MODEL = "mistralai/mistral-large-4-1t-a52b";
+export const NVIDIA_DEFAULT_BASE_URL = "https://integrate.api.nvidia.com/v1";
 
-function createNvidiaGateway(apiKey: string) {
-  const provider = createOpenAICompatible({
-    name: "nvidia",
-    baseURL: NVIDIA_BASE_URL,
-    supportsStructuredOutputs: false,
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-    },
-  });
-
-  // Existing Ella handlers request Gemini model IDs. Map those requests to
-  // Mistral Large 4 when NVIDIA_API_KEY is configured, without changing the
-  // handlers' tools, prompts, or message formats.
-  const aliasedProvider = Object.assign(
-    (_requestedModel: string) => provider(NVIDIA_MODEL),
-    provider,
-  );
-  return aliasedProvider as typeof provider;
-}
-
-export function createLovableGateway(apiKey: string) {
-  const nvidiaKey = process.env.NVIDIA_API_KEY;
-  if (nvidiaKey) return createNvidiaGateway(nvidiaKey);
-
-  return createOpenAICompatible({
-    name: "lovable",
-    baseURL: "https://ai.gateway.lovable.dev/v1",
-    supportsStructuredOutputs: false,
-    headers: {
-      "Lovable-API-Key": apiKey,
-      "X-Lovable-AIG-SDK": "vercel-ai-sdk",
-    },
-  });
-}
-
-// Provider direto da NVIDIA NIM (endpoint OpenAI-compatível).
-// Usa NVIDIA_API_KEY do usuário (nvapi-...)
 export function createNvidiaProvider(
   apiKey: string,
-  baseURL = "https://integrate.api.nvidia.com/v1",
+  baseURL = NVIDIA_DEFAULT_BASE_URL,
 ) {
   return createOpenAICompatible({
     name: "nvidia",
     baseURL,
     supportsStructuredOutputs: false,
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-    },
+    headers: { Authorization: `Bearer ${apiKey}` },
   });
 }
 
-// Provider direto do Google Gemini (endpoint OpenAI-compatível).
-// NVIDIA_API_KEY, quando configurada no servidor, tem prioridade.
-export function createGeminiProvider(apiKey: string) {
-  const nvidiaKey = process.env.NVIDIA_API_KEY;
-  if (nvidiaKey) return createNvidiaGateway(nvidiaKey);
+export type NvidiaModel = {
+  provider: "nvidia";
+  modelName: string;
+  model: ReturnType<ReturnType<typeof createNvidiaProvider>>;
+};
 
-  return createOpenAICompatible({
-    name: "gemini",
-    baseURL: "https://generativelanguage.googleapis.com/v1beta/openai",
-    supportsStructuredOutputs: false,
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-    },
-  });
+/** Modelo NVIDIA das envs do servidor, ou null se a chave não estiver configurada. */
+export function resolveNvidiaModel(): NvidiaModel | null {
+  const apiKey = process.env.NVIDIA_API_KEY?.trim();
+  if (!apiKey) return null;
+  const modelName = process.env.NVIDIA_MODEL?.trim() || NVIDIA_DEFAULT_MODEL;
+  const baseURL = process.env.NVIDIA_BASE_URL?.trim() || NVIDIA_DEFAULT_BASE_URL;
+  return { provider: "nvidia", modelName, model: createNvidiaProvider(apiKey, baseURL)(modelName) };
 }
+
+export const NVIDIA_NOT_CONFIGURED_MESSAGE =
+  "A IA da Ella (NVIDIA) não está configurada no servidor. O administrador precisa conferir a chave NVIDIA deste aplicativo nas variáveis de ambiente.";

@@ -2,11 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { generateText } from "ai";
 import { z } from "zod";
-import {
-  createGeminiProvider,
-  createLovableGateway,
-  createNvidiaProvider,
-} from "@/lib/ai-gateway.server";
+import { NVIDIA_NOT_CONFIGURED_MESSAGE, resolveNvidiaModel } from "@/lib/ai-gateway.server";
 import { ADMIN_SYSTEM_PROMPT, PUBLIC_SYSTEM_PROMPT } from "./ella.helpers.server";
 import { classifyAiError, logAiEvent, newTraceId } from "./ai-logs.server";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -109,7 +105,6 @@ export const ellaSandboxChat = createServerFn({ method: "POST" })
       throw new Error("Acesso não liberado para esta conta.");
     }
 
-    const modelName = "google/gemini-2.5-flash";
     const traceId = newTraceId();
     const startedAt = Date.now();
     const temperature = 0.4;
@@ -160,28 +155,13 @@ export const ellaSandboxChat = createServerFn({ method: "POST" })
       user_id: userId,
     };
 
-    // Prefer NVIDIA NIM when configured, then Google AI Studio, then Lovable gateway.
-    const nvidiaKey = process.env.NVIDIA_API_KEY;
-    const geminiKey = process.env.GEMINI_API_KEY;
-    const lovableKey = process.env.LOVABLE_API_KEY;
-    const nvidiaModel = process.env.NVIDIA_MODEL || "mistralai/mistral-large-4-1t-a52b";
-    const nvidiaBaseUrl = process.env.NVIDIA_BASE_URL || "https://integrate.api.nvidia.com/v1";
-
-    const providerName = nvidiaKey
-      ? `NVIDIA NIM (${nvidiaModel})`
-      : geminiKey
-        ? "Google Gemini"
-        : lovableKey
-          ? "Lovable AI Gateway"
-          : "Modo básico (sem chave configurada)";
-
-    const model = nvidiaKey
-      ? createNvidiaProvider(nvidiaKey, nvidiaBaseUrl)(nvidiaModel)
-      : geminiKey
-        ? createGeminiProvider(geminiKey)("gemini-2.5-flash")
-        : lovableKey
-          ? createLovableGateway(lovableKey)(modelName)
-          : null;
+    // IA só NVIDIA (chave separada deste app); sem chave, modo básico honesto.
+    const ai = resolveNvidiaModel();
+    const modelName = ai?.modelName ?? "sem-modelo";
+    const providerName = ai
+      ? `NVIDIA (${ai.modelName})`
+      : "Modo básico (NVIDIA não configurada)";
+    const model = ai?.model ?? null;
 
     const scopes: Array<"admin" | "public" | "both"> =
       data.scope === "admin" ? ["admin", "both"] : ["public", "both"];
@@ -264,9 +244,9 @@ export const ellaSandboxChat = createServerFn({ method: "POST" })
             "",
             ...used.map((k, i) => `${i + 1}. ${k.title}\n${k.content}`),
             "",
-            "Para habilitar respostas geradas por IA, configure GEMINI_API_KEY no ambiente do servidor.",
+            NVIDIA_NOT_CONFIGURED_MESSAGE,
           ].join("\n")
-        : "A chave de IA do servidor não está configurada e não encontrei conteúdo de treinamento diretamente relacionado à pergunta. Configure GEMINI_API_KEY no ambiente do servidor para habilitar as respostas inteligentes.";
+        : `A chave de IA do servidor não está configurada e não encontrei conteúdo de treinamento diretamente relacionado à pergunta. ${NVIDIA_NOT_CONFIGURED_MESSAGE}`;
 
       const result = model
         ? await step(
@@ -278,18 +258,14 @@ export const ellaSandboxChat = createServerFn({ method: "POST" })
                 messages: [{ role: "user", content: data.message }],
                 temperature,
               }),
-            () => ({ model: geminiKey ? "gemini-2.5-flash" : modelName, temperature }),
+            () => ({ model: modelName, temperature }),
           )
         : { text: fallbackText };
 
       const duration = Date.now() - startedAt;
       await logAiEvent({
-        provider: geminiKey
-          ? "google-gemini"
-          : lovableKey
-            ? "lovable-ai-gateway"
-            : "local-fallback",
-        model: geminiKey ? "gemini-2.5-flash" : modelName,
+        provider: ai ? "nvidia" : "local-fallback",
+        model: modelName,
         endpoint: "/ella-sandbox",
         trace_id: traceId,
         status: model ? "success" : "error",
@@ -342,14 +318,14 @@ export const ellaSandboxChat = createServerFn({ method: "POST" })
           : ({
               type: "config",
               message:
-                "GEMINI_API_KEY não configurada; resposta baseada apenas na base de treinamento.",
+                "NVIDIA não configurada; resposta baseada apenas na base de treinamento.",
             } as null | { type: string; message: string; stack?: string | null }),
       };
     } catch (err) {
       const cls = classifyAiError(err);
       const duration = Date.now() - startedAt;
       await logAiEvent({
-        provider: "lovable-ai-gateway",
+        provider: "nvidia",
         model: modelName,
         endpoint: "/ella-sandbox",
         trace_id: traceId,
@@ -369,7 +345,7 @@ export const ellaSandboxChat = createServerFn({ method: "POST" })
           answer: null,
           scope: data.scope,
           model: modelName,
-          provider: "Lovable AI Gateway",
+          provider: providerName,
           temperature,
           duration_ms: duration,
           trace_id: traceId,
@@ -400,16 +376,16 @@ export const ellaSandboxChat = createServerFn({ method: "POST" })
       // Retorne uma mensagem segura para a interface; não propague a stack trace do servidor.
       const isAuthError = errType === "auth";
       const fallbackAnswer = used.length
-        ? `A conexão com o serviço de IA foi recusada${isAuthError ? " por uma credencial inválida" : ""}. Confira GEMINI_API_KEY no ambiente do servidor. Conteúdo de treinamento relacionado:\n\n${used.map((k, i) => `${i + 1}. ${k.title}\n${k.content}`).join("\n\n")}`
-        : `A conexão com o serviço de IA falhou${isAuthError ? " por uma credencial inválida" : ""}. Confira GEMINI_API_KEY no ambiente do servidor e tente novamente.`;
+        ? `A conexão com a IA da Ella (NVIDIA) foi recusada${isAuthError ? " por uma credencial inválida" : ""}. O administrador deve conferir a chave NVIDIA deste aplicativo. Conteúdo de treinamento relacionado:\n\n${used.map((k, i) => `${i + 1}. ${k.title}\n${k.content}`).join("\n\n")}`
+        : `A conexão com a IA da Ella (NVIDIA) falhou${isAuthError ? " por uma credencial inválida" : ""}. O administrador deve conferir a chave NVIDIA deste aplicativo e tente novamente.`;
       return {
         run_id: run?.id ?? null,
         status: "error" as const,
         answer: fallbackAnswer,
         trace_id: traceId,
         duration_ms: duration,
-        model: geminiKey ? "gemini-2.5-flash" : modelName,
-        provider: geminiKey ? "Google Gemini" : "Lovable AI Gateway",
+        model: modelName,
+        provider: providerName,
         scope: data.scope,
         temperature,
         systemPrompt,
@@ -454,7 +430,7 @@ async function persistErrorRun(
     answer: null,
     scope: ctx.scope,
     model: ctx.modelName,
-    provider: "Lovable AI Gateway",
+    provider: "NVIDIA",
     temperature: ctx.temperature,
     duration_ms: ctx.duration,
     trace_id: ctx.traceId,

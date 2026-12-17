@@ -943,13 +943,14 @@ a {
     background-attachment: scroll;
   }
 
-  /* Impede que títulos ou controles longos forcem a largura da tela. */
-  h1 {
+  /* Títulos grandes só na vitrine: regra global sem @layer vencia as
+     classes do painel (h1 do topo virava 27px e cortava no celular). */
+  .storefront-dark h1 {
     font-size: clamp(1.5rem, 7vw, 2.25rem);
     line-height: 1.12;
   }
 
-  h2 {
+  .storefront-dark h2 {
     font-size: clamp(1.25rem, 5.5vw, 1.875rem);
     line-height: 1.18;
   }

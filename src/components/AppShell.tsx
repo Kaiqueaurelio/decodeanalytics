@@ -291,7 +291,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const expandAndFocusSearch = useCallback(() => {
     localStorage.setItem("alcateia_sidebar_collapsed", "0");
     setCollapsed(false);
-    if (window.matchMedia("(max-width: 767px)").matches) setOpen(true);
+    if (window.matchMedia("(max-width: 1023px)").matches) setOpen(true);
     window.requestAnimationFrame(() => searchInputRef.current?.focus());
   }, []);
 
@@ -323,6 +323,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       )
     : [];
 
+  // Gaveta mobile fecha ao navegar (não fica aberta sobre a tela nova).
+  useEffect(() => {
+    setOpen(false);
+  }, [path]);
+
   const title = currentTitle(path);
   const userInitial = user?.email?.charAt(0).toUpperCase() ?? "A";
   const avatarUrl = String(user?.user_metadata?.avatar_url ?? "");
@@ -339,8 +344,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         data-ella-avoid
         className={cn(
           "fixed inset-y-0 left-0 z-40 flex flex-col overflow-hidden border-r border-white/10 bg-[#0B1026] text-[#CBD5E1] shadow-2xl shadow-black/20 transition-[width,transform] duration-300 ease-out motion-reduce:transition-none",
-          collapsed ? "w-72 md:w-20" : "w-72 md:w-64 lg:w-[17.5rem]",
-          open ? "translate-x-0" : "-translate-x-full md:translate-x-0",
+          collapsed ? "w-[min(20rem,85vw)] lg:w-20" : "w-[min(20rem,85vw)] lg:w-[17.5rem]",
+          open ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
         )}
       >
         <div className={cn("flex shrink-0 flex-col py-5", compact ? "items-center px-0" : "px-3")}>
@@ -380,7 +385,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 type="button"
                 aria-label="Fechar menu"
                 onClick={() => setOpen(false)}
-                className="grid h-9 w-9 place-items-center rounded-lg text-[#AAB6D1] transition-colors hover:bg-white/5 hover:text-[#F8FAFC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22D3EE] md:hidden"
+                className="grid h-9 w-9 place-items-center rounded-lg text-[#AAB6D1] transition-colors hover:bg-white/5 hover:text-[#F8FAFC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22D3EE] lg:hidden"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -560,7 +565,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               })
             }
             className={cn(
-              "group hidden items-center rounded-xl text-xs text-[#CBD5E1] transition-colors hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22D3EE] md:flex",
+              "group hidden items-center rounded-xl text-xs text-[#CBD5E1] transition-colors hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22D3EE] lg:flex",
               compact ? "h-11 w-11 justify-center mx-auto" : "min-h-11 w-full gap-3 px-3 py-2.5",
             )}
             aria-label={compact ? "Expandir menu" : "Recolher menu"}
@@ -633,19 +638,19 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div
         className={cn(
           "flex flex-col transition-[padding] duration-500 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none",
-          collapsed ? "md:pl-20" : "md:pl-64 lg:pl-[17.5rem]",
+          collapsed ? "lg:pl-20" : "lg:pl-[17.5rem]",
         )}
       >
         <header
           data-ella-avoid
           className="sticky top-0 z-30 h-[calc(4rem+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] border-b border-border bg-white/95 text-slate-900 shadow-sm shadow-black/5 backdrop-blur-xl dark:border-white/10 dark:bg-[#0B1026]/95 dark:text-white dark:shadow-black/10"
         >
-          <div className="flex h-full items-center justify-between px-4 md:px-6">
-            <div className="flex items-center gap-3">
+          <div className="flex h-full items-center justify-between gap-2 px-3 sm:px-4 lg:px-6">
+            <div className="flex min-w-0 items-center gap-2 sm:gap-3">
               <button
                 onClick={() => setOpen(true)}
                 aria-label="Abrir menu"
-                className="grid h-10 w-10 place-items-center rounded-xl border border-border bg-slate-100 text-slate-700 transition-colors hover:bg-slate-200 dark:border-white/10 dark:bg-white/[0.05] dark:text-[#CBD5E1] dark:hover:bg-white/10 dark:hover:text-white md:hidden"
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-border bg-slate-100 text-slate-700 transition-colors hover:bg-slate-200 dark:border-white/10 dark:bg-white/[0.05] dark:text-[#CBD5E1] dark:hover:bg-white/10 dark:hover:text-white lg:hidden"
               >
                 <Menu className="h-5 w-5" />
               </button>
@@ -660,12 +665,12 @@ export function AppShell({ children }: { children: ReactNode }) {
               </div>
             </div>
 
-            <div className="flex items-center gap-2 md:gap-3">
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 lg:gap-3">
               <Link
                 to="/ella"
                 aria-label="Falar com a Ella"
                 title="Assistente Ella"
-                className="flex items-center gap-1.5 rounded-full border border-[#22D3EE]/30 bg-[#22D3EE]/10 p-1 pr-2.5 text-xs font-bold text-white transition hover:bg-[#22D3EE]/20 hover:border-[#22D3EE]/60"
+                className="flex shrink-0 items-center gap-1.5 rounded-full border border-[#22D3EE]/30 bg-[#22D3EE]/10 p-1 pr-2.5 text-xs font-bold text-white transition hover:bg-[#22D3EE]/20 hover:border-[#22D3EE]/60"
               >
                 <EllaAvatar size={26} alt="Ella" ringClassName="ring-1 ring-[#22D3EE]" />
                 <span className="hidden sm:inline text-[#22D3EE]">Ella</span>
@@ -699,7 +704,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className="min-w-0 flex-1 p-3 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:p-4 sm:pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-5 lg:p-5 xl:p-6">
+        <main className="min-w-0 flex-1 p-3 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:p-4 sm:pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:p-5 lg:pb-5 xl:p-6">
           <div className="mx-auto w-full min-w-0 max-w-7xl [&>*]:min-w-0">{children}</div>
         </main>
       </div>
@@ -709,7 +714,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <nav
         data-ella-avoid
         aria-label="Navegação rápida"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-[#0B1026]/98 pb-[env(safe-area-inset-bottom)] shadow-2xl backdrop-blur-2xl md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-[#0B1026]/98 pb-[env(safe-area-inset-bottom)] shadow-2xl backdrop-blur-2xl lg:hidden"
       >
         <ul className="mx-auto flex h-16 max-w-md items-center justify-around px-2">
           {["/dashboard", "/orders", "/production", "/pdv"]
@@ -756,7 +761,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <button
           type="button"
           aria-label="Fechar menu"
-          className="fixed inset-0 z-30 bg-black/60 backdrop-blur-xs md:hidden"
+          className="fixed inset-0 z-30 bg-black/60 backdrop-blur-xs lg:hidden"
           onClick={() => setOpen(false)}
         />
       )}

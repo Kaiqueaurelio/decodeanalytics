@@ -1,5 +1,5 @@
 // Leitura de foto de comprovante para lançamento no caixa.
-// Reaproveita o gateway de IA já configurado (NVIDIA/Gemini/Lovable), o mesmo
+// IA só NVIDIA (chave separada deste app), o mesmo
 // caminho dos anexos de imagem da Ella. Retorna só a transcrição do texto;
 // quem extrai valor/data/forma é parseReceiptText no cliente, e o usuário
 // confere tudo antes de confirmar o lançamento. Sem chave configurada,
@@ -9,11 +9,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { generateText } from "ai";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import {
-  createGeminiProvider,
-  createLovableGateway,
-  createNvidiaProvider,
-} from "@/lib/ai-gateway.server";
+import { NVIDIA_NOT_CONFIGURED_MESSAGE, resolveNvidiaModel } from "@/lib/ai-gateway.server";
 import { classifyAiError, logAiEvent, newTraceId } from "./ai-logs.server";
 
 const InputSchema = z.object({
@@ -39,27 +35,11 @@ export const readReceiptPhoto = createServerFn({ method: "POST" })
       throw new Error("Envie uma foto do comprovante (imagem).");
     }
 
-    const nvidiaKey = process.env["NVIDIA_API_KEY"];
-    const geminiKey = process.env["GEMINI_API_KEY"];
-    const lovableKey = process.env["LOVABLE_API_KEY"];
-    if (!nvidiaKey && !geminiKey && !lovableKey) {
-      throw new Error(
-        "Leitura por foto indisponível: nenhum provedor de IA configurado no servidor.",
-      );
-    }
-    const nvidiaModel = process.env["NVIDIA_MODEL"] || "mistralai/mistral-large-4-1t-a52b";
-    const nvidiaBaseUrl = process.env["NVIDIA_BASE_URL"] || "https://integrate.api.nvidia.com/v1";
-    const provider = nvidiaKey ? "nvidia" : geminiKey ? "google-gemini" : "lovable-ai-gateway";
-    const modelName = nvidiaKey
-      ? nvidiaModel
-      : geminiKey
-        ? "gemini-2.5-flash"
-        : "google/gemini-2.5-flash";
-    const model = nvidiaKey
-      ? createNvidiaProvider(nvidiaKey, nvidiaBaseUrl)(nvidiaModel)
-      : geminiKey
-        ? createGeminiProvider(geminiKey)("gemini-2.5-flash")
-        : createLovableGateway(lovableKey as string)("google/gemini-2.5-flash");
+    const ai = resolveNvidiaModel();
+    if (!ai) throw new Error(NVIDIA_NOT_CONFIGURED_MESSAGE);
+    const provider = ai.provider;
+    const modelName = ai.modelName;
+    const model = ai.model;
 
     const traceId = newTraceId();
     const startedAt = Date.now();

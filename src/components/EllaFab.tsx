@@ -554,7 +554,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
         // altura do mascote + barra inferior do celular + folga. No
         // desktop staff não tem barra inferior: canto com folga de 16px
         // (o efeito anti-cobertura desliza se cair sobre o cupom).
-        const bottomReserve = audience === "staff" && window.innerWidth >= 768 ? 16 : 84;
+        const bottomReserve = audience === "staff" && window.innerWidth >= 1024 ? 16 : 84;
         const initTop = window.innerHeight - bounds.height - bottomReserve;
         initMotion(clampPosition(initLeft, initTop, bounds.width, bounds.height));
       }
@@ -725,6 +725,9 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
   // Proactive contextual tips (when unmuted and idle)
   useEffect(() => {
     if (pathname === destination || tipsMuted) return;
+    // Painel no celular/tablet: balão automático cobre gráfico/card.
+    // Dica só quando ele interagir; na vitrine pública continua normal.
+    if (audience === "staff" && window.innerWidth < 1024) return;
 
     const showTip = () => {
       if (dragRef.current || throwFrameRef.current !== null) return;
@@ -756,7 +759,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       window.clearTimeout(initialTimer);
       window.clearInterval(interval);
     };
-  }, [pathname, destination, tipsMuted, contextualTips, showBubbleMessage, schedulePoseReset]);
+  }, [audience, pathname, destination, tipsMuted, contextualTips, showBubbleMessage, schedulePoseReset]);
 
   // O cartão de destaque também tem tempo de vida: some sozinho em 12s
   // (sem cobrir a página por minutos) e entra no respiro das dicas.
@@ -1329,7 +1332,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       const current = { left: motionRef.current.x, top: motionRef.current.y };
       if (patrolSpotIsClear(current, bounds, avoidRects)) return;
       const margin = 16;
-      const bottomReserve = window.innerWidth < 768 ? 84 : margin;
+      const bottomReserve = window.innerWidth < 1024 ? 84 : margin;
       const anchor = {
         left: window.innerWidth - bounds.width - margin,
         top: window.innerHeight - bounds.height - bottomReserve,

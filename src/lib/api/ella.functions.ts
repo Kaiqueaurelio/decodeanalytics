@@ -12,16 +12,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json, TablesUpdate } from "@/integrations/supabase/types";
 import { isRecord } from "@/lib/utils";
 import { z } from "zod";
-import {
-  createGeminiProvider,
-  createLovableGateway,
-  createNvidiaProvider,
-} from "@/lib/ai-gateway.server";
+import { resolveNvidiaModel } from "@/lib/ai-gateway.server";
 import {
   ADMIN_SYSTEM_PROMPT,
   STATUS_ENUM,
   resolveClientId,
-  transcribeAttachment,
 } from "./ella.helpers.server";
 import { classifyAiError, logAiEvent, newTraceId } from "./ai-logs.server";
 import { inferCatalogCategory, imagePathFor } from "@/lib/catalog-images";
@@ -1496,9 +1491,7 @@ export const ellaChat = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((v: unknown) => InputSchema.parse(v))
   .handler(async ({ data, context }) => {
-    const nvidiaKey = process.env["NVIDIA_API_KEY"];
-    const geminiKey = process.env["GEMINI_API_KEY"];
-    const lovableKey = process.env["LOVABLE_API_KEY"];
+    const ai = resolveNvidiaModel();
     const supabase = context.supabase;
     const userId = context.userId;
 
@@ -1527,7 +1520,7 @@ export const ellaChat = createServerFn({ method: "POST" })
       return { ...local, trace_id: "local-command" };
     }
 
-    if (!nvidiaKey && !geminiKey && !lovableKey) {
+    if (!ai) {
       const fallback = await ellaLocalFallback({
         message: data.message,
         supabase,
@@ -1540,13 +1533,7 @@ export const ellaChat = createServerFn({ method: "POST" })
       };
     }
 
-    const nvidiaModel = process.env["NVIDIA_MODEL"] || "mistralai/mistral-large-4-1t-a52b";
-    const nvidiaBaseUrl = process.env["NVIDIA_BASE_URL"] || "https://integrate.api.nvidia.com/v1";
-    const model = nvidiaKey
-      ? createNvidiaProvider(nvidiaKey, nvidiaBaseUrl)(nvidiaModel)
-      : geminiKey
-        ? createGeminiProvider(geminiKey)("gemini-2.5-flash")
-        : createLovableGateway(lovableKey!)("google/gemini-2.5-flash");
+    const model = ai.model;
     const traceId = newTraceId();
     const startedAt = Date.now();
 
@@ -1578,7 +1565,7 @@ export const ellaChat = createServerFn({ method: "POST" })
     for (const att of attachments) {
       const mt = att.mimeType.toLowerCase();
       if (mt.startsWith("audio/")) {
-        const transcript = lovableKey ? await transcribeAttachment(lovableKey, att) : "";
+        const transcript = ""; // transcrição de anexo removida: IA só NVIDIA, sem gateway externo
         userText += transcript
           ? `\n\n[Áudio "${att.name}" — transcrição]: ${transcript}`
           : `\n\n[Áudio "${att.name}" enviado mas não foi possível transcrever.]`;
@@ -1648,8 +1635,8 @@ export const ellaChat = createServerFn({ method: "POST" })
       }
 
       await logAiEvent({
-        provider: "lovable-ai-gateway",
-        model: "google/gemini-2.5-flash",
+        provider: "nvidia",
+        model: ai.modelName,
         endpoint: "/ella",
         trace_id: traceId,
         status: "success",
@@ -1679,8 +1666,8 @@ export const ellaChat = createServerFn({ method: "POST" })
       const cls = classifyAiError(err);
       console.error("ellaChat error:", traceId, cls);
       await logAiEvent({
-        provider: "lovable-ai-gateway",
-        model: "google/gemini-2.5-flash",
+        provider: "nvidia",
+        model: ai.modelName,
         endpoint: "/ella",
         trace_id: traceId,
         status: "error",

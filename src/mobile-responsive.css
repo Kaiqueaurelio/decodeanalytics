@@ -119,3 +119,14 @@
     font-size: 16px;
   }
 }
+
+/* Zoom estranho no iPhone: input/textarea/select abaixo de 16px faz o iOS
+   dar zoom automático ao focar. Regra sem @layer (vence utilitários
+   text-xs/text-sm) em celular e tablet, vitrine e painel. */
+@media (max-width: 1023px) {
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}

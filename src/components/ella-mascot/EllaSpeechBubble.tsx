@@ -56,7 +56,7 @@ export function EllaSpeechBubble({
         }`,
       }}
       className={`${exiting ? "ella-bubble-exit" : "ella-bubble-pop"} pointer-events-auto relative z-20 ${
-        isCompact ? "w-max max-w-[min(250px,calc(100vw-24px))]" : "w-[min(278px,calc(100vw-24px))]"
+        isCompact ? "w-max max-w-[min(220px,calc(100vw-24px))] sm:max-w-[min(250px,calc(100vw-24px))]" : "w-[min(220px,calc(100vw-24px))] sm:w-[min(278px,calc(100vw-24px))]"
       } rounded-2xl border border-[#8B5CF6]/50 bg-[#1B1140]/95 ${
         isCompact ? "px-3 py-2" : "p-3"
       } text-slate-100 shadow-[0_14px_34px_rgba(2,6,23,0.6)] backdrop-blur-xl`}

@@ -2,7 +2,7 @@
 
 ## 1. Rollback de Aplicação (Vercel)
 - Em caso de regressão após deploy, utilizar **Instant Rollback** no painel da Vercel para a última versão estável.
-- Variáveis de ambiente sensíveis (`SUPABASE_SERVICE_ROLE_KEY`, `NVIDIA_API_KEY`, `GEMINI_API_KEY`, `LOVABLE_API_KEY`) permanecem exclusivamente no servidor.
+- Variáveis de ambiente sensíveis (`SUPABASE_SERVICE_ROLE_KEY`, `NVIDIA_API_KEY`) permanecem exclusivamente no servidor.
 
 ## 2. Continuidade de Banco de Dados (Supabase)
 - Todas as migrations devem ser aditivas (`CREATE INDEX IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`) evitando `DROP` destrutivo em produção.

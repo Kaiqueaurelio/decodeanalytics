@@ -84,7 +84,7 @@ function EllaSandboxPage() {
         rawMessage,
       );
       const safeMessage = isAuthError
-        ? "A autenticação da sessão ou a credencial do serviço de IA foi recusada. Entre novamente no aplicativo; se persistir, o administrador deve conferir GEMINI_API_KEY nas variáveis de ambiente do servidor."
+        ? "A autenticação da sessão ou a credencial do serviço de IA foi recusada. Entre novamente no aplicativo; se persistir, o administrador deve conferir a chave NVIDIA deste aplicativo nas variáveis de ambiente do servidor."
         : rawMessage && !/deserialize|stack trace|\.js:\d+:\d+/i.test(rawMessage)
           ? rawMessage
           : "Não foi possível concluir o teste da Ella. Atualize a página e tente novamente.";

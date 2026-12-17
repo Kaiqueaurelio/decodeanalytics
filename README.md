@@ -78,4 +78,4 @@ Consulte o arquivo LICENSE e as informações de licença deste repositório.
 
 ## Dependências de plataforma
 
-A configuração Vite usa `@lovable.dev/vite-tanstack-config`, e alguns recursos de IA da Ella chamam o Lovable AI Gateway. Essas partes dependem dos pacotes e credenciais correspondentes (`LOVABLE_API_KEY`). A remoção do Lovable exige substituir a configuração de build e o provedor de IA, além de validar novamente os fluxos afetados.
+A configuração Vite usa `@lovable.dev/vite-tanstack-config`. A IA da Ella é só NVIDIA, com a chave separada deste aplicativo (`NVIDIA_API_KEY` nas envs do servidor), sem provedor reserva.
