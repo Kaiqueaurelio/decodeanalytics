@@ -19,6 +19,13 @@ import {
 import { brl, fmtDate } from "@/lib/format";
 import { SUMUP_NOT_CONFIGURED, SUMUP_SETUP_STEPS } from "@/lib/sumup";
 import { STRIPE_NOT_CONFIGURED, STRIPE_SETUP_STEPS } from "@/lib/stripe";
+import {
+  CHARGE_OPTIONS,
+  loadLastChargeMethod,
+  recommendedMethod,
+  saveLastChargeMethod,
+  type ChargeMethod,
+} from "@/lib/charge-options";
 import { errorMessage } from "@/lib/utils";
 import type { Tables } from "@/integrations/supabase/types";
 import type { PostgrestError } from "@supabase/supabase-js";
@@ -271,6 +278,32 @@ function Page() {
   const [sumupSetupOpen, setSumupSetupOpen] = useState(false);
   const [stripeBusy, setStripeBusy] = useState<string | null>(null);
   const [stripeSetupOpen, setStripeSetupOpen] = useState(false);
+  const [chargeTarget, setChargeTarget] = useState<ReceivableRow | null>(null);
+  const [lastMethod, setLastMethod] = useState<ChargeMethod | null>(() =>
+    typeof window === "undefined" ? null : loadLastChargeMethod(window.localStorage),
+  );
+
+  async function chargeByPixDirect(r: ReceivableRow) {
+    const pixKey = company?.pix_key?.trim();
+    if (!pixKey) {
+      toast.error("Chave Pix não configurada em Configurações.");
+      return;
+    }
+    const text = `Decode Analytics\nValor: ${brl(r.amount)}\nChave Pix: ${pixKey}`;
+    await navigator.clipboard?.writeText(text).catch(() => undefined);
+    toast.success("Cobrança Pix copiada. Envie ao cliente e dê baixa ao confirmar o recebimento.");
+  }
+
+  function chooseChargeMethod(method: ChargeMethod) {
+    const r = chargeTarget;
+    if (!r) return;
+    saveLastChargeMethod(window.localStorage, method);
+    setLastMethod(method);
+    setChargeTarget(null);
+    if (method === "pix") void chargeByPixDirect(r);
+    else if (method === "sumup") void chargeBySumUp(r);
+    else void chargeByStripe(r);
+  }
 
   async function chargeByStripe(r: ReceivableRow) {
     if (stripeBusy) return;
@@ -626,27 +659,13 @@ function Page() {
                       {b !== "paid" && (
                         <Button
                           size="sm"
-                          variant="outline"
-                          className="w-full mt-3"
-                          disabled={sumupBusy === r.id}
-                          onClick={() => chargeBySumUp(r)}
+                          className="w-full mt-3 min-h-11"
+                          disabled={sumupBusy === r.id || stripeBusy === r.id}
+                          onClick={() => setChargeTarget(r)}
                         >
-                          {sumupBusy === r.id
+                          {sumupBusy === r.id || stripeBusy === r.id
                             ? "Gerando cobrança…"
-                            : "Cobrar via SumUp (Pix/cartão)"}
-                        </Button>
-                      )}
-                      {b !== "paid" && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="w-full mt-3"
-                          disabled={stripeBusy === r.id}
-                          onClick={() => chargeByStripe(r)}
-                        >
-                          {stripeBusy === r.id
-                            ? "Gerando cobrança…"
-                            : "Cobrar via Stripe (Pix/cartão)"}
+                            : "Cobrar"}
                         </Button>
                       )}
                       {b !== "paid" && (
@@ -674,6 +693,46 @@ function Page() {
           </Card>
         )}
       </div>
+
+
+      <Dialog open={Boolean(chargeTarget)} onOpenChange={(open) => !open && setChargeTarget(null)}>
+        <DialogContent className="w-[calc(100%-1rem)] max-w-lg">
+          <DialogHeader>
+            <DialogTitle>
+              Cobrar {chargeTarget ? brl(chargeTarget.amount) : ""} — por onde?
+            </DialogTitle>
+            <DialogDescription>
+              Escolha o jeito de cobrar. A gente lembra sua última escolha.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            {CHARGE_OPTIONS.map((option) => {
+              const recommended =
+                option.method === recommendedMethod(Boolean(company?.pix_key?.trim()));
+              return (
+                <button
+                  key={option.method}
+                  type="button"
+                  onClick={() => chooseChargeMethod(option.method)}
+                  className="w-full rounded-xl border p-3 text-left transition hover:border-primary/60 min-h-11"
+                >
+                  <span className="flex items-center gap-2 font-bold">
+                    {option.title}
+                    {recommended && <Badge>Recomendado</Badge>}
+                    {lastMethod === option.method && (
+                      <Badge variant="outline">Última usada</Badge>
+                    )}
+                  </span>
+                  <span className="mt-1 block text-sm">{option.description}</span>
+                  <span className="mt-0.5 block text-xs text-muted-foreground">
+                    {option.detail}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={sumupSetupOpen} onOpenChange={setSumupSetupOpen}>
         <DialogContent className="w-[calc(100%-1rem)] max-w-lg">
