@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   sanitizedUpstreamCode,
   settleAsAdmin,
+  settleErrorDetail,
   validRedirectUrl,
   verifyStripeSignature,
 } from "./billing.server";
@@ -53,6 +54,16 @@ describe("billing (servidor Vercel)", () => {
     expect(validRedirectUrl("https://user:pass@exemplo.com")).toBeNull();
     expect(validRedirectUrl("não é url")).toBeNull();
     expect(validRedirectUrl(undefined)).toBeNull();
+  });
+});
+
+describe("settleErrorDetail", () => {
+  it("mostra código SQL e mensagem curta, sem caracteres estranhos", () => {
+    expect(
+      settleErrorDetail({ code: "42703", message: 'column "box" of relation "cash_entries" does not exist' }),
+    ).toBe("42703: column box of relation cash_entries does not exist");
+    expect(settleErrorDetail(null)).toBeNull();
+    expect(settleErrorDetail({})).toBeNull();
   });
 });
 

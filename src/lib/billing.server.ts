@@ -131,6 +131,25 @@ type SettleRpc = (
   },
 ) => Promise<{ error: { code?: string; message?: string } | null }>;
 
+/**
+ * Detalhe sanitizado do erro de baixa para a tela/log: código SQL +
+ * mensagem curta do banco (sem segredo, sem corpo upstream). Foi a
+ * falta disso que escondeu o 42703 da coluna cash_entries.box
+ * (17/12/2026) atrás de um SETTLE_FAILED genérico.
+ */
+export function settleErrorDetail(
+  error: { code?: string; message?: string } | null,
+): string | null {
+  if (!error) return null;
+  const code = /^[A-Za-z0-9_]{1,32}$/.test(error.code ?? "") ? error.code : null;
+  const message = (error.message ?? "")
+    .replace(/[^\p{L}\p{N} .,:;()/_-]/gu, "")
+    .trim()
+    .slice(0, 160);
+  const detail = [code, message].filter(Boolean).join(": ");
+  return detail || null;
+}
+
 /** Baixa no polling: admin logado passa no guarda da RPC. */
 export async function settleAsAdmin(
   client: SupabaseClient,
@@ -197,7 +216,11 @@ export async function settleAsWebhook(
     return {
       ok: false,
       status: 500,
-      body: { code: "SETTLE_FAILED", error: "Falha ao baixar a cobrança." },
+      body: {
+        code: "SETTLE_FAILED",
+        error: "Falha ao baixar a cobrança.",
+        detail: settleErrorDetail(error),
+      },
     };
   }
   return { ok: true };

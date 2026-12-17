@@ -6,6 +6,7 @@ import {
   requireBillingAdmin,
   saveChargeRecord,
   settleAsAdmin,
+  settleErrorDetail,
   siteUrl,
   sumupFetch,
   upstreamFailure,
@@ -77,6 +78,7 @@ export const Route = createFileRoute("/api/billing/sumup-checkout")({
                 {
                   code: "SETTLE_FAILED",
                   error: "Pagamento confirmado, mas a baixa falhou. Tente de novo.",
+                  detail: settleErrorDetail(error),
                 },
                 500,
               );

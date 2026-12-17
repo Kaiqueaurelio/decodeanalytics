@@ -200,6 +200,8 @@ export function buildCheckoutPayload(input: {
 export type EdgeFunctionPayload = {
   code?: string;
   error?: string;
+  /** Detalhe sanitizado do servidor (ex.: código SQL da baixa). */
+  detail?: string | null;
   upstream_status?: number;
   paymentUrl?: string;
   checkoutId?: string;
@@ -273,6 +275,7 @@ export function describeEdgeError(payload: EdgeFunctionPayload, fallback: string
   const base = payload.error?.trim() || fallback;
   const details = [
     payload.code ? `código: ${payload.code}` : "",
+    payload.detail ? `detalhe: ${payload.detail}` : "",
     payload.upstream_status ? `provedor HTTP ${payload.upstream_status}` : "",
   ]
     .filter(Boolean)
