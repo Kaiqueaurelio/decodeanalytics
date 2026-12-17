@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -42,8 +42,15 @@ function Page() {
   });
   const [form, setForm] = useState<CompanySettingsForm>({});
   const [saveStatus, setSaveStatus] = useState<{ ok: boolean; message: string } | null>(null);
+  // Inicializa o formulário uma vez por registro: refetch em segundo plano
+  // (foco da janela, invalidação) NÃO pode apagar o que está sendo digitado
+  // — era assim que a chave Pix sumia antes de salvar.
+  const initializedIdRef = useRef<string | null>(null);
   useEffect(() => {
-    if (data) setForm({ ...data, document: data.document?.trim() || DEFAULT_DOCUMENT });
+    if (data && initializedIdRef.current !== data.id) {
+      initializedIdRef.current = data.id;
+      setForm({ ...data, document: data.document?.trim() || DEFAULT_DOCUMENT });
+    }
   }, [data]);
 
   async function save() {
