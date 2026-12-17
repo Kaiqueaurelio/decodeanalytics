@@ -11,3 +11,6 @@
 # Interactive mascot
 - [ ] Add reusable state controller, gentle sprite motion and safe interactions.
 - [ ] Validate focused tests and public/staff desktop/mobile, without publishing.
+# Pending database migrations
+- [ ] Audit and apply pending additive migrations through inventory/catalog idempotency.
+- [ ] Verify PIX, receivable cancellation, product stock and inventory movement schema.
