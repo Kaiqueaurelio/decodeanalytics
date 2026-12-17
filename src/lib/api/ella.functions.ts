@@ -268,12 +268,16 @@ async function ellaLocalFallback({
         pendingActions,
       };
     }
+    const money = (v: number) => `R$ ${v.toFixed(2).replace(".", ",")}`;
     return {
       response:
-        `Caixa de hoje (${status.date}): entraram R$ ${status.total_in.toFixed(2)}, ` +
-        `saíram R$ ${status.total_out.toFixed(2)}, saldo R$ ${status.balance.toFixed(2)} ` +
-        `em ${status.entries_count} lançamento(s). ` +
-        (status.closed ? "O dia já foi fechado." : "O dia ainda está aberto."),
+        status.entries_count === 0
+          ? `Caixa de hoje (${status.date}): ainda não há lançamentos hoje, então o saldo do dia está em ${money(0)} (entradas ${money(status.total_in)}, saídas ${money(status.total_out)}). Isso é só o movimento de hoje, não o saldo acumulado. ` +
+            (status.closed ? "O dia já foi fechado." : "O dia ainda está aberto.")
+          : `Caixa de hoje (${status.date}): entraram ${money(status.total_in)}, ` +
+            `saíram ${money(status.total_out)}, saldo do dia ${money(status.balance)} ` +
+            `em ${status.entries_count} lançamento(s). ` +
+            (status.closed ? "O dia já foi fechado." : "O dia ainda está aberto."),
       toolActivity,
       pendingActions,
     };

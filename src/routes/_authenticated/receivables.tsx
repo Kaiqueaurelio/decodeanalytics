@@ -49,6 +49,9 @@ import {
   Repeat,
   Ban,
   Loader2,
+  Copy,
+  ExternalLink,
+  MessageCircle,
   type LucideIcon,
 } from "lucide-react";
 
@@ -71,6 +74,15 @@ type ReceivableRow = Tables<"receivables"> & {
 };
 
 type EnrichedReceivable = ReceivableRow & { bucket: Bucket };
+
+type GeneratedChargeLink = {
+  methodLabel: string;
+  amount: number;
+  clientName: string | null;
+  orderNumber: number | null;
+  url: string;
+  whatsapp: string | null;
+};
 
 type ActiveContractRow = Pick<
   Tables<"service_contracts">,
@@ -299,6 +311,19 @@ function Page() {
   const [stripeBusy, setStripeBusy] = useState<string | null>(null);
   const [stripeSetupOpen, setStripeSetupOpen] = useState(false);
   const [chargeTarget, setChargeTarget] = useState<ReceivableRow | null>(null);
+  const [generatedLink, setGeneratedLink] = useState<GeneratedChargeLink | null>(null);
+
+  // Mostra o link gerado num diálogo (URL visível/selecionável). A cópia
+  // automática é bônus: se falhar, o link continua na tela.
+  async function showGeneratedLink(link: GeneratedChargeLink) {
+    setGeneratedLink(link);
+    try {
+      await navigator.clipboard.writeText(link.url);
+      toast.success("Link criado e copiado. Confira e envie ao cliente.");
+    } catch {
+      toast.success("Link criado. Copie pelo botão do diálogo.");
+    }
+  }
   const [lastMethod, setLastMethod] = useState<ChargeMethod | null>(() =>
     typeof window === "undefined" ? null : loadLastChargeMethod(window.localStorage),
   );
@@ -352,9 +377,14 @@ function Page() {
         toast.error(describeEdgeError(payload, "Não foi possível criar a cobrança Stripe."));
         return;
       }
-      await navigator.clipboard?.writeText(payload.paymentUrl).catch(() => undefined);
-      toast.success("Link de pagamento Stripe criado e copiado. Envie ao cliente.");
-      window.open(payload.paymentUrl, "_blank", "noopener,noreferrer");
+      await showGeneratedLink({
+        methodLabel: "Stripe — Pix e cartão",
+        amount: Number(r.amount),
+        clientName: r.clients?.name ?? null,
+        orderNumber: r.orders?.number ?? null,
+        url: payload.paymentUrl,
+        whatsapp: r.clients?.whatsapp ?? null,
+      });
     } finally {
       setStripeBusy(null);
     }
@@ -393,13 +423,14 @@ function Page() {
         toast.error(describeEdgeError(payload, "Não foi possível criar a cobrança SumUp."));
         return;
       }
-      await navigator.clipboard?.writeText(payload.paymentUrl).catch(() => undefined);
-      toast.success(
-        method === "pix"
-          ? "Link Pix SumUp criado e copiado. Envie ao cliente."
-          : "Link de cartão SumUp criado e copiado. Envie ao cliente.",
-      );
-      window.open(payload.paymentUrl, "_blank", "noopener,noreferrer");
+      await showGeneratedLink({
+        methodLabel: method === "pix" ? "SumUp Pix" : "SumUp cartão",
+        amount: Number(r.amount),
+        clientName: r.clients?.name ?? null,
+        orderNumber: r.orders?.number ?? null,
+        url: payload.paymentUrl,
+        whatsapp: r.clients?.whatsapp ?? null,
+      });
     } finally {
       setSumupBusy(null);
     }
@@ -747,7 +778,6 @@ function Page() {
         )}
       </div>
 
-
       <Dialog open={Boolean(chargeTarget)} onOpenChange={(open) => !open && setChargeTarget(null)}>
         <DialogContent className="w-[calc(100%-1rem)] max-w-lg">
           <DialogHeader>
@@ -772,9 +802,7 @@ function Page() {
                   <span className="flex items-center gap-2 font-bold">
                     {option.title}
                     {recommended && <Badge>Recomendado</Badge>}
-                    {lastMethod === option.method && (
-                      <Badge variant="outline">Última usada</Badge>
-                    )}
+                    {lastMethod === option.method && <Badge variant="outline">Última usada</Badge>}
                   </span>
                   <span className="mt-1 block text-sm">{option.description}</span>
                   <span className="mt-0.5 block text-xs text-muted-foreground">
@@ -784,6 +812,85 @@ function Page() {
               );
             })}
           </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(generatedLink)}
+        onOpenChange={(open) => !open && setGeneratedLink(null)}
+      >
+        <DialogContent className="w-[calc(100%-1rem)] max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Link de cobrança criado</DialogTitle>
+            <DialogDescription>
+              {generatedLink
+                ? `${generatedLink.methodLabel} · ${brl(generatedLink.amount)}` +
+                  (generatedLink.clientName ? ` · ${generatedLink.clientName}` : "") +
+                  (generatedLink.orderNumber ? ` · OS #${generatedLink.orderNumber}` : "")
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+          {generatedLink && (
+            <div className="space-y-3">
+              <Input
+                readOnly
+                value={generatedLink.url}
+                aria-label="Link de pagamento"
+                onFocus={(e) => e.currentTarget.select()}
+                className="min-h-11 text-sm"
+              />
+              <div className="grid gap-2 sm:grid-cols-2">
+                <Button asChild className="min-h-11">
+                  <a href={generatedLink.url} target="_blank" rel="noopener noreferrer">
+                    <ExternalLink className="mr-2 h-4 w-4" /> Abrir link
+                  </a>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-11"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(generatedLink.url);
+                      toast.success("Link copiado.");
+                    } catch {
+                      toast.error(
+                        "Não consegui copiar. Selecione o link acima e copie manualmente.",
+                      );
+                    }
+                  }}
+                >
+                  <Copy className="mr-2 h-4 w-4" /> Copiar link
+                </Button>
+                {generatedLink.whatsapp && (
+                  <Button asChild variant="outline" className="min-h-11 sm:col-span-2">
+                    <a
+                      href={`https://wa.me/55${generatedLink.whatsapp.replace(/\D/g, "").replace(/^55/, "")}?text=${encodeURIComponent(
+                        `Olá${generatedLink.clientName ? `, ${generatedLink.clientName}` : ""}! Segue o link de pagamento da Decode Analytics (${generatedLink.methodLabel}) no valor de ${brl(generatedLink.amount)}: ${generatedLink.url}`,
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <MessageCircle className="mr-2 h-4 w-4" /> Enviar no WhatsApp
+                    </a>
+                  </Button>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                A baixa no caixa acontece sozinha quando o pagamento for confirmado.
+              </p>
+            </div>
+          )}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="ghost"
+              className="min-h-11"
+              onClick={() => setGeneratedLink(null)}
+            >
+              Fechar
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
