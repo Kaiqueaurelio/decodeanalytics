@@ -211,7 +211,7 @@ function StoreHeader() {
           </button>
         </form>
 
-        <nav className="hidden items-center gap-2 md:flex">
+        <nav className="hidden items-center gap-2 lg:flex">
           <Link
             to="/orcamento"
             data-ella-avoid
@@ -242,7 +242,7 @@ function StoreHeader() {
         <div className="flex items-center gap-2">
           <Link
             to="/carrinho"
-            className="relative flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--store-border)] bg-white md:hidden hover:bg-[var(--store-surface-soft)]"
+            className="relative flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--store-border)] bg-white lg:hidden hover:bg-[var(--store-surface-soft)]"
           >
             <ShoppingCart className="h-5 w-5 text-[var(--store-primary)]" />
             <span className="absolute -right-1 -top-1 rounded-full bg-[var(--store-secondary)] px-1.5 text-[9px] font-extrabold text-[var(--store-primary-dark)] shadow-sm">
@@ -255,7 +255,7 @@ function StoreHeader() {
               <button
                 type="button"
                 aria-label="Menu"
-                className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-[var(--store-border)] bg-white md:hidden transition-colors hover:bg-[var(--store-surface-soft)]"
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-[var(--store-border)] bg-white lg:hidden transition-colors hover:bg-[var(--store-surface-soft)]"
               >
                 <Menu className="h-5 w-5 text-[var(--store-primary)]" />
               </button>
@@ -396,7 +396,7 @@ function StoreHeader() {
           e.preventDefault();
           window.location.href = `/produtos?q=${encodeURIComponent(q)}`;
         }}
-        className={`border-t border-white/10 px-3 transition-[padding,opacity] duration-300 motion-reduce:transition-none md:hidden ${
+        className={`border-t border-white/10 px-3 transition-[padding,opacity] duration-300 motion-reduce:transition-none lg:hidden ${
           compact ? "pointer-events-none h-0 overflow-hidden border-t-0 py-0 opacity-0" : "py-3"
         }`}
         role="search"
