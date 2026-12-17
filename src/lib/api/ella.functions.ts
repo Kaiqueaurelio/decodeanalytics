@@ -429,7 +429,7 @@ async function ellaLocalFallback({
 
   return {
     response:
-      "Estou funcionando em modo básico de automação. Para a experiência completa, configure GEMINI_API_KEY (Google AI Studio) ou LOVABLE_API_KEY no ambiente do servidor. Mesmo assim, já consigo executar comandos como atualizar preço, criar produto, listar OS e gerir o estoque.",
+      "Estou em modo básico agora. Consigo comandos diretos como: saldo do caixa, vendas de hoje, buscar cliente, cadastrar cliente e mexer no estoque. Tenta de novo em instantes para o modo completo.",
     toolActivity,
     pendingActions,
   };
@@ -1509,6 +1509,20 @@ export const ellaChat = createServerFn({ method: "POST" })
     }
     const isAdmin = hasAdministratorAccess(roles);
 
+    // Comando local reconhecido (saldo, vendas de hoje, cadastro simples…)
+    // é atendido direto no banco, sem depender do modelo de IA: rápido,
+    // determinístico e imune a timeout/erro do provedor. Com anexo, o
+    // caminho é o LLM (ele lê imagem/áudio/PDF).
+    if (!data.attachments?.length && parseLocalAdminCommand(data.message)) {
+      const local = await ellaLocalFallback({
+        message: data.message,
+        supabase,
+        userId,
+        isAdmin,
+      });
+      return { ...local, trace_id: "local-command" };
+    }
+
     if (!nvidiaKey && !geminiKey && !lovableKey) {
       const fallback = await ellaLocalFallback({
         message: data.message,
@@ -1670,9 +1684,9 @@ export const ellaChat = createServerFn({ method: "POST" })
         user_id: userId,
         ...cls,
       });
-      if (cls.error_type === "auth") {
-        // A chave do gateway pode estar ausente, expirada ou inválida.
-        // Não bloqueie operações simples: degrade para as ferramentas locais.
+      {
+        // Qualquer falha do provedor (auth, timeout, indisponível): não
+        // bloqueie operações simples — degrade para as ferramentas locais.
         try {
           const fallback = await ellaLocalFallback({
             message: data.message,
@@ -1682,7 +1696,7 @@ export const ellaChat = createServerFn({ method: "POST" })
           });
           return {
             ...fallback,
-            response: `${fallback.response}\n\nAviso: o serviço avançado de IA está com a credencial inválida. Estou usando o modo básico por enquanto; um administrador precisa validar GEMINI_API_KEY (Google AI Studio) ou LOVABLE_API_KEY nas variáveis de ambiente do servidor para restaurar todas as funções.`,
+            response: `${fallback.response}\n\nAviso: o serviço avançado de IA falhou agora; respondi pelo modo básico.`,
             trace_id: traceId,
             degraded: true,
           };

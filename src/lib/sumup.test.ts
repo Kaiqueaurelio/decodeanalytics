@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildCheckoutPayload,
+  parseSumUpMethod,
   describeEdgeError,
   edgeFunctionPayload,
   fetchBillingCharge,
@@ -75,6 +76,18 @@ describe("sumup", () => {
       return_url: "https://exemplo.supabase.co/functions/v1/sumup-webhook",
       redirect_url: "https://decodeanalyticsdev.vercel.app/receivables",
     });
+  });
+
+  it("payload Pix leva payment_type pix; cartão não leva", () => {
+    const base = { receivableId: ID, amount: 1, merchantCode: "M123", attempt: "deadbeef" };
+    expect(buildCheckoutPayload({ ...base, method: "pix" })).toMatchObject({
+      payment_type: "pix",
+    });
+    expect(buildCheckoutPayload({ ...base, method: "card" })).not.toHaveProperty("payment_type");
+    expect(parseSumUpMethod("card")).toBe("card");
+    expect(parseSumUpMethod("pix")).toBe("pix");
+    expect(parseSumUpMethod(undefined)).toBe("pix");
+    expect(parseSumUpMethod("outro")).toBe("pix");
   });
 
   it("erro da Edge Function é lido de error.context.json", async () => {

@@ -41,6 +41,16 @@ import {
 import { OrderEditor } from "@/components/OrderEditor";
 import { OSStatusBadge } from "@/components/OSStatusBadge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 export const Route = createFileRoute("/_authenticated/orders")({
   head: () => ({
@@ -77,6 +87,13 @@ function OrdersPage() {
   const [deadlineFilter, setDeadlineFilter] = useState("all");
   const [responsibleFilter, setResponsibleFilter] = useState("all");
   const [lifecycleTab, setLifecycleTab] = useState<LifecycleTab>("todas");
+  const [deleteTarget, setDeleteTarget] = useState<{
+    id: string;
+    number: number;
+    paid: number;
+  } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [completeTarget, setCompleteTarget] = useState<{ id: string; number: number } | null>(null);
 
   const { data: rawOrders } = useQuery({
     queryKey: ["orders", showCompleted, lifecycleTab],
@@ -271,12 +288,49 @@ function OrdersPage() {
     });
   }
 
-  async function remove(id: string, number: number) {
-    if (!confirm(`Excluir OS #${number}? Esta ação não pode ser desfeita.`)) return;
-    const { error } = await supabase.from("orders").delete().eq("id", id);
-    if (error) return toast.error(error.message);
-    toast.success("Excluída");
-    qc.invalidateQueries({ queryKey: ["orders"] });
+  // Excluir OS: diálogo próprio (confirm() nativo falha em alguns
+  // navegadores/webviews), trava para OS com pagamento e cancela a conta
+  // a receber pendente junto, sem deixar órfã nem apagar dinheiro lançado.
+  async function confirmRemove() {
+    const target = deleteTarget;
+    if (!target || deleting) return;
+    setDeleting(true);
+    try {
+      const { data: recs, error: recError } = await supabase
+        .from("receivables")
+        .select("id,status,amount")
+        .eq("order_id", target.id);
+      if (recError) return toast.error(`Não consegui conferir as cobranças: ${recError.message}`);
+      const paidRec = (recs ?? []).find((r) => r.status === "pago");
+      if (paidRec || Number(target.paid) > 0) {
+        return toast.error(
+          `OS #${target.number} tem pagamento lançado e não pode ser excluída. Cancele/estorne o pagamento antes.`,
+        );
+      }
+      const pendingIds = (recs ?? []).filter((r) => r.status === "pendente").map((r) => r.id);
+      if (pendingIds.length) {
+        const { error: cancelError } = await supabase
+          .from("receivables")
+          .update({ status: "cancelado" })
+          .in("id", pendingIds);
+        if (cancelError)
+          return toast.error(`Não consegui cancelar a cobrança da OS: ${cancelError.message}`);
+      }
+      const { data: deleted, error } = await supabase
+        .from("orders")
+        .delete()
+        .eq("id", target.id)
+        .select("id");
+      if (error) return toast.error(error.message);
+      if (!deleted?.length)
+        return toast.error("A OS não foi excluída (sem permissão ou já removida).");
+      toast.success(`OS #${target.number} excluída`);
+      setDeleteTarget(null);
+      qc.invalidateQueries({ queryKey: ["orders"] });
+      qc.invalidateQueries({ queryKey: ["receivables"] });
+    } finally {
+      setDeleting(false);
+    }
   }
 
   async function quickStatus(id: string, number: number, status: ProductionStatus, label: string) {
@@ -616,10 +670,7 @@ function OrdersPage() {
                     variant="outline"
                     className="h-8 px-2 text-emerald-600 hover:text-emerald-700"
                     title="Concluir OS"
-                    onClick={() => {
-                      if (!confirm(`Concluir OS #${o.number}?`)) return;
-                      quickStatus(o.id, o.number, "entregue", "marcada como concluída");
-                    }}
+                    onClick={() => setCompleteTarget({ id: o.id, number: o.number })}
                   >
                     <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
                     Concluir
@@ -642,7 +693,9 @@ function OrdersPage() {
                   variant="ghost"
                   className="h-8 w-8 text-destructive"
                   title="Excluir"
-                  onClick={() => remove(o.id, o.number)}
+                  onClick={() =>
+                    setDeleteTarget({ id: o.id, number: o.number, paid: Number(o.paid ?? 0) })
+                  }
                 >
                   <Trash2 className="w-4 h-4" />
                 </Button>
@@ -742,10 +795,7 @@ function OrdersPage() {
                         size="icon"
                         variant="ghost"
                         title="Marcar como concluída"
-                        onClick={() => {
-                          if (!confirm(`Concluir OS #${o.number}?`)) return;
-                          quickStatus(o.id, o.number, "entregue", "marcada como concluída");
-                        }}
+                        onClick={() => setCompleteTarget({ id: o.id, number: o.number })}
                       >
                         <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                       </Button>
@@ -765,7 +815,9 @@ function OrdersPage() {
                       size="icon"
                       variant="ghost"
                       title="Excluir"
-                      onClick={() => remove(o.id, o.number)}
+                      onClick={() =>
+                        setDeleteTarget({ id: o.id, number: o.number, paid: Number(o.paid ?? 0) })
+                      }
                     >
                       <Trash2 className="w-4 h-4 text-destructive" />
                     </Button>
@@ -783,6 +835,66 @@ function OrdersPage() {
           </table>
         </div>
       </Card>
+      <AlertDialog
+        open={!!deleteTarget}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setDeleteTarget(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir OS #{deleteTarget?.number}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Esta ação não pode ser desfeita. Se houver conta a receber pendente desta OS, ela será
+              cancelada junto. OS com pagamento lançado não é excluída.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>Voltar</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={deleting}
+              onClick={(e) => {
+                e.preventDefault();
+                void confirmRemove();
+              }}
+            >
+              {deleting ? "Excluindo…" : "Excluir OS"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog
+        open={!!completeTarget}
+        onOpenChange={(open) => {
+          if (!open) setCompleteTarget(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Concluir OS #{completeTarget?.number}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              A OS será marcada como entregue/concluída.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Voltar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (completeTarget)
+                  void quickStatus(
+                    completeTarget.id,
+                    completeTarget.number,
+                    "entregue",
+                    "marcada como concluída",
+                  );
+                setCompleteTarget(null);
+              }}
+            >
+              Concluir OS
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <OrderEditor
         open={open}
         onOpenChange={setOpen}

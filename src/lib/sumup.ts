@@ -71,7 +71,15 @@ export function parseSumUpWebhook(payload: unknown): SumUpWebhook | null {
   return { checkoutId: id, eventType };
 }
 
+/** Pix e cartão são checkouts separados na SumUp (payment_type "pix"). */
+export type SumUpMethod = "pix" | "card";
+
+export function parseSumUpMethod(value: unknown): SumUpMethod {
+  return value === "card" ? "card" : "pix";
+}
+
 export function buildCheckoutPayload(input: {
+  method?: SumUpMethod;
   receivableId: string;
   amount: number;
   merchantCode: string;
@@ -89,6 +97,7 @@ export function buildCheckoutPayload(input: {
     merchant_code: input.merchantCode,
     description: input.description?.trim() || "Cobrança Decode Analytics",
     hosted_checkout: { enabled: true },
+    ...(input.method === "pix" ? { payment_type: "pix" } : {}),
     ...(input.returnUrl ? { return_url: input.returnUrl } : {}),
     ...(input.redirectUrl ? { redirect_url: input.redirectUrl } : {}),
   };

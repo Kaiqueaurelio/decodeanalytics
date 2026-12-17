@@ -7,12 +7,21 @@ import {
 } from "./charge-options";
 
 describe("charge-options", () => {
-  it("oferece Pix direto, SumUp e Stripe", () => {
-    expect(CHARGE_OPTIONS.map((o) => o.method)).toEqual(["pix", "sumup", "stripe"]);
+  it("oferece Pix direto, SumUp Pix, SumUp cartão e Stripe", () => {
+    expect(CHARGE_OPTIONS.map((o) => o.method)).toEqual([
+      "pix",
+      "sumup-pix",
+      "sumup-card",
+      "stripe",
+    ]);
   });
-  it("recomenda Pix direto com chave, senão SumUp", () => {
+  it("recomenda Pix direto com chave, senão SumUp Pix", () => {
     expect(recommendedMethod(true)).toBe("pix");
-    expect(recommendedMethod(false)).toBe("sumup");
+    expect(recommendedMethod(false)).toBe("sumup-pix");
+  });
+  it("método antigo sumup vira sumup-pix", () => {
+    const storage = { getItem: () => "sumup", setItem: () => undefined };
+    expect(loadLastChargeMethod(storage)).toBe("sumup-pix");
   });
   it("lembra a última escolha e ignora valor inválido", () => {
     const store = new Map<string, string>();

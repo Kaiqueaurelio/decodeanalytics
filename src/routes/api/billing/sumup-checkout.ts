@@ -11,10 +11,11 @@ import {
   validRedirectUrl,
 } from "@/lib/billing.server";
 import {
+  buildCheckoutPayload,
   isSumUpPaid,
+  parseSumUpMethod,
   receivableIdFromReference,
   SUMUP_MIN_AMOUNT,
-  sumUpReference,
 } from "@/lib/sumup";
 
 // Admin-only: create a SumUp hosted checkout (Pix/card link) for a
@@ -152,19 +153,21 @@ export const Route = createFileRoute("/api/billing/sumup-checkout")({
         try {
           checkoutRes = await sumupFetch("/v0.1/checkouts", apiKey, {
             method: "POST",
-            body: JSON.stringify({
-              checkout_reference: sumUpReference(receivable.id),
-              amount,
-              currency: "BRL",
-              merchant_code: merchantCode,
-              description:
-                typeof body.description === "string" && body.description.trim()
-                  ? body.description.trim()
-                  : receivable.notes || "Cobrança Decode Analytics",
-              hosted_checkout: { enabled: true },
-              return_url: returnUrl,
-              redirect_url: redirectUrl,
-            }),
+            body: JSON.stringify(
+              buildCheckoutPayload({
+                receivableId: receivable.id,
+                amount,
+                merchantCode,
+                // Pix e cartão são links separados na SumUp; padrão Pix.
+                method: parseSumUpMethod(body.method),
+                description:
+                  typeof body.description === "string" && body.description.trim()
+                    ? body.description.trim()
+                    : receivable.notes || "Cobrança Decode Analytics",
+                returnUrl,
+                redirectUrl,
+              }),
+            ),
           });
         } catch {
           const failure = upstreamFailure("create-checkout network", 0, null);
@@ -179,7 +182,10 @@ export const Route = createFileRoute("/api/billing/sumup-checkout")({
           return billingJson(
             {
               ...failure,
-              error: "A SumUp não criou a cobrança. Confira o código e tente de novo.",
+              error:
+                parseSumUpMethod(body.method) === "pix"
+                  ? "A SumUp não criou a cobrança Pix. Confira o código e tente de novo, ou use SumUp cartão/Stripe."
+                  : "A SumUp não criou a cobrança. Confira o código e tente de novo.",
             },
             502,
           );

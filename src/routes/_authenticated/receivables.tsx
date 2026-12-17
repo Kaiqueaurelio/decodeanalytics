@@ -321,7 +321,8 @@ function Page() {
     setLastMethod(method);
     setChargeTarget(null);
     if (method === "pix") void chargeByPixDirect(r);
-    else if (method === "sumup") void chargeBySumUp(r);
+    else if (method === "sumup-pix") void chargeBySumUp(r, "pix");
+    else if (method === "sumup-card") void chargeBySumUp(r, "card");
     else void chargeByStripe(r);
   }
 
@@ -359,7 +360,7 @@ function Page() {
     }
   }
 
-  async function chargeBySumUp(r: ReceivableRow) {
+  async function chargeBySumUp(r: ReceivableRow, method: "pix" | "card") {
     if (sumupBusy) return;
     if (isCancelled(r)) return toast.error("Cobrança cancelada não pode ser cobrada.");
     if (Number(r.amount) < SUMUP_MIN_AMOUNT) {
@@ -381,7 +382,7 @@ function Page() {
       // SUMUP_NOT_CONFIGURED e o código que a SumUp recusou.
       const { ok, payload } = await fetchBillingCharge(
         "/api/billing/sumup-checkout",
-        { receivableId: r.id, redirectUrl: `${window.location.origin}/receivables` },
+        { receivableId: r.id, method, redirectUrl: `${window.location.origin}/receivables` },
         session.access_token,
       );
       if (payload.code === SUMUP_NOT_CONFIGURED) {
@@ -393,7 +394,11 @@ function Page() {
         return;
       }
       await navigator.clipboard?.writeText(payload.paymentUrl).catch(() => undefined);
-      toast.success("Link de pagamento SumUp criado e copiado. Envie ao cliente.");
+      toast.success(
+        method === "pix"
+          ? "Link Pix SumUp criado e copiado. Envie ao cliente."
+          : "Link de cartão SumUp criado e copiado. Envie ao cliente.",
+      );
       window.open(payload.paymentUrl, "_blank", "noopener,noreferrer");
     } finally {
       setSumupBusy(null);

@@ -1,4 +1,4 @@
-export type ChargeMethod = "pix" | "sumup" | "stripe";
+export type ChargeMethod = "pix" | "sumup-pix" | "sumup-card" | "stripe";
 
 export const CHARGE_METHOD_KEY = "decode-charge-method";
 
@@ -9,6 +9,9 @@ export interface ChargeOption {
   detail: string;
 }
 
+// A SumUp não mistura Pix e cartão no mesmo link: checkout criado com
+// payment_type "pix" mostra só Pix; sem ele, só cartão/carteiras.
+// Por isso são duas escolhas separadas, sem prometer os dois num link só.
 export const CHARGE_OPTIONS: ChargeOption[] = [
   {
     method: "pix",
@@ -17,9 +20,15 @@ export const CHARGE_OPTIONS: ChargeOption[] = [
     detail: "Você confirma o recebimento e dá baixa no caixa.",
   },
   {
-    method: "sumup",
-    title: "SumUp",
-    description: "Link de pagamento Pix/cartão da sua conta SumUp.",
+    method: "sumup-pix",
+    title: "SumUp Pix",
+    description: "Link de pagamento Pix da sua conta SumUp.",
+    detail: "Baixa automática quando o pagamento confirma.",
+  },
+  {
+    method: "sumup-card",
+    title: "SumUp cartão",
+    description: "Link de cartão da sua conta SumUp (sem Pix).",
     detail: "Baixa automática quando o pagamento confirma.",
   },
   {
@@ -31,7 +40,7 @@ export const CHARGE_OPTIONS: ChargeOption[] = [
 ];
 
 export function recommendedMethod(pixConfigured: boolean): ChargeMethod {
-  return pixConfigured ? "pix" : "sumup";
+  return pixConfigured ? "pix" : "sumup-pix";
 }
 
 export function loadLastChargeMethod(
@@ -39,7 +48,11 @@ export function loadLastChargeMethod(
 ): ChargeMethod | null {
   try {
     const value = storage?.getItem(CHARGE_METHOD_KEY);
-    return value === "pix" || value === "sumup" || value === "stripe" ? value : null;
+    // "sumup" era o método antigo (link único); vira SumUp Pix.
+    if (value === "sumup") return "sumup-pix";
+    return value === "pix" || value === "sumup-pix" || value === "sumup-card" || value === "stripe"
+      ? value
+      : null;
   } catch {
     return null;
   }
