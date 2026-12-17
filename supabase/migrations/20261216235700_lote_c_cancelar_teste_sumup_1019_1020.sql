@@ -12,7 +12,9 @@
 --
 -- Guardas exatas por pedido:
 --   * orders.number = 1019 com total = 0.01, ou 1020 com total = 1.00;
---   * cliente com nome EXATO 'TESTE SUMUP PIX';
+--   * cliente com nome EXATO do teste daquele número
+--     ('TESTE SUMUP PIX - APAGAR' no 1019,
+--      'TESTE SUMUP PIX 1,00 - APAGAR' no 1020 — conferidos no banco);
 --   * existe recebível do pedido com amount = total do pedido,
 --     vencimento 2026-12-30 e status em (pendente, vencido, cancelado)
 --     — 'cancelado' entra só para a re-execução continuar casando;
@@ -26,8 +28,10 @@ BEGIN
     SELECT o.id
     FROM public.orders o
     JOIN public.clients c ON c.id = o.client_id
-    WHERE (o.number, o.total) IN ((1019, 0.01), (1020, 1.00))
-      AND c.name = 'TESTE SUMUP PIX'
+    WHERE (o.number, o.total, c.name) IN (
+        (1019, 0.01, 'TESTE SUMUP PIX - APAGAR'),
+        (1020, 1.00, 'TESTE SUMUP PIX 1,00 - APAGAR')
+      )
       AND COALESCE(o.paid, 0) = 0
       AND EXISTS (
         SELECT 1
