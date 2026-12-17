@@ -16,6 +16,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { brl, fmtDate } from "@/lib/format";
+import { SUMUP_NOT_CONFIGURED, SUMUP_SETUP_STEPS } from "@/lib/sumup";
 import { errorMessage } from "@/lib/utils";
 import type { Tables } from "@/integrations/supabase/types";
 import type { PostgrestError } from "@supabase/supabase-js";
@@ -257,6 +258,38 @@ function Page() {
       "_blank",
       "noopener,noreferrer",
     );
+  }
+
+  const [sumupBusy, setSumupBusy] = useState<string | null>(null);
+  const [sumupSetupOpen, setSumupSetupOpen] = useState(false);
+
+  async function chargeBySumUp(r: ReceivableRow) {
+    if (sumupBusy) return;
+    setSumupBusy(r.id);
+    try {
+      const { data, error } = await supabase.functions.invoke("sumup-checkout", {
+        body: { receivableId: r.id },
+      });
+      const payload = (data ?? {}) as {
+        code?: string;
+        error?: string;
+        paymentUrl?: string;
+        checkoutId?: string;
+      };
+      if (payload.code === SUMUP_NOT_CONFIGURED) {
+        setSumupSetupOpen(true);
+        return;
+      }
+      if (error || payload.error || !payload.paymentUrl) {
+        toast.error(payload.error || "Não foi possível criar a cobrança SumUp.");
+        return;
+      }
+      await navigator.clipboard?.writeText(payload.paymentUrl).catch(() => undefined);
+      toast.success("Link de pagamento SumUp criado e copiado. Envie ao cliente.");
+      window.open(payload.paymentUrl, "_blank", "noopener,noreferrer");
+    } finally {
+      setSumupBusy(null);
+    }
   }
 
   async function markPaid(r: ReceivableRow) {
@@ -555,6 +588,19 @@ function Page() {
                       {b !== "paid" && (
                         <Button
                           size="sm"
+                          variant="outline"
+                          className="w-full mt-3"
+                          disabled={sumupBusy === r.id}
+                          onClick={() => chargeBySumUp(r)}
+                        >
+                          {sumupBusy === r.id
+                            ? "Gerando cobrança…"
+                            : "Cobrar via SumUp (Pix/cartão)"}
+                        </Button>
+                      )}
+                      {b !== "paid" && (
+                        <Button
+                          size="sm"
                           className="w-full mt-3 bg-emerald-600 hover:bg-emerald-700 text-white font-medium"
                           onClick={() => markPaid(r)}
                         >
@@ -577,6 +623,26 @@ function Page() {
           </Card>
         )}
       </div>
+
+      <Dialog open={sumupSetupOpen} onOpenChange={setSumupSetupOpen}>
+        <DialogContent className="w-[calc(100%-1rem)] max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Ligar a SumUp (uma vez só)</DialogTitle>
+            <DialogDescription>
+              A chave fica só no servidor, nunca no site nem no chat. Sem ela, o resto continua
+              funcionando normalmente.
+            </DialogDescription>
+          </DialogHeader>
+          <ol className="list-decimal space-y-2 pl-5 text-sm">
+            {SUMUP_SETUP_STEPS.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+          <DialogFooter>
+            <Button onClick={() => setSumupSetupOpen(false)}>Entendi</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Modal de Lançamento em Lote de Cobranças Mensais */}
       <Dialog open={batchOpen} onOpenChange={setBatchOpen}>
