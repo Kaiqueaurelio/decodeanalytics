@@ -114,7 +114,7 @@ BEGIN
            ELSE '' END
       || CASE WHEN NULLIF(trim(COALESCE(p_art_note, '')), '') IS NOT NULL
            THEN E'\nArte/detalhes: ' || left(trim(p_art_note), 500) ELSE '' END,
-    v_total, 0, 'pendente', 'orcamento',
+    v_total, 0, 'nao_pago', 'aguardando_pagamento',
     (now() AT TIME ZONE 'America/Sao_Paulo')::date, 'grafica'
   ) RETURNING id, number INTO v_order_id, v_order_number;
 
