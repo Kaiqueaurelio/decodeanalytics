@@ -7,25 +7,16 @@ export function Hero() {
   const waLink = useWaLink();
   const { heroTitle, heroSubtitle, heroCtaPrimary, heroCtaSecondary } = useCompanyInfo();
   return (
-    <section className="mx-auto w-full max-w-[1280px] px-3 pt-2 sm:px-4 sm:pt-4 md:pt-6">
+    <section className="mx-auto w-full max-w-[1280px] px-3 pt-3 sm:px-4 sm:pt-6 md:pt-8">
       {/* Big bright blue hero banner — Futuraim-style */}
       <div
-        className="relative min-w-0 overflow-hidden rounded-[var(--store-radius-lg)] sm:rounded-[var(--store-radius-xl)] bg-linear-to-br from-store-primary-light/70 via-store-primary to-store-primary-dark p-4 text-white shadow-[var(--store-shadow-lg)] sm:p-6 md:p-10 lg:p-12 animate-fade-in"
+        className="relative min-w-0 overflow-hidden rounded-[var(--store-radius-lg)] sm:rounded-[var(--store-radius-xl)] bg-store-primary-dark p-5 text-white shadow-[var(--store-shadow-lg)] sm:p-8 md:p-12 lg:p-16 animate-fade-in"
         style={{ animationDelay: "60ms", animationFillMode: "both" }}
       >
-        {/* Decorative percent marks */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-10"
-          style={{
-            backgroundImage:
-              "radial-gradient(circle at 20% 20%, rgba(255,255,255,0.5) 0, transparent 35%), radial-gradient(circle at 80% 80%, rgba(255,255,255,0.4) 0, transparent 40%)",
-          }}
-        />
-        <div className="relative grid items-center gap-6 sm:gap-8 md:grid-cols-2">
+        <div className="relative grid items-center gap-8 sm:gap-10 md:grid-cols-2 lg:gap-14">
           <div className="min-w-0">
             <span
-              className="inline-flex max-w-full items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-[10px] font-extrabold uppercase text-white backdrop-blur sm:text-[11px]"
+              className="inline-flex max-w-full items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-[10px] font-extrabold uppercase text-white sm:text-[11px]"
               style={{ letterSpacing: "0.08em" }}
             >
               <CheckCircle className="h-3 w-3" /> Gráfica · TI · Social Media · Programação
@@ -34,11 +25,11 @@ export function Hero() {
               DESIGN, TECNOLOGIA
               <br />& PRODUÇÕES
             </h1>
-            <p className="mt-5 max-w-md text-sm sm:text-base font-medium text-white/85">
+            <p className="mt-6 max-w-md text-base leading-relaxed sm:text-base font-medium text-white/85">
               {heroSubtitle}
             </p>
 
-            <div className="mt-6 inline-flex max-w-full items-center gap-2 rounded-lg bg-white/10 px-3 py-2 text-xs font-bold backdrop-blur sm:px-4 sm:text-sm">
+            <div className="mt-6 inline-flex max-w-full items-center gap-2 rounded-lg bg-white/10 px-3 py-2 text-xs font-bold sm:px-4 sm:text-sm">
               <Tag className="h-4 w-4 text-[var(--store-secondary)]" />
               <span className="min-w-0">
                 10% OFF na 1ª compra ·{" "}
@@ -51,7 +42,7 @@ export function Hero() {
             <div className="mt-7 flex flex-col gap-2.5 min-[420px]:flex-row min-[420px]:flex-wrap">
               <Link
                 to="/produtos"
-                className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-[var(--store-radius-md)] bg-white px-5 py-3 text-sm font-extrabold uppercase tracking-wide text-store-primary shadow-md transition-transform hover:scale-[1.03] sm:px-8"
+                className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-[var(--store-radius-md)] bg-white px-5 py-3 text-sm font-extrabold uppercase tracking-wide text-store-primary shadow-md transition-all hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 motion-reduce:transform-none sm:px-8"
               >
                 {heroCtaPrimary} <ArrowRight className="h-4 w-4" />
               </Link>
@@ -59,7 +50,7 @@ export function Hero() {
                 href={waLink("Olá! Quero enviar minha arte para um orçamento.")}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-[var(--store-radius-md)] border-2 border-white/70 bg-transparent px-5 py-3 text-sm font-extrabold uppercase tracking-wide text-white transition-colors hover:bg-white hover:text-store-primary sm:px-8"
+                className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-[var(--store-radius-md)] border-2 border-white/70 bg-transparent px-5 py-3 text-sm font-extrabold uppercase tracking-wide text-white transition-all hover:-translate-y-0.5 hover:bg-white hover:text-store-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 motion-reduce:transform-none sm:px-8"
               >
                 <Upload className="h-4 w-4" /> {heroCtaSecondary}
               </a>
@@ -67,10 +58,9 @@ export function Hero() {
           </div>
 
           {/* Right column: product hero photo */}
-          <div className="relative hidden md:block">
-            <div className="absolute -right-8 -top-8 h-72 w-72 rounded-full bg-white/10 blur-2xl" />
+          <div className="relative">
             <div className="relative animate-float">
-              <div className="relative aspect-square overflow-hidden rounded-[var(--store-radius-xl)] border border-white/20 bg-white p-2 shadow-2xl rotate-[-2deg] transition-transform duration-500 hover:rotate-0">
+              <div className="relative aspect-[16/10] md:aspect-square overflow-hidden rounded-[var(--store-radius-xl)] border border-white/20 bg-white p-2 shadow-2xl rotate-[-2deg] transition-transform duration-500 hover:rotate-0">
                 <img
                   src={CATEGORY_IMAGES["Cartões"]}
                   alt="Cartões de Visita Premium"
@@ -89,7 +79,7 @@ export function Hero() {
       </div>
 
       {/* Quick-action strip */}
-      <div className="mt-2 grid gap-2 sm:mt-3 sm:gap-3 sm:grid-cols-3">
+      <div className="mt-3 grid gap-3 sm:mt-4 sm:gap-4 sm:grid-cols-3">
         <Link
           to="/calculator"
           className="group flex items-center gap-2 rounded-[var(--store-radius-lg)] border border-[var(--store-border)] bg-white p-3 sm:gap-3 sm:p-4 shadow-[var(--store-shadow-sm)] transition-all hover:-translate-y-1 hover:shadow-[var(--store-shadow-md)] animate-fade-in"

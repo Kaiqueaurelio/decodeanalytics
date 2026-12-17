@@ -455,13 +455,13 @@ function Dashboard() {
         </div>
       </section>
 
-      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {metrics.map((metric) => {
           const Icon = metric.icon;
           return (
             <Card
               key={metric.label}
-              className="overflow-hidden p-0 transition-shadow hover:shadow-md"
+              className="overflow-hidden p-0 transition-all hover:-translate-y-0.5 hover:shadow-md motion-reduce:transform-none"
             >
               <Link
                 to={metric.to}
@@ -532,7 +532,7 @@ function Dashboard() {
         </div>
       </section>
 
-      <section aria-labelledby="segment-summary-title" className="grid gap-3 sm:grid-cols-2">
+      <section aria-labelledby="segment-summary-title" className="grid gap-4 sm:grid-cols-2">
         {(
           [
             {

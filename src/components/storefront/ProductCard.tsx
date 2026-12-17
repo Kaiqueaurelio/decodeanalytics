@@ -45,7 +45,7 @@ export function ProductCard({ product }: { product: StoreProduct }) {
       data-ella-product-price={Number(product.base_price) > 0 ? Number(product.base_price) : ""}
       data-ella-product-image={product.image_url ?? ""}
       data-ella-product-to={`/produto/${slug}`}
-      className="group flex flex-col overflow-hidden rounded-[var(--store-radius-lg)] border border-[var(--store-border)] bg-white shadow-[var(--store-shadow-sm)] transition-all duration-200 hover:-translate-y-1 hover:border-[var(--store-primary-light)]/40 hover:shadow-[var(--store-shadow-md)]"
+      className="group flex h-full min-w-0 flex-col overflow-hidden rounded-[var(--store-radius-lg)] border border-[var(--store-border)] bg-white shadow-[var(--store-shadow-sm)] transition-all duration-200 hover:-translate-y-1.5 hover:border-[var(--store-primary-light)]/50 hover:shadow-[var(--store-shadow-lg)] focus-within:-translate-y-1.5 motion-reduce:transform-none"
     >
       <Link
         to="/produto/$slug"
@@ -66,7 +66,7 @@ export function ProductCard({ product }: { product: StoreProduct }) {
           </span>
         )}
       </Link>
-      <div className="flex flex-1 flex-col p-4">
+      <div className="flex flex-1 flex-col p-5">
         <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--store-accent)]">
           {product.category ?? "Personalizado"}
         </p>
@@ -87,7 +87,7 @@ export function ProductCard({ product }: { product: StoreProduct }) {
             {product.short_description}
           </p>
         )}
-        <div className="mt-3 flex items-end justify-between gap-2">
+        <div className="mb-4 mt-3 flex items-end justify-between gap-2">
           <div>
             {showPrices && Number(product.base_price) > 0 ? (
               <>
@@ -113,7 +113,7 @@ export function ProductCard({ product }: { product: StoreProduct }) {
         <Link
           to="/produto/$slug"
           params={{ slug }}
-          className="mt-4 inline-flex h-10 items-center justify-center rounded-[var(--store-radius-md)] bg-[var(--store-primary)] text-sm font-bold text-white transition-colors hover:bg-[var(--store-primary-light)]"
+          className="mt-auto inline-flex h-11 items-center justify-center rounded-[var(--store-radius-md)] bg-[var(--store-primary)] text-sm font-bold text-white transition-all hover:-translate-y-0.5 hover:bg-[var(--store-primary-light)] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--store-primary)]/50 motion-reduce:transform-none" 
         >
           Ver produto
         </Link>
@@ -138,7 +138,7 @@ export function ProductCardSkeleton() {
 
 export function ProductGrid({ children }: { children: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+    <div className="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3 xl:grid-cols-4">
       {children}
     </div>
   );
