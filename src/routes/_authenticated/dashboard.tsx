@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
@@ -52,6 +52,33 @@ const STATUS_COLORS: Record<string, string> = {
   pausado: "var(--destructive)",
   pronto_para_retirada: "#22D3EE",
 };
+
+function AnimatedMoney({ value }: { value: number }) {
+  const [shown, setShown] = useState(0);
+  const from = useRef(0);
+  useEffect(() => {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce) {
+      setShown(value);
+      from.current = value;
+      return;
+    }
+    const start = performance.now();
+    const initial = from.current;
+    const delta = value - initial;
+    let frame = 0;
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / 900);
+      const eased = 1 - (1 - t) ** 3;
+      setShown(initial + delta * eased);
+      if (t < 1) frame = requestAnimationFrame(tick);
+      else from.current = value;
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [value]);
+  return <>{brl(shown)}</>;
+}
 
 function Dashboard() {
   const qc = useQueryClient();
@@ -109,6 +136,11 @@ function Dashboard() {
       const receivable = receivables
         .filter((entry) => entry.status === "pendente")
         .reduce((sum, entry) => sum + Number(entry.amount), 0);
+      const cashBalance = cash.reduce(
+        (sum, entry) =>
+          sum + (entry.type === "entrada" ? Number(entry.amount) : -Number(entry.amount)),
+        0,
+      );
       const todayEntries = cash
         .filter((entry) => entry.type === "entrada" && entry.entry_date === today)
         .reduce((sum, entry) => sum + Number(entry.amount), 0);
@@ -142,6 +174,7 @@ function Dashboard() {
         monthRevenue,
         receivable,
         todayEntries,
+        cashBalance,
         workload: [...workload.values()].sort((a, b) => b.count - a.count),
         updates: (updatesResult.data ?? []).filter((update) => {
           const authorEmail = String(update.author?.email ?? "").toLowerCase();
@@ -743,12 +776,14 @@ function Dashboard() {
           <div className="p-5">
             <div className="mb-5 rounded-2xl bg-[#0B1026] p-4 text-white">
               <div className="flex items-center justify-between text-xs text-white/70">
-                <span>Faturamento mensal</span>
+                <span>Saldo do caixa</span>
                 <Wallet className="h-4 w-4" />
               </div>
-              <p className="mt-2 text-2xl font-bold">{brl(data?.monthRevenue ?? 0)}</p>
+              <p className="mt-2 text-2xl font-bold">
+                <AnimatedMoney value={data?.cashBalance ?? 0} />
+              </p>
               <p className="mt-1 text-[11px] text-[#22D3EE]">
-                {brl(data?.todayEntries ?? 0)} entrou hoje
+                {brl(data?.todayEntries ?? 0)} entrou hoje · {brl(data?.monthRevenue ?? 0)} no mês
               </p>
             </div>
             <div className="mb-3 flex items-end justify-between">

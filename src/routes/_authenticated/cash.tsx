@@ -48,6 +48,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { FinanceAreaTabs } from "@/components/finance/AreaTabs";
+import { FinanceCalendar } from "@/components/FinanceCalendar";
 import { NumericKeypad } from "@/components/finance/NumericKeypad";
 import { useCompanyInfo } from "@/hooks/useCompanyInfo";
 import { readReceiptPhoto } from "@/lib/api/receipt-ocr.functions";
@@ -1041,6 +1042,31 @@ function CashPage() {
           </p>
         </Card>
       </div>
+
+      <FinanceCalendar
+        items={[
+          ...payables.map((row) => ({
+            id: row.id,
+            kind: "pagar" as const,
+            title: row.description,
+            amount: row.amount,
+            dueDate: row.due_date,
+            status: row.status,
+            busy: isBusy(`settle-payable:${row.id}`),
+            onSettle: () => void settlePayable(row),
+          })),
+          ...receivables.map((row) => ({
+            id: row.id,
+            kind: "receber" as const,
+            title: row.clients?.name ?? "Cliente",
+            amount: money(row.amount),
+            dueDate: row.due_date,
+            status: row.status,
+            busy: isBusy(`settle-receivable:${row.id}`),
+            onSettle: () => void settleReceivable(row),
+          })),
+        ]}
+      />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="p-4">

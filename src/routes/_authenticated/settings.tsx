@@ -12,6 +12,7 @@ import { Loader2 } from "lucide-react";
 import { DEFAULT_COMPANY_DOCUMENT } from "@/lib/format";
 import type { Tables } from "@/integrations/supabase/types";
 import { useActionGuard } from "@/lib/use-action-guard";
+import { PinSettings } from "@/components/PinLock";
 
 // `default_deadline_days` holds the raw input string while editing.
 type CompanySettingsForm = Omit<Partial<Tables<"company_settings">>, "default_deadline_days"> & {
@@ -255,7 +256,7 @@ function Page() {
   }
 
   return (
-    <div className="max-w-3xl">
+    <div className="max-w-3xl space-y-4">
       <Card className="p-6 space-y-4">
         <h2 className="font-semibold text-primary">Dados da empresa</h2>
         <div className="grid md:grid-cols-2 gap-3">
@@ -502,6 +503,7 @@ function Page() {
           )}
         </Button>
       </Card>
+      <PinSettings />
     </div>
   );
 }

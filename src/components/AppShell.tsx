@@ -8,6 +8,7 @@ import {
   Kanban,
   Boxes,
   ChevronRight,
+  Lock,
   LogOut,
   Menu,
   Package,
@@ -37,6 +38,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { NotificationsBell } from "@/components/NotificationsBell";
 import { EllaFab } from "@/components/EllaFab";
 import { EllaAvatar } from "@/components/EllaAvatar";
+import { hasPin, lockTab } from "@/lib/pin-lock";
 
 type NavItem = {
   to: string;
@@ -507,6 +509,20 @@ export function AppShell({ children }: { children: ReactNode }) {
             )}
           </button>
 
+          {hasPin() && (
+            <button
+              type="button"
+              onClick={() => lockTab()}
+              className={cn(
+                "group mt-1 flex items-center rounded-xl text-xs text-[#CBD5E1] transition-colors hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22D3EE]",
+                compact ? "h-11 w-11 justify-center mx-auto" : "min-h-11 w-full gap-3 px-3 py-2.5",
+              )}
+              title={compact ? "Travar painel" : undefined}
+            >
+              <Lock className="h-4 w-4 shrink-0" />
+              {!compact && <span className="min-w-0 flex-1 truncate text-left">Travar painel</span>}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => signOut()}
