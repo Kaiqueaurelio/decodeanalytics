@@ -334,7 +334,8 @@ function UsersPage() {
                       className="h-8 text-xs"
                       disabled={!row.isActive || isActionPending}
                       onClick={async () => {
-                        if (await confirmAction(`Revogar o acesso de ${row.email}?`)) revoke.mutate(row);
+                        if (await confirmAction(`Revogar o acesso de ${row.email}?`))
+                          revoke.mutate(row);
                       }}
                     >
                       <UserX className="mr-1 h-3.5 w-3.5" /> Revogar
@@ -491,7 +492,8 @@ function UsersPage() {
                             title="Remove os cargos e impede o acesso ao sistema"
                             disabled={self || !row.isActive || isActionPending}
                             onClick={async () => {
-                              if (await confirmAction(`Revogar o acesso de ${row.email}?`)) revoke.mutate(row);
+                              if (await confirmAction(`Revogar o acesso de ${row.email}?`))
+                                revoke.mutate(row);
                             }}
                           >
                             <UserX className="mr-1 h-4 w-4" /> Revogar

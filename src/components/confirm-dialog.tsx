@@ -49,10 +49,7 @@ type PromptRequest = {
 let confirmListener: ((req: ConfirmRequest) => void) | null = null;
 let promptListener: ((req: PromptRequest) => void) | null = null;
 
-export function confirmAction(
-  message: string,
-  confirmLabel = "Confirmar",
-): Promise<boolean> {
+export function confirmAction(message: string, confirmLabel = "Confirmar"): Promise<boolean> {
   return new Promise((resolve) => {
     if (!confirmListener) return resolve(false);
     confirmListener({ message, confirmLabel, resolve });
@@ -77,9 +74,7 @@ export function ConfirmDialogHost() {
   useEffect(() => {
     confirmListener = (req) => setConfirmReq(req);
     promptListener = (req) => {
-      setValues(
-        Object.fromEntries(req.fields.map((f) => [f.name, f.initial ?? ""])),
-      );
+      setValues(Object.fromEntries(req.fields.map((f) => [f.name, f.initial ?? ""])));
       setPromptReq(req);
     };
     return () => {
@@ -131,9 +126,7 @@ export function ConfirmDialogHost() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{promptReq?.title}</DialogTitle>
-            <DialogDescription className="sr-only">
-              Preencha os campos e salve.
-            </DialogDescription>
+            <DialogDescription className="sr-only">Preencha os campos e salve.</DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
             {promptReq?.fields.map((field) => (
@@ -144,9 +137,7 @@ export function ConfirmDialogHost() {
                   className="min-h-11 text-base"
                   inputMode={field.inputMode}
                   value={values[field.name] ?? ""}
-                  onChange={(e) =>
-                    setValues((v) => ({ ...v, [field.name]: e.target.value }))
-                  }
+                  onChange={(e) => setValues((v) => ({ ...v, [field.name]: e.target.value }))}
                 />
               </div>
             ))}

@@ -386,9 +386,14 @@ function CashPage() {
 
   async function removeEntry(id: string, description: string) {
     if (!(await confirmAction(`Excluir o lançamento "${description}"?`))) return;
-    const { data: deleted, error } = await supabase.from("cash_entries").delete().eq("id", id).select("id");
+    const { data: deleted, error } = await supabase
+      .from("cash_entries")
+      .delete()
+      .eq("id", id)
+      .select("id");
     if (error) return toast.error(error.message);
-    if (!deleted?.length) return toast.error("Nada foi excluído: lançamento não encontrado ou sem permissão.");
+    if (!deleted?.length)
+      return toast.error("Nada foi excluído: lançamento não encontrado ou sem permissão.");
     toast.success("Lançamento excluído.");
     invalidateFinance();
   }
@@ -469,7 +474,12 @@ function CashPage() {
     if (payable.status !== "pendente") {
       return toast.error("Esta conta não está pendente e não pode ser paga.");
     }
-    if (!(await confirmAction(`Confirmar pagamento de ${brl(payable.amount)} (${payable.description})?`))) return;
+    if (
+      !(await confirmAction(
+        `Confirmar pagamento de ${brl(payable.amount)} (${payable.description})?`,
+      ))
+    )
+      return;
     if (!pendingPayableEntryRef.current.has(payable.id)) {
       pendingPayableEntryRef.current.set(payable.id, crypto.randomUUID());
     }
@@ -504,7 +514,11 @@ function CashPage() {
   }
 
   async function undoPayableInner(payable: Payable) {
-    if (!(await confirmAction(`Desfazer a baixa de "${payable.description}"? O lançamento sai do caixa.`)))
+    if (
+      !(await confirmAction(
+        `Desfazer a baixa de "${payable.description}"? O lançamento sai do caixa.`,
+      ))
+    )
       return;
     try {
       if (payable.cash_entry_id) {
@@ -538,7 +552,12 @@ function CashPage() {
     if (receivable.status === "pago") {
       return toast.error("Esta cobrança já foi baixada.");
     }
-    if (!(await confirmAction(`Confirmar recebimento de ${brl(receivable.amount)} e lançar no caixa?`))) return;
+    if (
+      !(await confirmAction(
+        `Confirmar recebimento de ${brl(receivable.amount)} e lançar no caixa?`,
+      ))
+    )
+      return;
     const rpc = supabase.rpc.bind(supabase) as unknown as (
       fn: string,
       args: Record<string, unknown>,
@@ -562,7 +581,11 @@ function CashPage() {
     if (receivable.status === "cancelado" || receivable.orders?.production_status === "cancelado") {
       return toast.error("A OS desta cobrança está cancelada; a baixa não pode ser desfeita.");
     }
-    if (!(await confirmAction("Desfazer esta baixa? O lançamento sai do caixa e a conta volta a pendente."))) {
+    if (
+      !(await confirmAction(
+        "Desfazer esta baixa? O lançamento sai do caixa e a conta volta a pendente.",
+      ))
+    ) {
       return;
     }
     // RPC atômica: apaga o lançamento, reabre a conta e ajusta o pago da OS
@@ -1189,7 +1212,8 @@ function CashPage() {
                             variant="ghost"
                             aria-label="Excluir conta a pagar"
                             onClick={async () => {
-                              if (!(await confirmAction(`Excluir a conta "${row.description}"?`))) return;
+                              if (!(await confirmAction(`Excluir a conta "${row.description}"?`)))
+                                return;
                               try {
                                 await deletePayable(row.id);
                                 invalidateFinance();

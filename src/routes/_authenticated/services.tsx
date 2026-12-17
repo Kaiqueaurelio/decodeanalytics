@@ -123,9 +123,14 @@ function ServicesPage() {
 
   async function remove(id: string) {
     if (!(await confirmAction("Excluir serviço?"))) return;
-    const { data: deleted, error } = await supabase.from("services").delete().eq("id", id).select("id");
+    const { data: deleted, error } = await supabase
+      .from("services")
+      .delete()
+      .eq("id", id)
+      .select("id");
     if (error) return toast.error(error.message);
-    if (!deleted?.length) return toast.error("Nada foi excluído: serviço não encontrado ou sem permissão.");
+    if (!deleted?.length)
+      return toast.error("Nada foi excluído: serviço não encontrado ou sem permissão.");
     qc.invalidateQueries({ queryKey: ["services"] });
   }
 

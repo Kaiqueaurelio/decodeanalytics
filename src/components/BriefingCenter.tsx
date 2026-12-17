@@ -169,9 +169,14 @@ export function BriefingCenter({ order, onChanged }: { order: any; onChanged: ()
   async function removeFile(file: any) {
     if (!(await confirmAction(`Excluir ${file.file_name}?`))) return;
     await supabase.storage.from("briefing-files").remove([file.storage_path]);
-    const { data: deleted, error } = await db.from("briefing_files").delete().eq("id", file.id).select("id");
+    const { data: deleted, error } = await db
+      .from("briefing_files")
+      .delete()
+      .eq("id", file.id)
+      .select("id");
     if (error) return toast.error(error.message);
-    if (!deleted?.length) return toast.error("Nada foi excluído: arquivo não encontrado ou sem permissão.");
+    if (!deleted?.length)
+      return toast.error("Nada foi excluído: arquivo não encontrado ou sem permissão.");
     load();
   }
 

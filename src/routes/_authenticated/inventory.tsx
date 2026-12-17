@@ -334,9 +334,13 @@ function InventoryPage() {
 
   async function deleteItem(item: InventoryItem) {
     if (!(await confirmAction(`Excluir "${item.name}" do estoque?`))) return;
-    const { data: deleted, error } = await inventoryItemsTable().delete().eq("id", item.id).select("id");
+    const { data: deleted, error } = await inventoryItemsTable()
+      .delete()
+      .eq("id", item.id)
+      .select("id");
     if (error) return toast.error(error.message);
-    if (!deleted?.length) return toast.error("Nada foi excluído: item não encontrado ou sem permissão.");
+    if (!deleted?.length)
+      return toast.error("Nada foi excluído: item não encontrado ou sem permissão.");
     toast.success("Item removido do estoque.");
     qc.invalidateQueries({ queryKey: ["inventory_items"] });
     qc.invalidateQueries({ queryKey: ["inventory_movements"] });

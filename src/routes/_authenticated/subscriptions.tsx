@@ -294,7 +294,12 @@ export function SubscriptionsPage() {
 
   // Baixa rápida de fatura recebida
   async function markAsPaid(rec: ReceivableRow) {
-    if (!(await confirmAction(`Confirmar recebimento de ${brl(rec.amount)} para ${rec.clients?.name}?`))) return;
+    if (
+      !(await confirmAction(
+        `Confirmar recebimento de ${brl(rec.amount)} para ${rec.clients?.name}?`,
+      ))
+    )
+      return;
 
     const settleRpc = supabase.rpc.bind(supabase) as unknown as SettleReceivableRpc;
     const { error } = await settleRpc("settle_receivable_and_cash", {

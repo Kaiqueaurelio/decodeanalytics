@@ -114,9 +114,14 @@ export function ProductionDetail({
 
   async function delUpdate(id: string) {
     if (!(await confirmAction("Excluir esta atualização?"))) return;
-    const { data: deleted, error } = await db.from("production_updates").delete().eq("id", id).select("id");
+    const { data: deleted, error } = await db
+      .from("production_updates")
+      .delete()
+      .eq("id", id)
+      .select("id");
     if (error) return toast.error(error.message);
-    if (!deleted?.length) return toast.error("Nada foi excluído: atualização não encontrada ou sem permissão.");
+    if (!deleted?.length)
+      return toast.error("Nada foi excluído: atualização não encontrada ou sem permissão.");
     load();
   }
 
