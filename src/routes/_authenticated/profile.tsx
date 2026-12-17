@@ -5,12 +5,28 @@ import { useAuth } from "@/lib/auth";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { Camera, Loader2, Save, LockKeyhole, UserRound } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/profile")({
-  head: () => ({ meta: [{ title: "Meu perfil — Decode Analytics" }] }),
+  head: () => ({
+    meta: [
+      { title: "Meu perfil — Decode Analytics" },
+      {
+        name: "description",
+        content: "Gerencie seus dados pessoais e a segurança da sua conta Decode Analytics.",
+      },
+      { property: "og:title", content: "Meu perfil — Decode Analytics" },
+      {
+        property: "og:description",
+        content: "Dados pessoais e segurança da conta Decode Analytics.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
   component: ProfilePage,
 });
 
@@ -171,9 +187,8 @@ function ProfilePage() {
         </div>
         <div>
           <Label htmlFor="new-password">Nova senha</Label>
-          <Input
+          <PasswordInput
             id="new-password"
-            type="password"
             autoComplete="new-password"
             minLength={8}
             value={password}

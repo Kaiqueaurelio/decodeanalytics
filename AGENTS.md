@@ -7,3 +7,5 @@
 - Technical photos use private storage paths in orders.technical_data and temporary signed URLs; PDF downloads use the caller's session so evidence is never public.
 - Mascot behavior belongs to a browser-safe typed controller; the shown photo is chosen by the pure pickPose(state, dragMotion) over the official pose map in mascot-assets.ts, never mirrored, so pose rules stay testable.
 - Mascot context uses only observed router/image lifecycle and visibility events or explicit local outcome props; do not synthesize business events or introduce network/audio side effects.
+
+- Account password fields use the shared PasswordInput with local visibility state so reveal controls stay accessible and never submit forms.

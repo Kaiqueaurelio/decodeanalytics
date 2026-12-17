@@ -1,9 +1,9 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState } from "react";
-import { Eye, EyeOff } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { toast } from "sonner";
@@ -11,7 +11,19 @@ import { emitAuthTelemetry, trackInputFocus } from "@/lib/auth-telemetry";
 import { hasStaffAccess } from "@/lib/access";
 
 export const Route = createFileRoute("/auth")({
-  head: () => ({ meta: [{ title: "Entrar | Decode Analytics Gestão" }] }),
+  head: () => ({
+    meta: [
+      { title: "Entrar | Decode Analytics Gestão" },
+      {
+        name: "description",
+        content: "Acesse sua conta, cadastre-se ou recupere sua senha no Decode Analytics Gestão.",
+      },
+      { property: "og:title", content: "Entrar | Decode Analytics Gestão" },
+      { property: "og:description", content: "Acesso seguro à sua conta Decode Analytics Gestão." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
   component: AuthPage,
 });
 
@@ -22,7 +34,6 @@ function AuthPage() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [fullName, setFullName] = useState("");
-  const [showPwd, setShowPwd] = useState(false);
   const [isRecovery, setIsRecovery] = useState(false);
   const loginPasswordRef = useRef<HTMLInputElement>(null);
   const signupEmailRef = useRef<HTMLInputElement>(null);
@@ -254,33 +265,21 @@ function AuthPage() {
               </div>
               <div>
                 <Label htmlFor={loginPwdId}>Senha</Label>
-                <div className="relative">
-                  <Input
-                    ref={loginPasswordRef}
-                    id={loginPwdId}
-                    name="current-password"
-                    autoComplete="current-password"
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    enterKeyHint="go"
-                    type={showPwd ? "text" : "password"}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    onPointerDown={loginPwdTrack.onPointerDown}
-                    onFocus={loginPwdTrack.onFocus}
-                    required
-                    className="pr-12"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPwd((v) => !v)}
-                    aria-label={showPwd ? "Ocultar senha" : "Mostrar senha"}
-                    className="absolute right-1 top-1/2 -translate-y-1/2 grid h-11 w-11 place-items-center rounded-md text-muted-foreground transition-colors hover:text-foreground"
-                  >
-                    {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                </div>
+                <PasswordInput
+                  ref={loginPasswordRef}
+                  id={loginPwdId}
+                  name="current-password"
+                  autoComplete="current-password"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  enterKeyHint="go"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  onPointerDown={loginPwdTrack.onPointerDown}
+                  onFocus={loginPwdTrack.onFocus}
+                  required
+                />
               </div>
               <Button type="submit" disabled={loading} className="w-full min-h-12 text-base">
                 {loading ? "Entrando..." : "Entrar"}
@@ -341,34 +340,22 @@ function AuthPage() {
               </div>
               <div>
                 <Label htmlFor={signupPwdId}>Senha</Label>
-                <div className="relative">
-                  <Input
-                    ref={signupPasswordRef}
-                    id={signupPwdId}
-                    name="new-password"
-                    autoComplete="new-password"
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    enterKeyHint="go"
-                    type={showPwd ? "text" : "password"}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    onPointerDown={signupPwdTrack.onPointerDown}
-                    onFocus={signupPwdTrack.onFocus}
-                    required
-                    minLength={6}
-                    className="pr-12"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPwd((v) => !v)}
-                    aria-label={showPwd ? "Ocultar senha" : "Mostrar senha"}
-                    className="absolute right-1 top-1/2 -translate-y-1/2 grid h-11 w-11 place-items-center rounded-md text-muted-foreground transition-colors hover:text-foreground"
-                  >
-                    {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                </div>
+                <PasswordInput
+                  ref={signupPasswordRef}
+                  id={signupPwdId}
+                  name="new-password"
+                  autoComplete="new-password"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  enterKeyHint="go"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  onPointerDown={signupPwdTrack.onPointerDown}
+                  onFocus={signupPwdTrack.onFocus}
+                  required
+                  minLength={6}
+                />
               </div>
               <Button type="submit" disabled={loading} className="w-full min-h-12 text-base">
                 {loading ? "Criando..." : "Criar conta"}
@@ -389,10 +376,9 @@ function AuthPage() {
             </div>
             <div>
               <Label htmlFor={recoveryPwdId}>Nova senha</Label>
-              <Input
+              <PasswordInput
                 id={recoveryPwdId}
                 name="new-password"
-                type={showPwd ? "text" : "password"}
                 autoComplete="new-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -402,10 +388,9 @@ function AuthPage() {
             </div>
             <div>
               <Label htmlFor={recoveryConfirmPwdId}>Confirme a nova senha</Label>
-              <Input
+              <PasswordInput
                 id={recoveryConfirmPwdId}
                 name="confirm-new-password"
-                type={showPwd ? "text" : "password"}
                 autoComplete="new-password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
@@ -413,14 +398,6 @@ function AuthPage() {
                 required
               />
             </div>
-            <button
-              type="button"
-              onClick={() => setShowPwd((visible) => !visible)}
-              aria-label={showPwd ? "Ocultar senha" : "Mostrar senha"}
-              className="min-h-11 text-sm text-muted-foreground hover:text-primary"
-            >
-              {showPwd ? "Ocultar senhas" : "Mostrar senhas"}
-            </button>
             <Button type="submit" disabled={loading} className="w-full min-h-12 text-base">
               {loading ? "Salvando..." : "Salvar nova senha"}
             </Button>
