@@ -285,12 +285,30 @@ export async function insertCashEntry(payload: CashEntryInsert): Promise<{ id: s
     .select("id")
     .single();
   if (!attempt.error && attempt.data) return { id: attempt.data.id };
+  // Retry sem a coluna `box` SÓ quando ela ainda não existe no banco.
+  // Qualquer outro erro (rede, RLS, constraint) não repete o insert:
+  // repetir poderia duplicar o lançamento se o primeiro gravou.
+  const message = attempt.error?.message ?? "";
+  const boxColumnMissing =
+    message.includes("box") &&
+    (attempt.error?.code === "PGRST204" ||
+      attempt.error?.code === "42703" ||
+      /column|schema cache/i.test(message));
+  if (!boxColumnMissing) {
+    // Id fornecido pelo chamador + conflito de PK = lançamento já gravado
+    // numa tentativa anterior cuja resposta se perdeu: é o mesmo registro.
+    if (attempt.error?.code === "23505" && base.id) return { id: base.id };
+    throw new Error(message || "Não consegui salvar o lançamento.");
+  }
   const { data, error } = await supabase
     .from("cash_entries")
     .insert(withMarker)
     .select("id")
     .single();
-  if (error) throw error;
+  if (error) {
+    if (error.code === "23505" && base.id) return { id: base.id };
+    throw error;
+  }
   return { id: data.id };
 }
 

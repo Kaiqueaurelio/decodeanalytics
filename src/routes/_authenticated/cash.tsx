@@ -85,12 +85,14 @@ import {
 import {
   brl,
   fmtDate,
+  parseMoneyBR,
   CASH_IN_CATEGORIES,
   CASH_OUT_CATEGORIES,
   PAYMENT_METHODS,
 } from "@/lib/format";
 import { generateCashReportPDF } from "@/lib/pdf";
 import { cn, errorMessage } from "@/lib/utils";
+import { useActionGuard } from "@/lib/use-action-guard";
 
 export const Route = createFileRoute("/_authenticated/cash")({ component: CashPage });
 
@@ -126,6 +128,10 @@ function SectionTitle({ title, hint }: { title: string; hint?: string }) {
 function CashPage() {
   const qc = useQueryClient();
   const companyInfo = useCompanyInfo();
+  const { run: runGuarded, isBusy } = useActionGuard();
+  // Ids de lançamento reusados num retry após falha ambígua (não duplica).
+  const pendingEntryRef = useRef<{ signature: string; id: string } | null>(null);
+  const pendingPayableEntryRef = useRef<Map<string, string>>(new Map());
   const today = spToday();
   const [box, setBox] = useState<BoxFilter>("geral");
   const [month, setMonth] = useState(monthKeyOf(today));
@@ -177,11 +183,16 @@ function CashPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("receivables")
-        .select("*, clients(name, whatsapp)")
+        .select("*, clients(name, whatsapp), orders(production_status)")
         .order("due_date", { ascending: true })
         .limit(1000);
       if (error) throw error;
-      return (data ?? []).filter((row) => money(row.amount) > 0);
+      return (data ?? []).filter(
+        (row) =>
+          money(row.amount) > 0 &&
+          row.status !== "cancelado" &&
+          row.orders?.production_status !== "cancelado",
+      );
     },
   });
 
@@ -306,7 +317,11 @@ function CashPage() {
   }
 
   async function saveEntry() {
-    const amount = money(form.amount.replace(",", "."));
+    await runGuarded("save-entry", saveEntryInner);
+  }
+
+  async function saveEntryInner() {
+    const amount = parseMoneyBR(form.amount) ?? 0;
     if (!form.description.trim() || amount <= 0) {
       return toast.error("Preencha descrição e um valor maior que zero.");
     }
@@ -324,8 +339,13 @@ function CashPage() {
     ) {
       return;
     }
+    const signature = JSON.stringify({ ...form, amount });
+    if (pendingEntryRef.current?.signature !== signature) {
+      pendingEntryRef.current = { signature, id: crypto.randomUUID() };
+    }
     try {
       await insertCashEntry({
+        id: pendingEntryRef.current.id,
         type: form.type,
         description: form.description.trim(),
         category: form.category || null,
@@ -335,6 +355,7 @@ function CashPage() {
         notes: form.notes.trim() || null,
         box: form.box,
       });
+      pendingEntryRef.current = null;
       toast.success("Lançamento salvo.");
       setEntryOpen(false);
       setOcrText("");
@@ -398,7 +419,11 @@ function CashPage() {
   }
 
   async function savePayable() {
-    const amount = money(payableForm.amount.replace(",", "."));
+    await runGuarded("save-payable", savePayableInner);
+  }
+
+  async function savePayableInner() {
+    const amount = parseMoneyBR(payableForm.amount) ?? 0;
     if (!payableForm.description.trim() || amount <= 0) {
       return toast.error("Preencha descrição e valor da conta a pagar.");
     }
@@ -427,9 +452,20 @@ function CashPage() {
   }
 
   async function settlePayable(payable: Payable) {
+    await runGuarded(`settle-payable:${payable.id}`, () => settlePayableInner(payable));
+  }
+
+  async function settlePayableInner(payable: Payable) {
+    if (payable.status !== "pendente") {
+      return toast.error("Esta conta não está pendente e não pode ser paga.");
+    }
     if (!confirm(`Confirmar pagamento de ${brl(payable.amount)} (${payable.description})?`)) return;
+    if (!pendingPayableEntryRef.current.has(payable.id)) {
+      pendingPayableEntryRef.current.set(payable.id, crypto.randomUUID());
+    }
     try {
       const entry = await insertCashEntry({
+        id: pendingPayableEntryRef.current.get(payable.id),
         type: "saida",
         description: payable.description,
         category: payable.category || "Contas a pagar",
@@ -445,6 +481,7 @@ function CashPage() {
         payment_method: "Pix",
         cash_entry_id: entry.id,
       });
+      pendingPayableEntryRef.current.delete(payable.id);
       toast.success("Conta paga e lançada no caixa.");
       invalidateFinance();
     } catch (err) {
@@ -453,6 +490,10 @@ function CashPage() {
   }
 
   async function undoPayable(payable: Payable) {
+    await runGuarded(`undo-payable:${payable.id}`, () => undoPayableInner(payable));
+  }
+
+  async function undoPayableInner(payable: Payable) {
     if (!confirm(`Desfazer a baixa de "${payable.description}"? O lançamento sai do caixa.`))
       return;
     try {
@@ -477,6 +518,16 @@ function CashPage() {
   }
 
   async function settleReceivable(receivable: (typeof receivables)[number]) {
+    await runGuarded(`settle-receivable:${receivable.id}`, () => settleReceivableInner(receivable));
+  }
+
+  async function settleReceivableInner(receivable: (typeof receivables)[number]) {
+    if (receivable.status === "cancelado" || receivable.orders?.production_status === "cancelado") {
+      return toast.error("Cobrança cancelada não pode ser baixada.");
+    }
+    if (receivable.status === "pago") {
+      return toast.error("Esta cobrança já foi baixada.");
+    }
     if (!confirm(`Confirmar recebimento de ${brl(receivable.amount)} e lançar no caixa?`)) return;
     const rpc = supabase.rpc as unknown as (
       fn: string,
@@ -494,6 +545,13 @@ function CashPage() {
   }
 
   async function undoReceivable(receivable: (typeof receivables)[number]) {
+    await runGuarded(`undo-receivable:${receivable.id}`, () => undoReceivableInner(receivable));
+  }
+
+  async function undoReceivableInner(receivable: (typeof receivables)[number]) {
+    if (receivable.orders?.production_status === "cancelado") {
+      return toast.error("A OS desta cobrança está cancelada; a baixa não pode ser desfeita.");
+    }
     if (!confirm("Desfazer esta baixa? O lançamento sai do caixa e a conta volta a pendente.")) {
       return;
     }
@@ -538,7 +596,16 @@ function CashPage() {
   }
 
   async function saveBudget(category: string) {
-    const value = money((budgetDraft[category] ?? "").replace(",", "."));
+    await runGuarded(`save-budget:${category}`, () => saveBudgetInner(category));
+  }
+
+  async function saveBudgetInner(category: string) {
+    const rawBudget = (budgetDraft[category] ?? "").trim();
+    const parsedBudget = rawBudget ? parseMoneyBR(rawBudget) : 0;
+    if (parsedBudget == null || parsedBudget < 0) {
+      return toast.error("Informe um teto válido (ex.: 1.234,56) ou deixe vazio para remover.");
+    }
+    const value = money(parsedBudget);
     const current = financeConfig ?? {
       goals: { day: null, month: null },
       budgets: {},
@@ -966,13 +1033,19 @@ function CashPage() {
                       </Badge>
                     </div>
                     {row.status === "pago" ? (
-                      <Button size="sm" variant="outline" onClick={() => undoReceivable(row)}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={isBusy(`undo-receivable:${row.id}`)}
+                        onClick={() => undoReceivable(row)}
+                      >
                         <RotateCcw className="mr-1 h-3.5 w-3.5" /> Desfazer
                       </Button>
                     ) : (
                       <Button
                         size="sm"
                         className="bg-[#080c16] font-bold text-white"
+                        disabled={isBusy(`settle-receivable:${row.id}`)}
                         onClick={() => settleReceivable(row)}
                       >
                         Baixar
@@ -1060,14 +1133,24 @@ function CashPage() {
                         <Pencil className="h-4 w-4" />
                       </Button>
                       {row.status === "pago" ? (
-                        <Button size="sm" variant="outline" onClick={() => undoPayable(row)}>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={isBusy(`undo-payable:${row.id}`)}
+                          onClick={() => undoPayable(row)}
+                        >
                           <RotateCcw className="mr-1 h-3.5 w-3.5" /> Desfazer
                         </Button>
+                      ) : row.status === "cancelado" ? (
+                        <Badge variant="outline" className="text-[10px]">
+                          Cancelada
+                        </Badge>
                       ) : (
                         <>
                           <Button
                             size="sm"
                             className="bg-[#080c16] font-bold text-white"
+                            disabled={isBusy(`settle-payable:${row.id}`)}
                             onClick={() => settlePayable(row)}
                           >
                             Pagar
@@ -1469,7 +1552,11 @@ function CashPage() {
             <Button variant="outline" onClick={() => setEntryOpen(false)}>
               Cancelar
             </Button>
-            <Button className="bg-[#080c16] font-black text-white" onClick={saveEntry}>
+            <Button
+              className="bg-[#080c16] font-black text-white"
+              disabled={isBusy("save-entry")}
+              onClick={saveEntry}
+            >
               Salvar lançamento
             </Button>
           </DialogFooter>
@@ -1561,7 +1648,11 @@ function CashPage() {
             <Button variant="outline" onClick={() => setPayableOpen(false)}>
               Cancelar
             </Button>
-            <Button className="bg-[#080c16] font-black text-white" onClick={savePayable}>
+            <Button
+              className="bg-[#080c16] font-black text-white"
+              disabled={isBusy("save-payable")}
+              onClick={savePayable}
+            >
               Salvar conta
             </Button>
           </DialogFooter>
@@ -1573,7 +1664,7 @@ function CashPage() {
           open
           title="Valor do lançamento"
           mode="money"
-          initialValue={money(form.amount.replace(",", "."))}
+          initialValue={parseMoneyBR(form.amount) ?? 0}
           onClose={() => setKeypadOpen(false)}
           onConfirm={(value) => setForm((current) => ({ ...current, amount: value.toFixed(2) }))}
         />

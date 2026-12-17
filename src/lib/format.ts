@@ -4,6 +4,64 @@ export const brl = (n: number | string | null | undefined) =>
   (Number(n) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 /**
+ * Parser único de valor monetário digitado (pt-BR), usado por PDV, Caixa e
+ * calculadora. Retorna null para texto inválido/vazio (nunca chuta 0), para a
+ * tela poder rejeitar em vez de lançar valor errado.
+ *
+ * Aceita: "1.234,56" (milhar com ponto, decimal com vírgula), "12,50",
+ * "12.50" (decimal com ponto, ex.: teclado numérico/toFixed), "1.234"
+ * (milhar sem centavos), "1234", "R$ 1.234,56", "-5,00".
+ * Rejeita: "", "abc", "12a", "1,2,3", "1.23.4,5" e afins.
+ */
+export function parseMoneyBR(value: number | string | null | undefined): number | null {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (value == null) return null;
+  let raw = String(value)
+    .replace(/R\$/gi, "")
+    .replace(/[\s\u00a0]/g, "");
+  if (!raw) return null;
+  let sign = 1;
+  if (raw.startsWith("-") || raw.startsWith("+")) {
+    sign = raw.startsWith("-") ? -1 : 1;
+    raw = raw.slice(1);
+  }
+  if (!raw || !/^[\d.,]+$/.test(raw)) return null;
+
+  const hasDot = raw.includes(".");
+  const hasComma = raw.includes(",");
+  let normalized: string | null = null;
+
+  if (hasDot && hasComma) {
+    // O último separador é o decimal; o outro é milhar (grupos de 3).
+    const decimalSep = raw.lastIndexOf(",") > raw.lastIndexOf(".") ? "," : ".";
+    const thousandSep = decimalSep === "," ? "." : ",";
+    const [intPart, ...rest] = raw.split(decimalSep);
+    if (rest.length !== 1 || !/^\d+$/.test(rest[0])) return null;
+    const groups = intPart.split(thousandSep);
+    if (!/^\d+$/.test(groups[0]) || groups.slice(1).some((g) => !/^\d{3}$/.test(g))) return null;
+    normalized = `${groups.join("")}.${rest[0]}`;
+  } else if (hasComma) {
+    // Vírgula é sempre o decimal no pt-BR: "12,50" = 12.5.
+    const parts = raw.split(",");
+    if (parts.length !== 2 || !/^\d+$/.test(parts[0]) || !/^\d+$/.test(parts[1])) return null;
+    normalized = `${parts[0]}.${parts[1]}`;
+  } else if (hasDot) {
+    const parts = raw.split(".");
+    if (parts.some((p) => !/^\d+$/.test(p))) return null;
+    const isThousands =
+      parts.length > 1 && parts[0].length <= 3 && parts.slice(1).every((p) => p.length === 3);
+    // "1.234" = 1234 (milhar); "12.50" = 12.5 (decimal, nunca 1250).
+    normalized = isThousands ? parts.join("") : parts.length === 2 ? raw : null;
+  } else {
+    normalized = raw;
+  }
+
+  if (normalized == null) return null;
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? sign * parsed : null;
+}
+
+/**
  * Converte uma data local em YYYY-MM-DD sem passar por UTC.
  * Datas de negócio vindas de inputs type="date" devem permanecer como date-only.
  */

@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
+import { useActionGuard } from "@/lib/use-action-guard";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -84,6 +85,7 @@ type SettleReceivableRpc = (
 
 export function SubscriptionsPage() {
   const qc = useQueryClient();
+  const { run: runGuarded } = useActionGuard();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("todos");
   const [batchOpen, setBatchOpen] = useState(false);
@@ -246,6 +248,10 @@ export function SubscriptionsPage() {
 
   // Lançar cobranças automáticas para contratos ativos
   async function handleGenerateBatch() {
+    await runGuarded("generate-invoices", handleGenerateBatchInner);
+  }
+
+  async function handleGenerateBatchInner() {
     if (!targetMonth) return toast.error("Selecione o mês de competência.");
     const [yStr, mStr] = targetMonth.split("-");
     const year = Number(yStr);

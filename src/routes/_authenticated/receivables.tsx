@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
+import { useActionGuard } from "@/lib/use-action-guard";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -125,6 +126,7 @@ function bucketOf(r: Pick<ReceivableRow, "status" | "due_date">): Bucket {
 
 function Page() {
   const qc = useQueryClient();
+  const { run: runGuarded } = useActionGuard();
   const [search, setSearch] = useState("");
   const [active, setActive] = useState<Bucket | "all">("all");
 
@@ -204,6 +206,10 @@ function Page() {
   );
 
   async function handleGenerateBatch() {
+    await runGuarded("generate-invoices", handleGenerateBatchInner);
+  }
+
+  async function handleGenerateBatchInner() {
     if (!targetMonth) return toast.error("Selecione o mês de competência.");
     setGenerating(true);
 

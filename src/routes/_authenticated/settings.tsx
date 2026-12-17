@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { DEFAULT_COMPANY_DOCUMENT } from "@/lib/format";
 import type { Tables } from "@/integrations/supabase/types";
+import { useActionGuard } from "@/lib/use-action-guard";
 
 // `pix_key` is edited in this form but is missing from the generated
 // Supabase types for company_settings, so it is declared locally.
@@ -26,6 +27,7 @@ export const Route = createFileRoute("/_authenticated/settings")({ component: Pa
 
 function Page() {
   const qc = useQueryClient();
+  const { run: runGuarded, isBusy } = useActionGuard();
   const { data, isError, refetch, isFetching } = useQuery({
     queryKey: ["company_settings"],
     queryFn: async () => {
@@ -40,17 +42,15 @@ function Page() {
   }, [data]);
 
   async function save() {
-    const updateSettings = supabase.from("company_settings").update as unknown as (
-      values: Record<string, unknown>,
-    ) => {
-      eq: (
-        column: string,
-        value: string,
-      ) => PromiseLike<{
-        error: { message: string } | null;
-      }>;
-    };
-    const { error } = await updateSettings({
+    await runGuarded("save-settings", saveInner);
+  }
+
+  async function saveInner() {
+    if (!form.id) {
+      return toast.error("As configurações ainda não foram carregadas. Aguarde e tente de novo.");
+    }
+    const pixKey = form.pix_key?.trim() || null;
+    const values: Record<string, unknown> = {
       name: form.name,
       whatsapp: form.whatsapp,
       instagram: form.instagram,
@@ -71,9 +71,64 @@ function Page() {
       how_it_works_title: form.how_it_works_title,
       contact_title: form.contact_title,
       contact_description: form.contact_description,
-      pix_key: form.pix_key?.trim() || null,
-    }).eq("id", form.id ?? "");
-    if (error) return toast.error(error.message);
+      pix_key: pixKey,
+    };
+    type UpdateResult = {
+      data: { id: string; pix_key?: string | null }[] | null;
+      error: { message: string; code?: string } | null;
+    };
+    const updateSettings = supabase.from("company_settings").update as unknown as (
+      values: Record<string, unknown>,
+    ) => {
+      eq: (
+        column: string,
+        value: string,
+      ) => { select: (columns: string) => PromiseLike<UpdateResult> };
+    };
+    const runUpdate = (payload: Record<string, unknown>, columns: string) =>
+      updateSettings(payload)
+        .eq("id", form.id ?? "")
+        .select(columns);
+
+    // Confirma a linha retornada: update sem linha (RLS/id errado) NÃO é sucesso.
+    let result = await runUpdate(values, "id, pix_key");
+    const pixColumnMissing =
+      result.error != null &&
+      result.error.message.includes("pix_key") &&
+      (result.error.code === "PGRST204" ||
+        result.error.code === "42703" ||
+        /column|schema cache/i.test(result.error.message));
+
+    if (pixColumnMissing) {
+      // Banco sem a coluna pix_key (migration 20261107050000 não aplicada):
+      // salva o restante, mas avisa com erro visível que a chave PIX NÃO
+      // foi gravada — nunca anuncia sucesso completo.
+      const { pix_key: _pixKey, ...withoutPix } = values;
+      result = await runUpdate(withoutPix, "id");
+      if (result.error) return toast.error(result.error.message);
+      if (!result.data?.length) {
+        return toast.error(
+          "Nada foi salvo: nenhuma configuração foi atualizada (sem permissão ou registro não encontrado).",
+        );
+      }
+      qc.invalidateQueries({ queryKey: ["company_settings"] });
+      return toast.error(
+        "Dados salvos, mas a chave PIX NÃO foi gravada: a coluna pix_key ainda não existe no banco. Aplique a migration 20261107050000 (ou a mais recente de pix_key) no Supabase e salve novamente.",
+      );
+    }
+
+    if (result.error) return toast.error(result.error.message);
+    if (!result.data?.length) {
+      return toast.error(
+        "Nada foi salvo: nenhuma configuração foi atualizada (sem permissão ou registro não encontrado).",
+      );
+    }
+    const savedPixKey = result.data[0].pix_key?.trim() || null;
+    if (savedPixKey !== pixKey) {
+      return toast.error(
+        "A chave PIX não foi confirmada no banco. Confira a chave e salve novamente.",
+      );
+    }
     toast.success("Configurações salvas");
     qc.invalidateQueries({ queryKey: ["company_settings"] });
   }
@@ -307,8 +362,18 @@ function Page() {
           </Card>
         </div>
 
-        <Button onClick={save} className="w-full md:w-auto h-12 px-8">
-          Salvar Alterações
+        <Button
+          onClick={save}
+          disabled={isBusy("save-settings")}
+          className="w-full md:w-auto h-12 px-8"
+        >
+          {isBusy("save-settings") ? (
+            <>
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Salvando...
+            </>
+          ) : (
+            "Salvar Alterações"
+          )}
         </Button>
       </Card>
     </div>

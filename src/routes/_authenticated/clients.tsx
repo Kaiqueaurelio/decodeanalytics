@@ -45,6 +45,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { fmtDate } from "@/lib/format";
+import { useActionGuard } from "@/lib/use-action-guard";
 import { useAuth } from "@/lib/auth";
 import { isRecord } from "@/lib/utils";
 import type { TablesInsert, TablesUpdate } from "@/integrations/supabase/types";
@@ -77,6 +78,7 @@ type ClientUpdate = TablesUpdate<"clients"> & { archived_at?: string | null };
 
 function ClientsPage() {
   const qc = useQueryClient();
+  const { run: runGuarded, isBusy } = useActionGuard();
   const { isAdmin } = useAuth();
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 250);
@@ -136,6 +138,10 @@ function ClientsPage() {
   }, [clients, debouncedSearch, statusFilter]);
 
   async function save() {
+    await runGuarded("save-client", saveInner);
+  }
+
+  async function saveInner() {
     if (!editing?.name?.trim()) return toast.error("Nome é obrigatório");
     const payload: ClientPayload = {
       name: editing.name.trim(),
@@ -497,7 +503,12 @@ function ClientsPage() {
               >
                 Cancelar
               </Button>
-              <Button type="button" className="w-full sm:w-auto" onClick={save}>
+              <Button
+                type="button"
+                className="w-full sm:w-auto"
+                disabled={isBusy("save-client")}
+                onClick={save}
+              >
                 Salvar cliente
               </Button>
             </DialogFooter>

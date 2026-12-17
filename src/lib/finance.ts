@@ -1,3 +1,5 @@
+import { parseMoneyBR } from "./format";
+
 // Regras financeiras puras do PDV + dashboard da Decode Analytics.
 // Sem acesso a banco/rede aqui: tudo é calculável e testável isoladamente.
 // Valores em reais (number), datas date-only YYYY-MM-DD no fuso America/Sao_Paulo.
@@ -24,7 +26,8 @@ export const PERSONAL_BOX_MARKER = "[caixa:pessoal]";
 export const INTERNAL_CATEGORY_PREFIX = "__decode_";
 
 const round2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
-export const money = (v: number | string | null | undefined) => round2(Number(v) || 0);
+/** Valor monetário arredondado; strings passam pelo parser pt-BR único. */
+export const money = (v: number | string | null | undefined) => round2(parseMoneyBR(v) ?? 0);
 
 /** Hoje (YYYY-MM-DD) no fuso America/Sao_Paulo, independente do fuso do aparelho. */
 export function spToday(now = new Date()): string {
@@ -468,7 +471,7 @@ export function paymentMethodTotals(
       for (const part of mixed[1].split(" + ")) {
         const match = /^(.*): R\$\s*([\d.]+,\d{2})$/.exec(part.trim());
         if (match) {
-          add(match[1], money(match[2].replace(/\./g, "").replace(",", ".")));
+          add(match[1], money(match[2]));
           parsedAny = true;
         }
       }
@@ -621,17 +624,11 @@ const CATEGORY_HINTS: [RegExp, string][] = [
 /** Extrai valor/data/hora/forma/categoria do texto de um comprovante (OCR ou IA de visão). */
 export function parseReceiptText(text: string): ParsedReceipt {
   const clean = text.replace(/\s+/g, " ").trim();
-  const amounts = [...clean.matchAll(/R\$\s*([\d.]+,\d{2})/g)].map((m) =>
-    money(m[1].replace(/\./g, "").replace(",", ".")),
-  );
+  const amounts = [...clean.matchAll(/R\$\s*([\d.]+,\d{2})/g)].map((m) => money(m[1]));
   const totalMatch = /(?:total|valor(?:\s+pago)?|pagamento)[^\d]{0,20}R\$\s*([\d.]+,\d{2})/i.exec(
     clean,
   );
-  const amount = totalMatch
-    ? money(totalMatch[1].replace(/\./g, "").replace(",", "."))
-    : amounts.length
-      ? Math.max(...amounts)
-      : null;
+  const amount = totalMatch ? money(totalMatch[1]) : amounts.length ? Math.max(...amounts) : null;
 
   const dateMatch = /(\d{2})\/(\d{2})\/(\d{4})/.exec(clean);
   const date = dateMatch ? `${dateMatch[3]}-${dateMatch[2]}-${dateMatch[1]}` : null;

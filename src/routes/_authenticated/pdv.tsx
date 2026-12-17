@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Banknote,
   Calculator,
@@ -64,7 +64,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { brl } from "@/lib/format";
+import { brl, parseMoneyBR } from "@/lib/format";
+import { useActionGuard } from "@/lib/use-action-guard";
 import { cn, errorMessage, isRecord } from "@/lib/utils";
 import { PdvCalculator } from "@/components/pdv/PdvCalculator";
 import { FinanceAreaTabs } from "@/components/finance/AreaTabs";
@@ -296,13 +297,24 @@ function todayRange() {
 }
 
 function toNumber(value: unknown) {
-  const parsed = Number(String(value ?? "").replace(",", "."));
-  return Number.isFinite(parsed) ? parsed : 0;
+  // Parser pt-BR único: "1.234,56" = 1234.56 e "12.50" = 12.5 (nunca 1250).
+  return parseMoneyBR(typeof value === "number" ? value : String(value ?? "")) ?? 0;
 }
 
 function PDVPage() {
   const qc = useQueryClient();
   const companyInfo = useCompanyInfo();
+  const { run: runGuarded, isBusy } = useActionGuard();
+  // Venda em andamento: mesmo id de pedido/cliente num retry após falha de
+  // rede, para o insert repetido não duplicar a venda.
+  const pendingSaleRef = useRef<{
+    signature: string;
+    orderId: string;
+    cashEntryId: string;
+    client: { id: string; name: string; whatsapp: string } | null;
+  } | null>(null);
+  const pendingMachineEntryRef = useRef<{ signature: string; id: string } | null>(null);
+  const pendingClosureRef = useRef<{ signature: string; id: string } | null>(null);
   const [downloadingClosurePdf, setDownloadingClosurePdf] = useState(false);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("Todos");
@@ -432,12 +444,16 @@ function PDVPage() {
       const { data, error } = await supabase
         .from("orders")
         .select(
-          "id, number, title, total, paid, payment_status, client_id, clients(name, whatsapp)",
+          "id, number, title, total, paid, payment_status, production_status, client_id, clients(name, whatsapp)",
         )
         .order("created_at", { ascending: false })
         .limit(250);
       if (error) throw error;
-      return (data ?? []).filter((order) => Number(order.total) > Number(order.paid));
+      // OS cancelada nunca é cobrável no PDV.
+      return (data ?? []).filter(
+        (order) =>
+          order.production_status !== "cancelado" && Number(order.total) > Number(order.paid),
+      );
     },
   });
 
@@ -530,12 +546,12 @@ function PDVPage() {
   async function editEntry(entry: CashEntry) {
     if (!entry?.id) return;
     const rawAmount = prompt(
-      `Novo valor para "${entry.description || entry.category || "lançamento"}" (use ponto para decimais):`,
+      `Novo valor para "${entry.description || entry.category || "lançamento"}" (ex.: 1.234,56):`,
       String(entry.amount ?? ""),
     );
     if (rawAmount === null) return;
-    const amount = Number(String(rawAmount).replace(",", "."));
-    if (!Number.isFinite(amount) || amount < 0) return toast.error("Valor inválido");
+    const amount = parseMoneyBR(rawAmount);
+    if (amount == null || amount < 0) return toast.error("Valor inválido");
     const description = prompt("Descrição:", entry.description || "") ?? entry.description;
     const { error } = await supabase
       .from("cash_entries")
@@ -694,17 +710,18 @@ function PDVPage() {
       toast.error("Conclua ou limpe a cobrança da OS antes de criar uma venda rápida.");
       return;
     }
-    const value = toNumber(fastSale.value);
-    if (value <= 0) {
-      toast.error("Informe o valor do item avulso.");
+    const value = parseMoneyBR(fastSale.value);
+    if (value == null || value <= 0) {
+      toast.error("Informe um valor válido, maior que zero, para o item avulso.");
       return;
     }
     addToCart({
       id: `fast-${Date.now()}`,
       name: fastSale.description.trim() || "Item avulso",
-      category: "Outros",
+      category: "Venda Rápida",
       price: value,
-      detail: "Venda rápida",
+      detail: "Item avulso",
+      image: "linear-gradient(135deg,#ede9fe,#6d28d9)",
     });
     setFastSale({ description: "", value: "" });
     setShowFastSale(false);
@@ -740,6 +757,9 @@ function PDVPage() {
   }
 
   function loadOrder(order: (typeof openOrders)[number]) {
+    if (order.production_status === "cancelado") {
+      return toast.error("Esta OS está cancelada e não pode ser cobrada.");
+    }
     const remaining = Math.max(0, Number(order.total) - Number(order.paid));
     if (remaining <= 0) return toast.error("Esta OS já está totalmente paga.");
     setSelectedOrderId(order.id);
@@ -775,11 +795,27 @@ function PDVPage() {
   }
 
   async function closeCashAndSave() {
+    await runGuarded("close-cash", closeCashAndSaveInner);
+  }
+
+  async function closeCashAndSaveInner() {
     try {
       const counted = toNumber(sessionForm.informedCash);
       const expectedCash = expectedCashInDrawer;
       const diff = counted - expectedCash;
+      const closureSignature = JSON.stringify({
+        date: today(),
+        openedAt: cashSession?.openedAt ?? null,
+        counted,
+        expectedCash,
+        totalToday,
+        expenseTotal,
+      });
+      if (pendingClosureRef.current?.signature !== closureSignature) {
+        pendingClosureRef.current = { signature: closureSignature, id: crypto.randomUUID() };
+      }
       const payload = {
+        id: pendingClosureRef.current.id,
         closure_date: today(),
         opened_at: cashSession?.openedAt || null,
         operator: cashSession?.operator || sessionForm.operator || "Operador",
@@ -800,11 +836,14 @@ function PDVPage() {
         notes: sessionForm.notes || null,
       };
       const { error } = await supabase.from("cash_closures").insert(payload);
-      if (error) {
+      // 23505 = fechamento já gravado numa tentativa anterior (resposta
+      // perdida): segue como sucesso, sem duplicar o fechamento.
+      if (error && error.code !== "23505") {
         console.error("[closeCashAndSave] insert error", error);
         toast.error(`Não consegui fechar o caixa: ${error.message}`);
         return;
       }
+      pendingClosureRef.current = null;
       localStorage.removeItem(SESSION_KEY);
       setCashSession(null);
       setShowCloseCash(false);
@@ -826,10 +865,19 @@ function PDVPage() {
   }
 
   async function registerMachineEntry() {
+    await runGuarded("machine-entry", registerMachineEntryInner);
+  }
+
+  async function registerMachineEntryInner() {
     const amount = toNumber(machineEntry.amount);
     if (!machineEntry.date) return toast.error("Informe a data da venda.");
     if (amount <= 0) return toast.error("Informe um valor maior que zero.");
-    const { error } = await supabase.from("cash_entries").insert({
+    const signature = JSON.stringify({ ...machineEntry, amount });
+    if (pendingMachineEntryRef.current?.signature !== signature) {
+      pendingMachineEntryRef.current = { signature, id: crypto.randomUUID() };
+    }
+    const error = await insertCashEntry({
+      id: pendingMachineEntryRef.current.id,
       type: "entrada",
       description: machineEntry.description.trim() || "Vendas da maquininha",
       amount,
@@ -837,8 +885,13 @@ function PDVPage() {
       payment_method: machineEntry.method,
       category: "Ajuste maquininha",
       notes: machineEntry.notes.trim() || "Lançamento manual de fechamento",
-    });
-    if (error) return toast.error(error.message);
+      box: "decode",
+    }).then(
+      () => null,
+      (err: unknown) => err,
+    );
+    if (error) return toast.error(errorMessage(error) || "Não consegui registrar no caixa.");
+    pendingMachineEntryRef.current = null;
     setMachineEntry({
       date: today(),
       method: "Cartão de débito",
@@ -969,6 +1022,10 @@ function PDVPage() {
   }
 
   async function createQuote() {
+    await runGuarded("create-quote", createQuoteInner);
+  }
+
+  async function createQuoteInner() {
     if (!cart.length) return toast.error("Adicione pelo menos um item.");
     if (selectedOrderId) return toast.error("Orçamento não se aplica à cobrança de OS.");
     const days = Math.max(1, Math.round(toNumber(quoteValidityDays)) || 7);
@@ -1070,6 +1127,10 @@ function PDVPage() {
   }, [loadQuoteIntoCart]);
 
   async function finalizeSale() {
+    await runGuarded("finalize-sale", finalizeSaleInner);
+  }
+
+  async function finalizeSaleInner() {
     if (finalizing) return;
     if (!cart.length) return toast.error("Adicione pelo menos um item.");
     if (total <= 0) return toast.error("O total da venda deve ser maior que zero.");
@@ -1103,10 +1164,28 @@ function PDVPage() {
     try {
       if (selectedOrder) {
         // Cobrança de OS existente: lançamento no caixa + baixa na OS/recebível.
+        // Confere o estado atual: OS cancelada (ou já paga) depois de carregada
+        // na tela não pode ser cobrada com dados velhos.
+        const { data: freshOrder, error: freshError } = await supabase
+          .from("orders")
+          .select("id, total, paid, production_status")
+          .eq("id", selectedOrder.id)
+          .maybeSingle();
+        if (freshError) throw freshError;
+        if (!freshOrder || freshOrder.production_status === "cancelado") {
+          throw new Error("Esta OS está cancelada e não pode ser cobrada.");
+        }
+        const freshRemaining = Math.max(0, Number(freshOrder.total) - Number(freshOrder.paid));
+        if (freshRemaining <= 0) throw new Error("Esta OS já está totalmente paga.");
+        if (total > freshRemaining + 0.005) {
+          throw new Error(
+            `O valor (${brl(total)}) é maior que o saldo da OS (${brl(freshRemaining)}). Recarregue a OS e tente de novo.`,
+          );
+        }
         const receivableId = await findReceivableId(selectedOrder.id);
         const fullyPaidNow =
-          Math.min(Number(selectedOrder.total), Number(selectedOrder.paid) + total) >=
-          Number(selectedOrder.total);
+          Math.min(Number(freshOrder.total), Number(freshOrder.paid) + total) >=
+          Number(freshOrder.total);
         const cashEntry = await insertCashEntry({
           type: "entrada",
           description: saleDescription,
@@ -1127,32 +1206,38 @@ function PDVPage() {
               .join(" | ") || null,
           box: "decode",
         });
-        const nextPaid = Math.min(Number(selectedOrder.total), Number(selectedOrder.paid) + total);
-        const fullyPaid = nextPaid >= Number(selectedOrder.total);
-        const { error: orderError } = await supabase
+        const nextPaid = Math.min(Number(freshOrder.total), Number(freshOrder.paid) + total);
+        const fullyPaid = nextPaid >= Number(freshOrder.total);
+        const { data: updatedOrders, error: orderError } = await supabase
           .from("orders")
           .update({
             paid: nextPaid,
             payment_method: mainMethod,
             payment_status: fullyPaid ? "pago_completo" : "pago_parcial",
           })
-          .eq("id", selectedOrder.id);
-        if (orderError) {
+          .eq("id", selectedOrder.id)
+          .neq("production_status", "cancelado")
+          .select("id");
+        if (orderError || !updatedOrders?.length) {
           await supabase.from("cash_entries").delete().eq("id", cashEntry.id);
-          throw new Error(`A cobrança não foi concluída: ${orderError.message}`);
+          throw new Error(
+            `A cobrança não foi concluída: ${orderError?.message ?? "a OS não foi atualizada (cancelada ou sem permissão)."}`,
+          );
         }
         if (fullyPaid && receivableId) {
-          const { error: receivableError } = await supabase
+          const { data: updatedReceivables, error: receivableError } = await supabase
             .from("receivables")
             .update({
               status: "pago",
               paid_at: new Date(`${saleDate}T12:00:00-03:00`).toISOString(),
               payment_method: mainMethod,
             })
-            .eq("id", receivableId);
-          if (receivableError) {
+            .eq("id", receivableId)
+            .neq("status", "cancelado")
+            .select("id");
+          if (receivableError || !updatedReceivables?.length) {
             toast.warning(
-              `OS baixada, mas a conta a receber não atualizou: ${receivableError.message}`,
+              `OS baixada, mas a conta a receber não atualizou: ${receivableError?.message ?? "recebível cancelado ou não encontrado."}`,
             );
           }
         }
@@ -1175,8 +1260,40 @@ function PDVPage() {
         });
       } else {
         // Venda nova: pedido + itens estruturados, caixa (pago) ou recebível (fiado).
-        const client = await resolveSaleClient();
+        // Idempotência: se a tentativa anterior gravou e a resposta se perdeu,
+        // o retry com a mesma assinatura reusa pedido/cliente/caixa em vez de
+        // duplicar a venda.
+        const signature = JSON.stringify({
+          cart: cart.map((item) => [
+            item.id,
+            item.name,
+            item.price,
+            item.quantity,
+            item.serviceId ?? null,
+          ]),
+          total,
+          discountValue,
+          clientId,
+          clientName: clientName.trim(),
+          clientWhatsapp: clientWhatsapp.trim(),
+          saleDate,
+          paymentMode,
+          fiadoDueDate,
+          convertingQuoteId,
+        });
+        if (pendingSaleRef.current?.signature !== signature) {
+          pendingSaleRef.current = {
+            signature,
+            orderId: crypto.randomUUID(),
+            cashEntryId: crypto.randomUUID(),
+            client: null,
+          };
+        }
+        const pending = pendingSaleRef.current;
+        const client = pending.client ?? (await resolveSaleClient());
+        pending.client = client;
         const orderPayload = {
+          id: pending.orderId,
           client_id: client.id,
           title: `Venda PDV - ${cart[0].name}${cart.length > 1 ? ` + ${cart.length - 1} item(ns)` : ""}`,
           description: saleDescription,
@@ -1197,14 +1314,16 @@ function PDVPage() {
               .filter(Boolean)
               .join(" | ") || null,
         };
-        // discount é coluna nova (migration): tenta com ela, cai sem ela se preciso.
+        // discount é coluna nova (migration): só repete o insert sem ela quando
+        // o erro é a coluna ausente. Outro erro qualquer NÃO repete — repetir
+        // duplicaria o pedido se o primeiro insert tiver gravado.
         const orderBuilder = supabase as unknown as {
           from: (table: string) => {
             insert: (values: Record<string, unknown>) => {
               select: (columns: string) => {
                 single: () => Promise<{
                   data: { id: string; number: number } | null;
-                  error: { message: string } | null;
+                  error: { message: string; code?: string } | null;
                 }>;
               };
             };
@@ -1215,28 +1334,56 @@ function PDVPage() {
           .insert({ ...orderPayload, discount: discountValue })
           .select("id, number")
           .single();
-        if (orderResult.error) {
+        const discountColumnMissing =
+          orderResult.error != null &&
+          orderResult.error.message.includes("discount") &&
+          (orderResult.error.code === "PGRST204" ||
+            orderResult.error.code === "42703" ||
+            /column|schema cache/i.test(orderResult.error.message));
+        if (discountColumnMissing) {
           orderResult = await orderBuilder
             .from("orders")
             .insert({ ...orderPayload })
             .select("id, number")
             .single();
         }
+        if (orderResult.error?.code === "23505") {
+          // Mesmo id de uma tentativa anterior: o pedido já existe, reusa.
+          const { data: existingOrder, error: existingError } = await supabase
+            .from("orders")
+            .select("id, number")
+            .eq("id", pending.orderId)
+            .maybeSingle();
+          if (existingError || !existingOrder) {
+            throw new Error(
+              existingError?.message ?? "Não consegui confirmar o pedido já registrado.",
+            );
+          }
+          orderResult = { data: existingOrder, error: null };
+        }
         if (orderResult.error || !orderResult.data) {
           throw new Error(orderResult.error?.message ?? "Não consegui registrar a venda.");
         }
         const order = orderResult.data;
 
-        const { error: itemsError } = await supabase.from("order_items").insert(
-          cart.map((item) => ({
-            order_id: order.id,
-            description: item.name,
-            quantity: item.quantity,
-            unit_price: item.price,
-            subtotal: money(item.price * item.quantity),
-            service_id: item.serviceId ?? null,
-          })),
-        );
+        const { data: existingItems, error: existingItemsError } = await supabase
+          .from("order_items")
+          .select("id")
+          .eq("order_id", order.id)
+          .limit(1);
+        if (existingItemsError) throw existingItemsError;
+        const { error: itemsError } = existingItems?.length
+          ? { error: null }
+          : await supabase.from("order_items").insert(
+              cart.map((item) => ({
+                order_id: order.id,
+                description: item.name,
+                quantity: item.quantity,
+                unit_price: item.price,
+                subtotal: money(item.price * item.quantity),
+                service_id: item.serviceId ?? null,
+              })),
+            );
         if (itemsError) {
           await supabase.from("orders").delete().eq("id", order.id);
           throw itemsError;
@@ -1274,6 +1421,7 @@ function PDVPage() {
         } else {
           try {
             await insertCashEntry({
+              id: pending.cashEntryId,
               type: "entrada",
               description: saleDescription,
               amount: total,
@@ -1323,6 +1471,7 @@ function PDVPage() {
         });
       }
 
+      pendingSaleRef.current = null;
       setCart([]);
       setDiscount(0);
       setClientName("");
@@ -1358,6 +1507,10 @@ function PDVPage() {
   }
 
   async function createClient() {
+    await runGuarded("create-client", createClientInner);
+  }
+
+  async function createClientInner() {
     if (!newClient.name.trim()) return toast.error("Informe o nome do cliente.");
     const { data, error } = await supabase
       .from("clients")
@@ -1388,6 +1541,7 @@ function PDVPage() {
       .select("id")
       .eq("order_id", orderId)
       .neq("status", "pago")
+      .neq("status", "cancelado")
       .limit(1)
       .maybeSingle();
     return data?.id ?? null;
@@ -1567,17 +1721,7 @@ function PDVPage() {
                   className="h-14 w-full rounded-2xl border-slate-200 bg-white pl-12 text-base shadow-sm focus:border-[#080c16] focus:ring-2 focus:ring-[#080c16]/5"
                   placeholder="Item avulso: descrição (opcional)..."
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" && fastSale.value) {
-                      addToCart({
-                        id: `fast-${Date.now()}`,
-                        name: fastSale.description.trim() || "Item avulso",
-                        price: toNumber(fastSale.value),
-                        category: "Venda Rápida",
-                        detail: "Item avulso",
-                        image: "linear-gradient(135deg,#ede9fe,#6d28d9)",
-                      });
-                      setFastSale({ description: "", value: "" });
-                    }
+                    if (e.key === "Enter") addFastSale();
                   }}
                 />
               </div>
@@ -1591,22 +1735,14 @@ function PDVPage() {
                   className="h-14 w-full rounded-2xl border-slate-200 bg-white pl-9 text-base font-black shadow-sm focus:border-[#080c16] focus:ring-2 focus:ring-[#080c16]/5"
                   placeholder="0,00"
                   inputMode="decimal"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") addFastSale();
+                  }}
                 />
               </div>
               <Button
-                disabled={!fastSale.value}
                 className="h-14 rounded-2xl bg-[#080c16] px-6 font-black text-brand-yellow shadow-lg shadow-black/5 transition-all hover:scale-[1.02] active:scale-[0.98]"
-                onClick={() => {
-                  addToCart({
-                    id: `fast-${Date.now()}`,
-                    name: fastSale.description.trim() || "Item avulso",
-                    price: toNumber(fastSale.value),
-                    category: "Venda Rápida",
-                    detail: "Item avulso",
-                    image: "linear-gradient(135deg,#ede9fe,#6d28d9)",
-                  });
-                  setFastSale({ description: "", value: "" });
-                }}
+                onClick={addFastSale}
               >
                 <Plus className="mr-2 h-5 w-5" /> ADICIONAR
               </Button>
@@ -2727,6 +2863,7 @@ function PDVPage() {
             </Button>
             <Button
               className="bg-brand-blue hover:bg-brand-blue-light"
+              disabled={isBusy("machine-entry")}
               onClick={registerMachineEntry}
             >
               Registrar no caixa
@@ -2765,7 +2902,11 @@ function PDVPage() {
             </div>
           </div>
           <DialogFooter>
-            <Button className="bg-brand-blue hover:bg-brand-blue-light" onClick={createClient}>
+            <Button
+              className="bg-brand-blue hover:bg-brand-blue-light"
+              disabled={isBusy("create-client")}
+              onClick={createClient}
+            >
               Cadastrar e usar
             </Button>
           </DialogFooter>
@@ -3006,6 +3147,7 @@ function PDVPage() {
             </Button>
             <Button
               className="h-11 sm:h-12 w-full sm:w-auto rounded-xl bg-[#080c16] font-black text-brand-yellow hover:bg-[#1a202c]"
+              disabled={isBusy("close-cash")}
               onClick={closeCashAndSave}
             >
               Fechar e salvar
@@ -3077,7 +3219,11 @@ function PDVPage() {
             <Button variant="outline" onClick={() => setShowQuote(false)}>
               Cancelar
             </Button>
-            <Button className="bg-[#080c16] font-black text-white" onClick={createQuote}>
+            <Button
+              className="bg-[#080c16] font-black text-white"
+              disabled={isBusy("create-quote")}
+              onClick={createQuote}
+            >
               Gerar orçamento
             </Button>
           </DialogFooter>

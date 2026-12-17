@@ -9,18 +9,10 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { brl } from "@/lib/format";
+import { toast } from "sonner";
+import { brl, parseMoneyBR } from "@/lib/format";
 
 type Entry = { id: string; label: string; value: number };
-
-function toNum(v: string) {
-  const n = Number(
-    String(v ?? "")
-      .replace(/\./g, "")
-      .replace(",", "."),
-  );
-  return Number.isFinite(n) ? n : 0;
-}
 
 export function PdvCalculator({
   open,
@@ -38,8 +30,12 @@ export function PdvCalculator({
   const total = useMemo(() => entries.reduce((acc, e) => acc + e.value, 0), [entries]);
 
   function add(sign: 1 | -1) {
-    const v = toNum(value);
-    if (!v) return;
+    // Parser pt-BR único: "12.50" é 12,50 (nunca 1250) e "1.234,56" é 1234,56.
+    const v = parseMoneyBR(value);
+    if (v == null || v <= 0) {
+      toast.error("Informe um valor maior que zero.");
+      return;
+    }
     setEntries((prev) => [
       ...prev,
       {

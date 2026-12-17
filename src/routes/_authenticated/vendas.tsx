@@ -24,6 +24,7 @@ import {
 } from "@/lib/finance";
 import { brl, fmtDate, PAYMENT_STATUS_LABEL, PRODUCTION_STATUS_LABEL } from "@/lib/format";
 import { cn, errorMessage } from "@/lib/utils";
+import { useActionGuard } from "@/lib/use-action-guard";
 
 export const Route = createFileRoute("/_authenticated/vendas")({ component: VendasPage });
 
@@ -39,6 +40,7 @@ function VendasPage() {
     whatsapp?: string | null;
   } | null>(null);
   const [cancellingId, setCancellingId] = useState("");
+  const { run: runGuarded } = useActionGuard();
 
   const { data: orders = [], isLoading } = useQuery({
     queryKey: ["vendas_orders", month],
@@ -243,6 +245,13 @@ function VendasPage() {
   }
 
   async function cancelSale(order: (typeof orders)[number]) {
+    await runGuarded(`cancel-sale:${order.id}`, () => cancelSaleInner(order));
+  }
+
+  async function cancelSaleInner(order: (typeof orders)[number]) {
+    if (order.production_status === "cancelado") {
+      return toast.error("Esta venda já está cancelada.");
+    }
     if (
       !confirm(
         `Cancelar a venda nº ${order.number} de ${brl(order.total)}? O lançamento sai do caixa, o fiado é cancelado e o estoque volta.`,
@@ -251,31 +260,57 @@ function VendasPage() {
       return;
     }
     setCancellingId(order.id);
+    // Sucesso só é anunciado se TODAS as etapas confirmarem no banco.
+    // Falha parcial vira erro visível dizendo o que ficou pendente.
+    const failures: string[] = [];
     try {
-      const { error: cashError } = await supabase
-        .from("cash_entries")
-        .delete()
-        .eq("order_id", order.id);
-      if (cashError) throw cashError;
-
-      const { error: orderError } = await supabase
+      // 1) Cancela o pedido primeiro, confirmando a linha retornada. Se já
+      //    estiver cancelado ou sem permissão, nada mais é mexido.
+      const { data: updatedOrders, error: orderError } = await supabase
         .from("orders")
         .update({
           production_status: "cancelado",
           paid: 0,
           payment_status: "nao_pago",
         })
-        .eq("id", order.id);
+        .eq("id", order.id)
+        .neq("production_status", "cancelado")
+        .select("id, production_status");
       if (orderError) throw orderError;
+      if (!updatedOrders?.length || updatedOrders[0].production_status !== "cancelado") {
+        throw new Error("a venda não foi cancelada no banco (já cancelada ou sem permissão)");
+      }
 
-      // Depois do update do pedido (o trigger recria recebível), cancela o fiado.
-      await supabase
+      // 2) Tira os lançamentos do caixa.
+      const { error: cashError } = await supabase
+        .from("cash_entries")
+        .delete()
+        .eq("order_id", order.id);
+      if (cashError) failures.push(`lançamentos do caixa não saíram: ${cashError.message}`);
+
+      // 3) Cancela o recebível/fiado (inclusive se já estava pago: o caixa
+      //    foi estornado acima). O trigger pode já ter cancelado; confirma.
+      const { error: receivableError } = await supabase
         .from("receivables")
         .update({ status: "cancelado" })
         .eq("order_id", order.id)
-        .neq("status", "pago");
+        .neq("status", "cancelado");
+      if (receivableError) {
+        failures.push(`fiado não foi cancelado: ${receivableError.message}`);
+      } else {
+        const { data: openReceivables, error: checkError } = await supabase
+          .from("receivables")
+          .select("id, status")
+          .eq("order_id", order.id)
+          .neq("status", "cancelado");
+        if (checkError) {
+          failures.push(`não consegui confirmar o cancelamento do fiado: ${checkError.message}`);
+        } else if (openReceivables?.length) {
+          failures.push("ainda existe cobrança em aberto desta venda");
+        }
+      }
 
-      // Devolve estoque dos itens com controle.
+      // 4) Devolve estoque dos itens com controle, conferindo cada gravação.
       const builder = supabase as unknown as {
         from: (table: string) => {
           select: (columns: string) => {
@@ -302,18 +337,26 @@ function VendasPage() {
       };
       for (const item of items.filter((row) => row.order_id === order.id)) {
         if (!item.service_id) continue;
-        const { data: stock } = await builder
+        const { data: stock, error: stockError } = await builder
           .from("inventory_items")
           .select("id, current_quantity")
           .eq("service_id", item.service_id)
           .maybeSingle();
+        if (stockError) {
+          failures.push(`estoque de "${item.description}" não conferido: ${stockError.message}`);
+          continue;
+        }
         if (!stock) continue;
         const nextQuantity = Number(stock.current_quantity) + Number(item.quantity);
-        await builder
+        const { error: updateError } = await builder
           .from("inventory_items")
           .update({ current_quantity: nextQuantity })
           .eq("id", stock.id);
-        await builder.from("inventory_movements").insert({
+        if (updateError) {
+          failures.push(`estoque de "${item.description}" não voltou: ${updateError.message}`);
+          continue;
+        }
+        const { error: movementError } = await builder.from("inventory_movements").insert({
           inventory_item_id: stock.id,
           type: "entrada",
           quantity: Number(item.quantity),
@@ -321,19 +364,32 @@ function VendasPage() {
           new_quantity: nextQuantity,
           reason: `Cancelamento da venda nº ${order.number}`,
         });
+        if (movementError) {
+          failures.push(
+            `movimentação de estoque de "${item.description}" não registrada: ${movementError.message}`,
+          );
+        }
       }
 
-      toast.success("Venda cancelada e valores estornados.");
+      if (failures.length) {
+        toast.error(
+          `Venda nº ${order.number} cancelada, mas ficou pendente: ${failures.join("; ")}. Confira antes de considerar estornado.`,
+        );
+      } else {
+        toast.success("Venda cancelada e valores estornados.");
+      }
+    } catch (err) {
+      toast.error(errorMessage(err) || "Não consegui cancelar a venda.");
+    } finally {
+      setCancellingId("");
       qc.invalidateQueries({ queryKey: ["vendas_orders"] });
       qc.invalidateQueries({ queryKey: ["vendas_receivables"] });
       qc.invalidateQueries({ queryKey: ["vendas_cash_entries"] });
       qc.invalidateQueries({ queryKey: ["cash_entries_all"] });
       qc.invalidateQueries({ queryKey: ["orders"] });
       qc.invalidateQueries({ queryKey: ["receivables"] });
-    } catch (err) {
-      toast.error(errorMessage(err) || "Não consegui cancelar a venda.");
-    } finally {
-      setCancellingId("");
+      qc.invalidateQueries({ queryKey: ["pdv_open_orders"] });
+      qc.invalidateQueries({ queryKey: ["cash_receivables"] });
     }
   }
 
