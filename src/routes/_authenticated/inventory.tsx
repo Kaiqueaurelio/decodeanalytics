@@ -445,8 +445,8 @@ function InventoryPage() {
 
         {error ? (
           <div className="p-6 text-sm font-semibold text-destructive">
-            Nao consegui carregar o estoque. Confirme se a migration de estoque ja foi aplicada no
-            Supabase.
+            Não consegui carregar o estoque agora. Confira sua conexão e tente de novo em instantes;
+            se continuar, avise o responsável pelo sistema.
           </div>
         ) : isLoading ? (
           <div className="p-6 text-sm text-muted-foreground">Carregando estoque...</div>

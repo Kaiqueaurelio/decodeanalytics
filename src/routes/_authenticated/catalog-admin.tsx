@@ -102,6 +102,7 @@ function CatalogAdminPage() {
     data: products = [],
     isLoading,
     error,
+    refetch: refetchProducts,
   } = useQuery({
     queryKey: ["admin-services"],
     enabled: isAdmin,
@@ -191,79 +192,103 @@ function CatalogAdminPage() {
       return;
     }
     setBusy(true);
-    let imageUrl = form.image_url.trim();
-    if (file) {
-      const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
-      const path = "products/" + crypto.randomUUID() + "." + ext;
-      const { error } = await supabase.storage
-        .from("company-assets")
-        .upload(path, file, { upsert: false, contentType: file.type });
-      if (error) {
-        setBusy(false);
+    try {
+      let imageUrl = form.image_url.trim();
+      if (file) {
+        const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
+        const path = "products/" + crypto.randomUUID() + "." + ext;
+        const { error } = await supabase.storage
+          .from("company-assets")
+          .upload(path, file, { upsert: false, contentType: file.type });
+        if (error) {
+          setMessage("Upload indisponível agora. Tente de novo em instantes.");
+          return;
+        }
+        imageUrl = supabase.storage.from("company-assets").getPublicUrl(path).data.publicUrl;
+      }
+      const slug = name
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "");
+      if (!slug) {
+        setMessage("O nome precisa ter letras ou números para gerar o endereço do produto.");
+        return;
+      }
+      const slugTaken = products.some(
+        (product) => product.slug === slug && product.id !== editingId,
+      );
+      if (slugTaken) {
         setMessage(
-          "Upload indisponível: confirme o bucket company-assets e as permissões de armazenamento.",
+          `Já existe um produto com o endereço “${slug}”. Mude o nome um pouco ou edite o produto existente.`,
         );
         return;
       }
-      imageUrl = supabase.storage.from("company-assets").getPublicUrl(path).data.publicUrl;
-    }
-    const slug = name
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "");
-    const recurring = form.billing_type === "assinatura_mensal";
-    const payload = {
-      name,
-      slug,
-      category,
-      base_price: form.price_on_request ? 0 : price,
-      short_description: description,
-      image_url: imageUrl || null,
-      active: form.active,
-      billing_type: form.billing_type,
-      unit: recurring ? "mês" : "un",
-    };
-    const result = editingId
-      ? await supabase.from("services").update(payload).eq("id", editingId).select("id").single()
-      : await supabase.from("services").insert(payload).select("id").single();
-    if (!result.error && result.data && (form.track_stock || form.cost_price)) {
-      const stockPayload = {
-        service_id: result.data.id,
+      const recurring = form.billing_type === "assinatura_mensal";
+      const payload = {
         name,
-        unit: "un",
-        current_quantity: Math.max(0, Math.round(Number(form.stock_quantity) || 0)),
-        min_quantity: 0,
-        cost_price: Math.max(0, Number(String(form.cost_price).replace(",", ".")) || 0),
-        active: true,
+        slug,
+        category,
+        base_price: form.price_on_request ? 0 : price,
+        short_description: description,
+        image_url: imageUrl || null,
+        active: form.active,
+        billing_type: form.billing_type,
+        unit: recurring ? "mês" : "un",
       };
-      const existingStock = inventoryByService.get(result.data.id);
-      const stockResult = existingStock
-        ? await inventoryTable().update(stockPayload).eq("id", existingStock.id)
-        : await inventoryTable().insert(stockPayload);
-      if (stockResult.error) {
-        setMessage(`Produto salvo, mas o estoque/custo não salvou: ${stockResult.error.message}`);
+      const result = editingId
+        ? await supabase.from("services").update(payload).eq("id", editingId).select("id").single()
+        : await supabase.from("services").insert(payload).select("id").single();
+      if (!result.error && result.data && (form.track_stock || form.cost_price)) {
+        const stockPayload = {
+          service_id: result.data.id,
+          name,
+          unit: "un",
+          current_quantity: Math.max(0, Math.round(Number(form.stock_quantity) || 0)),
+          min_quantity: 0,
+          cost_price: Math.max(0, Number(String(form.cost_price).replace(",", ".")) || 0),
+          active: true,
+        };
+        const existingStock = inventoryByService.get(result.data.id);
+        const stockResult = existingStock
+          ? await inventoryTable().update(stockPayload).eq("id", existingStock.id)
+          : await inventoryTable().insert(stockPayload);
+        if (stockResult.error) {
+          setMessage(
+            "Produto salvo, mas o estoque/custo não salvou. Abra o produto e tente de novo.",
+          );
+        }
       }
+      if (result.error) {
+        const code = (result.error as { code?: string }).code;
+        if (code === "23505") {
+          setMessage(
+            "Já existe um produto com esse nome/endereço. Edite o existente ou mude o nome.",
+          );
+          return;
+        }
+        setMessage(
+          editingId
+            ? "Não foi possível salvar as alterações agora. Tente de novo em instantes."
+            : "Não foi possível cadastrar agora. Tente de novo em instantes.",
+        );
+        return;
+      }
+      setForm(empty);
+      setFile(null);
+      setEditingId(null);
+      await qc.invalidateQueries({ queryKey: ["admin-services"] });
+      await qc.invalidateQueries({ queryKey: ["store-catalog"] });
+      await qc.invalidateQueries({ queryKey: ["quote-products"] });
+      await qc.invalidateQueries({ queryKey: ["pdv_services"] });
+      await qc.invalidateQueries({ queryKey: ["catalog_inventory"] });
+      setMessage(editingId ? "Produto atualizado no catálogo." : "Produto cadastrado no catálogo.");
+    } catch {
+      setMessage("Não consegui salvar agora. Confira a conexão e tente de novo.");
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
-    if (result.error) {
-      setMessage(
-        editingId
-          ? "Não foi possível salvar as alterações. Verifique as permissões da tabela services."
-          : "Não foi possível cadastrar. Verifique as permissões da tabela services.",
-      );
-      return;
-    }
-    setForm(empty);
-    setFile(null);
-    setEditingId(null);
-    await qc.invalidateQueries({ queryKey: ["admin-services"] });
-    await qc.invalidateQueries({ queryKey: ["store-catalog"] });
-    await qc.invalidateQueries({ queryKey: ["quote-products"] });
-    await qc.invalidateQueries({ queryKey: ["pdv_services"] });
-    await qc.invalidateQueries({ queryKey: ["catalog_inventory"] });
-    setMessage(editingId ? "Produto atualizado no catálogo." : "Produto cadastrado no catálogo.");
   }
   function editProduct(p: Product) {
     setEditingId(p.id);
@@ -339,7 +364,7 @@ function CatalogAdminPage() {
       .update({ base_price: price })
       .eq("id", product.id);
     if (error) {
-      setMessage(`Não consegui salvar o preço: ${error.message}`);
+      setMessage("Não consegui salvar o preço agora. Tente de novo em instantes.");
       return;
     }
     setMessage(
@@ -365,30 +390,35 @@ function CatalogAdminPage() {
       return;
     }
     setImporting(true);
-    const { error } = await supabase.from("services").insert(
-      missingSeed.map((item) => ({
-        name: item.name,
-        slug: catalogSlug(item.name),
-        category: item.category,
-        short_description: item.description,
-        description: item.description,
-        base_price: item.price ?? 0,
-        unit: "un",
-        active: !item.hidden,
-        billing_type: "avulso",
-      })),
-    );
-    setImporting(false);
-    if (error) {
-      setMessage(`Não consegui importar o catálogo: ${error.message}`);
-      return;
+    try {
+      const { error } = await supabase.from("services").insert(
+        missingSeed.map((item) => ({
+          name: item.name,
+          slug: catalogSlug(item.name),
+          category: item.category,
+          short_description: item.description,
+          description: item.description,
+          base_price: item.price ?? 0,
+          unit: "un",
+          active: !item.hidden,
+          billing_type: "avulso",
+        })),
+      );
+      if (error) {
+        setMessage("Não consegui importar o catálogo agora. Tente de novo em instantes.");
+        return;
+      }
+      setMessage(
+        `${missingSeed.length} item(ns) importado(s). Cobertura de eventos entrou oculta; sob consulta pede valor no PDV.`,
+      );
+      await qc.invalidateQueries({ queryKey: ["admin-services"] });
+      await qc.invalidateQueries({ queryKey: ["pdv_services"] });
+      await qc.invalidateQueries({ queryKey: ["store-catalog"] });
+    } catch {
+      setMessage("Não consegui importar o catálogo agora. Tente de novo em instantes.");
+    } finally {
+      setImporting(false);
     }
-    setMessage(
-      `${missingSeed.length} item(ns) importado(s). Cobertura de eventos entrou oculta; sob consulta pede valor no PDV.`,
-    );
-    await qc.invalidateQueries({ queryKey: ["admin-services"] });
-    await qc.invalidateQueries({ queryKey: ["pdv_services"] });
-    await qc.invalidateQueries({ queryKey: ["store-catalog"] });
   }
 
   return (
@@ -424,9 +454,19 @@ function CatalogAdminPage() {
         </div>
       </div>
       {error && (
-        <p className="mb-4 rounded-xl bg-amber-400/10 p-3 text-sm text-amber-100">
-          Não foi possível carregar a tabela services.
-        </p>
+        <div
+          role="alert"
+          className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-amber-400/10 p-3 text-sm text-amber-100"
+        >
+          <span>Não consegui carregar o catálogo. A lista abaixo pode estar incompleta.</span>
+          <button
+            type="button"
+            onClick={() => void refetchProducts()}
+            className="min-h-11 shrink-0 rounded-lg border border-amber-200/40 px-3 font-black"
+          >
+            Tentar de novo
+          </button>
+        </div>
       )}
       <form
         onSubmit={save}
@@ -614,19 +654,19 @@ function CatalogAdminPage() {
       <section className="overflow-hidden rounded-2xl border border-white/10">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 p-4">
           <h2 className="font-bold">Produtos cadastrados ({products.length})</h2>
-          <label className="relative">
+          <label className="relative w-full min-w-0 sm:w-auto">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar no catálogo…"
-              className="min-h-10 rounded-xl border border-white/15 bg-[#080C1F] pl-9 pr-3 text-sm text-white outline-none focus:border-cyan-300"
+              placeholder="Buscar por nome ou categoria…"
+              className="min-h-11 w-full rounded-xl border border-white/15 bg-[#080C1F] pl-9 pr-3 text-sm text-white outline-none focus:border-cyan-300 sm:w-64"
             />
           </label>
         </div>
         <div className="divide-y divide-white/10">
           {visibleProducts.map((p) => (
-            <article key={p.id} className="flex items-center gap-3 p-4">
+            <article key={p.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
               <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-lg bg-white/5">
                 <SmartImage
                   src={p.image_url}
@@ -661,7 +701,7 @@ function CatalogAdminPage() {
                   Preço
                   <input
                     inputMode="decimal"
-                    className="h-9 w-28 rounded-lg border border-white/15 bg-[#080C1F] px-2 text-right text-white outline-none focus:border-cyan-300"
+                    className="min-h-11 w-28 rounded-lg border border-white/15 bg-[#080C1F] px-2 text-right text-white outline-none focus:border-cyan-300"
                     value={priceDraft[p.id] ?? String(p.base_price ?? 0)}
                     onChange={(e) => setPriceDraft({ ...priceDraft, [p.id]: e.target.value })}
                     aria-label={`Preço de ${p.name} (0 = sob consulta)`}
@@ -669,20 +709,20 @@ function CatalogAdminPage() {
                   <button
                     type="button"
                     onClick={() => void savePrice(p)}
-                    className="min-h-9 rounded-lg bg-white px-3 font-black text-[#080C1F]"
+                    className="min-h-11 rounded-lg bg-white px-3 font-black text-[#080C1F]"
                   >
                     Salvar
                   </button>
                 </label>
               </div>
-              <div className="flex shrink-0 flex-wrap justify-end gap-2">
+              <div className="flex flex-wrap gap-2 sm:shrink-0 sm:justify-end">
                 <button
                   type="button"
                   onClick={() => void toggleFavorite(p)}
                   aria-label={
                     favoriteIds.includes(p.id) ? `Desfavoritar ${p.name}` : `Favoritar ${p.name}`
                   }
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-white/15 px-3 py-2 text-xs font-bold"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-white/15 px-3 py-2 text-xs font-bold"
                 >
                   <Star
                     className={cn(
@@ -696,14 +736,14 @@ function CatalogAdminPage() {
                   type="button"
                   onClick={() => editProduct(p)}
                   aria-label={"Editar " + p.name}
-                  className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-xs font-bold"
+                  className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-xs font-bold"
                 >
                   <Pencil className="h-3.5 w-3.5" /> Editar
                 </button>
                 <button
                   type="button"
                   onClick={() => void toggle(p)}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-white/15 px-3 py-2 text-xs font-bold"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-white/15 px-3 py-2 text-xs font-bold"
                 >
                   {p.active ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                   {p.active ? "Ocultar" : "Reativar"}

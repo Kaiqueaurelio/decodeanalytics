@@ -294,7 +294,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           open ? "translate-x-0" : "-translate-x-full md:translate-x-0",
         )}
       >
-        <div className={cn("flex flex-col py-5", compact ? "items-center px-0" : "px-3")}>
+        <div className={cn("flex shrink-0 flex-col py-5", compact ? "items-center px-0" : "px-3")}>
           <div
             className={cn(
               "flex w-full items-center px-3 mb-6",
@@ -404,7 +404,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         <nav
           aria-label="Navegação principal"
-          className="app-scrollbar flex-1 space-y-4 overflow-y-auto px-3 py-3"
+          className="app-scrollbar min-h-0 flex-1 space-y-4 overflow-y-auto px-3 pb-6 pt-3"
         >
           {SECTIONS.map((section, sectionIndex) => {
             const sectionItems = items.filter((item) => item.section === section);
@@ -452,7 +452,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                         />
                         {!compact && (
                           <>
-                            <span className="flex-1 truncate">{item.label}</span>
+                            <span className="min-w-0 flex-1 truncate text-left text-sm leading-snug">
+                              {item.label}
+                            </span>
                             {active && <ChevronRight className="h-4 w-4 shrink-0 text-[#22D3EE]" />}
                           </>
                         )}
@@ -468,7 +470,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           })}
         </nav>
 
-        <div className="mt-auto border-t border-white/10 bg-[#080C1F]/40 p-3">
+        <div className="mt-auto shrink-0 border-t border-white/10 bg-[#080C1F]/40 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
           <button
             type="button"
             onClick={() =>
@@ -491,7 +493,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             ) : (
               <>
                 <PanelLeftClose className="h-4 w-4 shrink-0" />
-                <span className="flex-1 truncate">Recolher menu</span>
+                <span className="min-w-0 flex-1 truncate text-left">Recolher menu</span>
               </>
             )}
           </button>
@@ -506,7 +508,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             title={compact ? "Sair" : undefined}
           >
             <LogOut className="h-4 w-4 shrink-0" />
-            {!compact && <span className="flex-1 truncate">Sair</span>}
+            {!compact && <span className="min-w-0 flex-1 truncate text-left">Sair</span>}
           </button>
         </div>
       </aside>

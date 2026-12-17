@@ -42,7 +42,12 @@ function VendasPage() {
   const [cancellingId, setCancellingId] = useState("");
   const { run: runGuarded } = useActionGuard();
 
-  const { data: orders = [], isLoading } = useQuery({
+  const {
+    data: orders = [],
+    isLoading,
+    error: ordersError,
+    refetch: refetchOrders,
+  } = useQuery({
     queryKey: ["vendas_orders", month],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -203,7 +208,10 @@ function VendasPage() {
     return (
       String(order.number).includes(term) ||
       (order.title ?? "").toLowerCase().includes(term) ||
-      (order.clients?.name ?? "").toLowerCase().includes(term)
+      (order.clients?.name ?? "").toLowerCase().includes(term) ||
+      items.some(
+        (item) => item.order_id === order.id && item.description.toLowerCase().includes(term),
+      )
     );
   });
 
@@ -398,59 +406,88 @@ function VendasPage() {
       <FinanceAreaTabs />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-black text-[#080c16]">Vendas</h2>
-          <p className="text-xs text-slate-500">Relatórios, histórico, fiado e orçamentos</p>
+          <h2 className="text-xl font-black text-foreground">Vendas</h2>
+          <p className="text-xs text-muted-foreground">Relatórios, histórico, fiado e orçamentos</p>
         </div>
         <Input
           type="month"
           value={month}
           onChange={(event) => event.target.value && setMonth(event.target.value)}
-          className="w-40 bg-white"
+          className="min-h-11 w-full min-w-0 bg-card text-foreground sm:w-44"
           aria-label="Mês das vendas"
         />
       </div>
+
+      {!!ordersError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-300 bg-rose-50 p-4 text-sm font-bold text-rose-800 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-200"
+        >
+          <span>
+            Não consegui carregar as vendas deste mês. Isso não quer dizer que não houve vendas.
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11 shrink-0 rounded-xl font-black"
+            onClick={() => void refetchOrders()}
+          >
+            Tentar de novo
+          </Button>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Card className="bg-[#080c16] p-4 text-white">
           <p className="text-[10px] font-black uppercase tracking-widest text-white/50">
             Total vendido
           </p>
-          <p className="mt-1 text-2xl font-black tabular-nums">{brl(stats.total)}</p>
+          <p className="mt-1 text-xl font-black tabular-nums break-words sm:text-2xl">
+            {brl(stats.total)}
+          </p>
         </Card>
         <Card className="p-4">
-          <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Vendas</p>
-          <p className="mt-1 text-2xl font-black tabular-nums">{stats.count}</p>
+          <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+            Vendas
+          </p>
+          <p className="mt-1 text-xl font-black tabular-nums break-words sm:text-2xl">
+            {stats.count}
+          </p>
         </Card>
         <Card className="p-4">
-          <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+          <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
             Ticket médio
           </p>
-          <p className="mt-1 text-2xl font-black tabular-nums">{brl(stats.ticketMedio)}</p>
+          <p className="mt-1 text-xl font-black tabular-nums break-words sm:text-2xl">
+            {brl(stats.ticketMedio)}
+          </p>
         </Card>
         <Card className="p-4">
-          <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+          <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
             Recebido
           </p>
-          <p className="mt-1 text-2xl font-black tabular-nums text-emerald-600">
+          <p className="mt-1 text-xl font-black tabular-nums break-words sm:text-2xl text-emerald-700 dark:text-emerald-400">
             {brl(stats.received)}
           </p>
         </Card>
         <Card className="p-4">
-          <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+          <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
             Em aberto
           </p>
-          <p className="mt-1 text-2xl font-black tabular-nums text-amber-700">{brl(stats.open)}</p>
+          <p className="mt-1 text-xl font-black tabular-nums break-words sm:text-2xl text-amber-800 dark:text-amber-300">
+            {brl(stats.open)}
+          </p>
         </Card>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="p-4">
-          <h3 className="mb-3 text-base font-black text-[#080c16]">Mais vendidos</h3>
+          <h3 className="mb-3 text-base font-black text-foreground">Mais vendidos</h3>
           {bestSellers.length ? (
             bestSellers.map((row, index) => (
               <div key={row.key} className="flex items-center justify-between py-1.5 text-sm">
                 <span className="min-w-0 truncate">
-                  <strong className="mr-2 text-slate-400">{index + 1}.</strong>
+                  <strong className="mr-2 text-muted-foreground">{index + 1}.</strong>
                   {row.name}
                 </span>
                 <span className="shrink-0 tabular-nums">
@@ -459,12 +496,14 @@ function VendasPage() {
               </div>
             ))
           ) : (
-            <p className="py-4 text-center text-sm text-slate-500">Sem itens vendidos neste mês.</p>
+            <p className="py-4 text-center text-sm text-muted-foreground">
+              Sem itens vendidos neste mês.
+            </p>
           )}
         </Card>
 
         <Card className="p-4">
-          <h3 className="mb-3 text-base font-black text-[#080c16]">Formas de pagamento</h3>
+          <h3 className="mb-3 text-base font-black text-foreground">Formas de pagamento</h3>
           {byMethod.length ? (
             byMethod.map((row) => (
               <div key={row.method} className="flex items-center justify-between py-1.5 text-sm">
@@ -475,27 +514,33 @@ function VendasPage() {
               </div>
             ))
           ) : (
-            <p className="py-4 text-center text-sm text-slate-500">Sem entradas neste mês.</p>
+            <p className="py-4 text-center text-sm text-muted-foreground">
+              Sem entradas neste mês.
+            </p>
           )}
         </Card>
 
         <Card className="p-4">
-          <h3 className="mb-3 text-base font-black text-[#080c16]">Fechamento do dia</h3>
+          <h3 className="mb-3 text-base font-black text-foreground">Fechamento do dia</h3>
           <dl className="space-y-1.5 text-sm">
             <div className="flex justify-between">
-              <dt className="text-slate-500">Entradas hoje</dt>
-              <dd className="font-black tabular-nums text-emerald-600">{brl(todayIn)}</dd>
+              <dt className="text-muted-foreground">Entradas hoje</dt>
+              <dd className="font-black tabular-nums text-emerald-700 dark:text-emerald-400">
+                {brl(todayIn)}
+              </dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-slate-500">Saídas hoje</dt>
-              <dd className="font-black tabular-nums text-rose-600">{brl(todayOut)}</dd>
+              <dt className="text-muted-foreground">Saídas hoje</dt>
+              <dd className="font-black tabular-nums text-rose-700 dark:text-rose-400">
+                {brl(todayOut)}
+              </dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-slate-500">Saldo do dia</dt>
+              <dt className="text-muted-foreground">Saldo do dia</dt>
               <dd className="font-black tabular-nums">{brl(todayIn - todayOut)}</dd>
             </div>
             {todayByMethod.map((row) => (
-              <div key={row.method} className="flex justify-between text-slate-600">
+              <div key={row.method} className="flex justify-between text-muted-foreground">
                 <dt>{row.method}</dt>
                 <dd className="tabular-nums">{brl(row.total)}</dd>
               </div>
@@ -518,34 +563,38 @@ function VendasPage() {
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="p-4">
-          <h3 className="mb-3 text-base font-black text-[#080c16]">Fiado por cliente</h3>
+          <h3 className="mb-3 text-base font-black text-foreground">Fiado por cliente</h3>
           {fiadoByClient.length ? (
             <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
               {fiadoByClient.map((row) => (
                 <div
                   key={row.name + row.total}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 p-3"
+                  className="flex items-center justify-between gap-3 rounded-xl border border-border p-3"
                 >
                   <div className="min-w-0">
                     <p className="truncate text-sm font-bold">{row.name}</p>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-muted-foreground">
                       {row.count} conta(s)
                       {row.nextDue ? ` · próximo vencimento ${fmtDate(row.nextDue)}` : ""}
                     </p>
                   </div>
-                  <strong className="shrink-0 tabular-nums text-amber-700">{brl(row.total)}</strong>
+                  <strong className="shrink-0 tabular-nums text-amber-800 dark:text-amber-300">
+                    {brl(row.total)}
+                  </strong>
                 </div>
               ))}
             </div>
           ) : (
-            <p className="py-4 text-center text-sm text-slate-500">Nenhum fiado em aberto.</p>
+            <p className="py-4 text-center text-sm text-muted-foreground">
+              Nenhum fiado em aberto.
+            </p>
           )}
         </Card>
 
         <Card className="p-4">
           <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-base font-black text-[#080c16]">Orçamentos recentes</h3>
-            <Link to="/quotes" className="text-xs font-black text-[#080c16] underline">
+            <h3 className="text-base font-black text-foreground">Orçamentos recentes</h3>
+            <Link to="/quotes" className="text-xs font-black text-foreground underline">
               Ver todos
             </Link>
           </div>
@@ -554,13 +603,13 @@ function VendasPage() {
               {quotes.map((quote) => (
                 <div
                   key={quote.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 p-3"
+                  className="flex items-center justify-between gap-3 rounded-xl border border-border p-3"
                 >
                   <div className="min-w-0">
                     <p className="truncate text-sm font-bold">
                       Nº {quote.number} · {quote.clients?.name ?? "Cliente"} · {brl(quote.total)}
                     </p>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-muted-foreground">
                       {quote.validity_date
                         ? `Validade até ${fmtDate(quote.validity_date)}`
                         : "Sem validade"}
@@ -569,37 +618,49 @@ function VendasPage() {
                       {quote.status}
                     </Badge>
                   </div>
-                  <Link
-                    to="/pdv"
-                    search={{ orcamento: quote.id }}
-                    className="shrink-0 rounded-xl bg-[#080c16] px-3 py-2 text-xs font-black text-white"
-                  >
-                    Converter em venda
-                  </Link>
+                  {quote.status === "recusado" ? (
+                    <span className="shrink-0 rounded-xl bg-rose-100 px-3 py-2 text-xs font-black text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
+                      Recusado
+                    </span>
+                  ) : quote.validity_date && quote.validity_date < today ? (
+                    <span className="shrink-0 rounded-xl bg-amber-100 px-3 py-2 text-xs font-black text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
+                      Vencido
+                    </span>
+                  ) : (
+                    <Link
+                      to="/pdv"
+                      search={{ orcamento: quote.id }}
+                      className="inline-flex min-h-11 shrink-0 items-center rounded-xl bg-[#080c16] px-3 py-2 text-xs font-black text-white dark:bg-white dark:text-[#080c16]"
+                    >
+                      Converter em venda
+                    </Link>
+                  )}
                 </div>
               ))}
             </div>
           ) : (
-            <p className="py-4 text-center text-sm text-slate-500">Nenhum orçamento ainda.</p>
+            <p className="py-4 text-center text-sm text-muted-foreground">
+              Nenhum orçamento ainda.
+            </p>
           )}
         </Card>
       </div>
 
       <Card className="p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-base font-black text-[#080c16]">Histórico de vendas</h3>
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <h3 className="text-base font-black text-foreground">Histórico de vendas</h3>
+          <div className="relative w-full min-w-0 sm:w-64">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Buscar nº, cliente ou item…"
-              className="w-64 pl-9"
+              className="min-h-11 w-full pl-9"
             />
           </div>
         </div>
         {isLoading ? (
-          <p className="py-8 text-center text-sm text-slate-500">Carregando vendas…</p>
+          <p className="py-8 text-center text-sm text-muted-foreground">Carregando vendas…</p>
         ) : visibleOrders.length ? (
           <div className="max-h-[32rem] space-y-2 overflow-y-auto pr-1">
             {visibleOrders.map((order) => {
@@ -609,7 +670,7 @@ function VendasPage() {
                 <div
                   key={order.id}
                   className={cn(
-                    "flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 p-3",
+                    "flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-3",
                     cancelled && "opacity-60",
                   )}
                 >
@@ -617,7 +678,7 @@ function VendasPage() {
                     <p className="truncate text-sm font-black">
                       Nº {order.number} · {order.title ?? "Venda"} · {brl(order.total)}
                     </p>
-                    <p className="truncate text-xs text-slate-500">
+                    <p className="truncate text-xs text-muted-foreground">
                       {order.clients?.name ?? "Cliente"} ·{" "}
                       {fmtDate(order.performed_on ?? String(order.created_at).slice(0, 10))}
                       {order.payment_method ? ` · ${order.payment_method}` : ""}
@@ -636,7 +697,7 @@ function VendasPage() {
                       {money(order.total) - money(order.paid) > 0 && !cancelled && (
                         <Badge
                           variant="outline"
-                          className="border-amber-200 bg-amber-50 text-[10px] text-amber-700"
+                          className="border-amber-200 bg-amber-50 text-[10px] text-amber-800 dark:text-amber-300"
                         >
                           Aberto {brl(money(order.total) - money(order.paid))}
                         </Badge>
@@ -652,7 +713,7 @@ function VendasPage() {
                         size="sm"
                         variant="outline"
                         disabled={cancellingId === order.id}
-                        className="text-rose-600 hover:bg-rose-50"
+                        className="text-rose-700 dark:text-rose-400 hover:bg-rose-50"
                         onClick={() => cancelSale(order)}
                       >
                         <Ban className="mr-1 h-4 w-4" /> Cancelar
@@ -663,10 +724,14 @@ function VendasPage() {
               );
             })}
           </div>
+        ) : ordersError ? (
+          <p className="py-8 text-center text-sm font-bold text-rose-700 dark:text-rose-300">
+            Falha ao carregar — use “Tentar de novo” acima.
+          </p>
         ) : (
           <div className="py-8 text-center">
-            <FileText className="mx-auto mb-2 h-8 w-8 text-slate-300" />
-            <p className="text-sm text-slate-500">Nenhuma venda neste mês.</p>
+            <FileText className="mx-auto mb-2 h-8 w-8 text-muted-foreground" />
+            <p className="text-sm text-muted-foreground">Nenhuma venda neste mês.</p>
           </div>
         )}
       </Card>

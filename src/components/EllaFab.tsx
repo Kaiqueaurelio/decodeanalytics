@@ -835,7 +835,10 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
 
   // Autonomous full-screen patrol: Ella roams freely across the entire viewport
   useEffect(() => {
+    // No painel admin ela não patrulha: fica no canto (arrastável) e
+    // nunca passeia sobre botões/formulários. Vitrine mantém a patrulha.
     if (
+      audience === "staff" ||
       pathname === destination ||
       isDragging ||
       showProducts ||
@@ -1035,6 +1038,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
 
     return () => window.clearInterval(patrolInterval);
   }, [
+    audience,
     pathname,
     destination,
     isDragging,
@@ -1782,7 +1786,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       <span
         ref={shadowRef}
         aria-hidden="true"
-        className="pointer-events-none fixed left-0 top-0 z-[9998] h-[10px] w-[56px] rounded-full bg-black blur-[5px] will-change-transform"
+        className={`pointer-events-none fixed left-0 top-0 ${audience === "staff" ? "z-[29]" : "z-[9998]"} h-[10px] w-[56px] rounded-full bg-black blur-[5px] will-change-transform`}
         style={{ opacity: 0 }}
       />
 
@@ -1792,7 +1796,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       {bubble && (
         <div
           ref={bubbleWrapRef}
-          className="pointer-events-none fixed left-0 top-0 z-[10000] will-change-transform"
+          className={`pointer-events-none fixed left-0 top-0 ${audience === "staff" ? "z-[31]" : "z-[10000]"} will-change-transform`}
         >
           <EllaSpeechBubble
             key={bubble.id}
@@ -1822,7 +1826,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       <div
         ref={containerRef}
         data-throwing={isThrowing || undefined}
-        className="fixed left-0 top-0 z-[9999] touch-none select-none will-change-transform"
+        className={`fixed left-0 top-0 ${audience === "staff" ? "z-[30]" : "z-[9999]"} touch-none select-none will-change-transform`}
         style={{
           // Sem transform no style do React: a posição é escrita direto
           // no DOM (applyMotion) e um re-render nunca a sobrescreve com
@@ -1900,7 +1904,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
             onKeyDown={handleMascotKeyDown}
             aria-label="Interagir com a mascote Ella"
             title="Arraste-me ou toque para falar com a Ella"
-            className="!min-h-0 relative block h-[122px] w-[76px] cursor-grab active:cursor-grabbing rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22D3EE] sm:h-[144px] sm:w-[88px]"
+            className={`!min-h-0 relative block cursor-grab active:cursor-grabbing rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22D3EE] ${audience === "staff" ? "h-[88px] w-[56px] sm:h-[104px] sm:w-[64px]" : "h-[122px] w-[76px] sm:h-[144px] sm:w-[88px]"}`}
           >
             {!mascotImgFailed ? (
               <span className="relative block h-full w-full">

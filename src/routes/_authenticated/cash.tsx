@@ -119,8 +119,8 @@ function monthLabel(month: string): string {
 function SectionTitle({ title, hint }: { title: string; hint?: string }) {
   return (
     <div className="mb-3">
-      <h3 className="text-base font-black text-[#080c16]">{title}</h3>
-      {hint && <p className="text-xs text-slate-500">{hint}</p>}
+      <h3 className="text-base font-black text-foreground">{title}</h3>
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
   );
 }
@@ -164,7 +164,12 @@ function CashPage() {
     notes: "",
   });
 
-  const { data: entries = [], isLoading: entriesLoading } = useQuery({
+  const {
+    data: entries = [],
+    isLoading: entriesLoading,
+    error: entriesError,
+    refetch: refetchEntries,
+  } = useQuery({
     queryKey: ["cash_entries_all"],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -678,13 +683,13 @@ function CashPage() {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-black text-[#080c16]">Caixa e fluxo financeiro</h2>
-          <p className="text-xs text-slate-500">
+          <h2 className="text-xl font-black text-foreground">Caixa e fluxo financeiro</h2>
+          <p className="text-xs text-muted-foreground">
             {monthLabel(month)} · valores em reais, datas em America/Sao_Paulo
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex overflow-hidden rounded-xl border border-slate-200 bg-white">
+          <div className="flex overflow-hidden rounded-xl border border-border bg-card">
             {(
               [
                 { value: "geral", label: "Geral" },
@@ -698,7 +703,9 @@ function CashPage() {
                 onClick={() => setBox(option.value)}
                 className={cn(
                   "px-3 py-2 text-xs font-black",
-                  box === option.value ? "bg-[#080c16] text-white" : "text-slate-600",
+                  box === option.value
+                    ? "bg-[#080c16] text-white dark:bg-white dark:text-[#080c16]"
+                    : "text-muted-foreground",
                 )}
               >
                 {option.label}
@@ -709,7 +716,7 @@ function CashPage() {
             type="month"
             value={month}
             onChange={(event) => event.target.value && setMonth(event.target.value)}
-            className="w-40 bg-white"
+            className="min-h-11 w-full min-w-0 bg-card text-foreground sm:w-44"
             aria-label="Mês do fluxo"
           />
           <Button variant="outline" onClick={exportCsv}>
@@ -719,7 +726,7 @@ function CashPage() {
             <FileText className="mr-1.5 h-4 w-4" /> PDF A4
           </Button>
           <Button
-            className="bg-[#080c16] font-black text-white hover:bg-[#1a202c]"
+            className="bg-[#080c16] font-black text-white hover:bg-[#1a202c] dark:bg-white dark:text-[#080c16] dark:hover:bg-slate-200"
             onClick={() => setEntryOpen(true)}
           >
             <Plus className="mr-1.5 h-4 w-4" /> Novo lançamento
@@ -727,38 +734,64 @@ function CashPage() {
         </div>
       </div>
 
+      {!!entriesError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-300 bg-rose-50 p-4 text-sm font-bold text-rose-800 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-200"
+        >
+          <span>
+            Não consegui carregar os lançamentos do caixa. Os valores abaixo podem estar incompletos
+            — não é saldo zerado.
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11 shrink-0 rounded-xl font-black"
+            onClick={() => void refetchEntries()}
+          >
+            Tentar de novo
+          </Button>
+        </div>
+      )}
+
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Card className="bg-[#080c16] p-4 text-white">
           <p className="text-[10px] font-black uppercase tracking-widest text-white/50">
             Saldo inicial do mês
           </p>
-          <p className="mt-1 text-2xl font-black tabular-nums">{brl(flow.initialBalance)}</p>
+          <p className="mt-1 text-xl font-black tabular-nums break-words sm:text-2xl">
+            {brl(flow.initialBalance)}
+          </p>
           <p className="mt-1 text-[11px] text-white/60">
             Decode {brl(decodeBalance)} · Pessoal {brl(personalBalance)}
           </p>
         </Card>
         <Card className="p-4">
-          <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+          <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
             Entradas
           </p>
-          <p className="mt-1 text-2xl font-black tabular-nums text-emerald-600">
+          <p className="mt-1 text-xl font-black tabular-nums break-words sm:text-2xl text-emerald-700 dark:text-emerald-400">
             {brl(flow.totals.in)}
           </p>
         </Card>
         <Card className="p-4">
-          <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Saídas</p>
-          <p className="mt-1 text-2xl font-black tabular-nums text-rose-600">
+          <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+            Saídas
+          </p>
+          <p className="mt-1 text-xl font-black tabular-nums break-words sm:text-2xl text-rose-700 dark:text-rose-400">
             {brl(flow.totals.out)}
           </p>
         </Card>
         <Card className="p-4">
-          <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+          <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
             Saldo final do mês
           </p>
-          <p className="mt-1 text-2xl font-black tabular-nums text-[#080c16]">
+          <p className="mt-1 text-xl font-black tabular-nums break-words sm:text-2xl text-foreground">
             {brl(flow.initialBalance + flow.totals.in - flow.totals.out)}
           </p>
-          <p className="mt-1 text-[11px] text-slate-500">Saldo atual: {brl(currentBalance)}</p>
+          <p className="mt-1 text-[11px] text-muted-foreground">
+            Saldo atual: {brl(currentBalance)}
+          </p>
         </Card>
       </div>
 
@@ -768,7 +801,7 @@ function CashPage() {
             title="Fluxo de caixa"
             hint="Entradas, saídas, resultado e saldo acumulado"
           />
-          <div className="flex overflow-hidden rounded-xl border border-slate-200">
+          <div className="flex overflow-hidden rounded-xl border border-border">
             {(
               [
                 { value: "dia", label: "Dia" },
@@ -782,7 +815,9 @@ function CashPage() {
                 onClick={() => setGranularity(option.value)}
                 className={cn(
                   "px-3 py-1.5 text-xs font-black",
-                  granularity === option.value ? "bg-[#080c16] text-white" : "text-slate-600",
+                  granularity === option.value
+                    ? "bg-[#080c16] text-white dark:bg-white dark:text-[#080c16]"
+                    : "text-muted-foreground",
                 )}
               >
                 {option.label}
@@ -791,7 +826,7 @@ function CashPage() {
           </div>
         </div>
         {entriesLoading ? (
-          <p className="py-8 text-center text-sm text-slate-500">Carregando lançamentos…</p>
+          <p className="py-8 text-center text-sm text-muted-foreground">Carregando lançamentos…</p>
         ) : flow.rows.length ? (
           <>
             <div className="h-56">
@@ -834,7 +869,7 @@ function CashPage() {
             </div>
             <div className="mt-3 overflow-x-auto">
               <table className="w-full min-w-[560px] text-sm">
-                <thead className="text-left text-xs uppercase tracking-wide text-slate-400">
+                <thead className="text-left text-xs uppercase tracking-wide text-muted-foreground">
                   <tr>
                     <th className="py-2">Período</th>
                     <th className="py-2 text-right">Entradas</th>
@@ -845,12 +880,14 @@ function CashPage() {
                 </thead>
                 <tbody>
                   {flow.rows.map((row) => (
-                    <tr key={row.key} className="border-t border-slate-100">
+                    <tr key={row.key} className="border-t border-border">
                       <td className="py-2 font-bold">{row.label}</td>
-                      <td className="py-2 text-right tabular-nums text-emerald-600">
+                      <td className="py-2 text-right tabular-nums text-emerald-700 dark:text-emerald-400">
                         {brl(row.in)}
                       </td>
-                      <td className="py-2 text-right tabular-nums text-rose-600">{brl(row.out)}</td>
+                      <td className="py-2 text-right tabular-nums text-rose-700 dark:text-rose-400">
+                        {brl(row.out)}
+                      </td>
                       <td className="py-2 text-right font-bold tabular-nums">{brl(row.result)}</td>
                       <td className="py-2 text-right font-black tabular-nums">
                         {brl(row.balance)}
@@ -862,7 +899,7 @@ function CashPage() {
             </div>
           </>
         ) : (
-          <p className="py-8 text-center text-sm text-slate-500">
+          <p className="py-8 text-center text-sm text-muted-foreground">
             Sem lançamentos neste mês/caixa ainda.
           </p>
         )}
@@ -873,11 +910,11 @@ function CashPage() {
           <SectionTitle title="Resumo do mês" />
           <dl className="grid grid-cols-2 gap-3 text-sm">
             <div>
-              <dt className="text-xs text-slate-500">Sobra do mês</dt>
+              <dt className="text-xs text-muted-foreground">Sobra do mês</dt>
               <dd className="text-lg font-black">{brl(summary.sobra)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-500">Melhor dia de entrada</dt>
+              <dt className="text-xs text-muted-foreground">Melhor dia de entrada</dt>
               <dd className="font-bold">
                 {summary.bestDay
                   ? `${fmtDate(summary.bestDay.date)} · ${brl(summary.bestDay.total)}`
@@ -885,7 +922,7 @@ function CashPage() {
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-500">Maior gasto</dt>
+              <dt className="text-xs text-muted-foreground">Maior gasto</dt>
               <dd className="font-bold">
                 {summary.biggestExpense
                   ? `${summary.biggestExpense.description} · ${brl(summary.biggestExpense.amount)}`
@@ -893,7 +930,7 @@ function CashPage() {
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-500">Comparação com mês anterior</dt>
+              <dt className="text-xs text-muted-foreground">Comparação com mês anterior</dt>
               <dd className="font-bold">
                 Entradas{" "}
                 {summary.inChangePct == null
@@ -908,7 +945,7 @@ function CashPage() {
           </dl>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <div>
-              <p className="mb-2 text-xs font-black uppercase tracking-wider text-emerald-600">
+              <p className="mb-2 text-xs font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                 Entradas por categoria
               </p>
               {categoriesIn.length ? (
@@ -919,11 +956,11 @@ function CashPage() {
                   </div>
                 ))
               ) : (
-                <p className="text-sm text-slate-500">Sem entradas no mês.</p>
+                <p className="text-sm text-muted-foreground">Sem entradas no mês.</p>
               )}
             </div>
             <div>
-              <p className="mb-2 text-xs font-black uppercase tracking-wider text-rose-600">
+              <p className="mb-2 text-xs font-black uppercase tracking-wider text-rose-700 dark:text-rose-400">
                 Saídas por categoria
               </p>
               {categoriesOut.length ? (
@@ -934,7 +971,7 @@ function CashPage() {
                   </div>
                 ))
               ) : (
-                <p className="text-sm text-slate-500">Sem saídas no mês.</p>
+                <p className="text-sm text-muted-foreground">Sem saídas no mês.</p>
               )}
             </div>
           </div>
@@ -986,7 +1023,7 @@ function CashPage() {
               </LineChart>
             </ResponsiveContainer>
           </div>
-          <p className="mt-2 text-xs text-slate-500">
+          <p className="mt-2 text-xs text-muted-foreground">
             A receber em aberto:{" "}
             {brl(openReceivables.reduce((acc, row) => acc + money(row.amount), 0))}
             {" · "}A pagar em aberto: {brl(openPayables.reduce((acc, row) => acc + row.amount, 0))}
@@ -998,7 +1035,7 @@ function CashPage() {
         <Card className="p-4">
           <div className="flex items-start justify-between gap-2">
             <SectionTitle title="Contas a receber" hint="Fiado e cobranças em aberto" />
-            <Link to="/receivables" className="text-xs font-black text-[#080c16] underline">
+            <Link to="/receivables" className="text-xs font-black text-foreground underline">
               Ver todas
             </Link>
           </div>
@@ -1009,13 +1046,13 @@ function CashPage() {
                 return (
                   <div
                     key={row.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 p-3"
+                    className="flex items-center justify-between gap-3 rounded-xl border border-border p-3"
                   >
                     <div className="min-w-0">
                       <p className="truncate text-sm font-bold">
                         {row.clients?.name ?? "Cliente"} · {brl(row.amount)}
                       </p>
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-muted-foreground">
                         {row.due_date ? `Vencimento ${fmtDate(row.due_date)}` : "Sem vencimento"}
                         {row.payment_method ? ` · ${row.payment_method}` : ""}
                       </p>
@@ -1024,8 +1061,10 @@ function CashPage() {
                         className={cn(
                           "mt-1 text-[10px]",
                           bucket === "vencida" && "border-rose-200 bg-rose-50 text-rose-700",
-                          bucket === "hoje" && "border-amber-200 bg-amber-50 text-amber-700",
-                          bucket === "amanha" && "border-amber-200 bg-amber-50 text-amber-700",
+                          bucket === "hoje" &&
+                            "border-amber-200 bg-amber-50 text-amber-800 dark:text-amber-300",
+                          bucket === "amanha" &&
+                            "border-amber-200 bg-amber-50 text-amber-800 dark:text-amber-300",
                           bucket === "paga" && "border-emerald-200 bg-emerald-50 text-emerald-700",
                         )}
                       >
@@ -1044,7 +1083,7 @@ function CashPage() {
                     ) : (
                       <Button
                         size="sm"
-                        className="bg-[#080c16] font-bold text-white"
+                        className="bg-[#080c16] font-bold text-white dark:bg-white dark:text-[#080c16]"
                         disabled={isBusy(`settle-receivable:${row.id}`)}
                         onClick={() => settleReceivable(row)}
                       >
@@ -1055,7 +1094,9 @@ function CashPage() {
                 );
               })
             ) : (
-              <p className="py-6 text-center text-sm text-slate-500">Nenhuma conta a receber.</p>
+              <p className="py-6 text-center text-sm text-muted-foreground">
+                Nenhuma conta a receber.
+              </p>
             )}
           </div>
         </Card>
@@ -1065,7 +1106,7 @@ function CashPage() {
             <SectionTitle title="Contas a pagar" hint="Baixa vira saída no caixa, com desfazer" />
             <Button
               size="sm"
-              className="bg-[#080c16] font-bold text-white"
+              className="bg-[#080c16] font-bold text-white dark:bg-white dark:text-[#080c16]"
               onClick={() => {
                 setEditingPayable(null);
                 setPayableForm({
@@ -1089,13 +1130,13 @@ function CashPage() {
                 return (
                   <div
                     key={row.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 p-3"
+                    className="flex items-center justify-between gap-3 rounded-xl border border-border p-3"
                   >
                     <div className="min-w-0">
                       <p className="truncate text-sm font-bold">
                         {row.description} · {brl(row.amount)}
                       </p>
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-muted-foreground">
                         {row.supplier ? `${row.supplier} · ` : ""}
                         {row.due_date ? `Vencimento ${fmtDate(row.due_date)}` : "Sem vencimento"}
                       </p>
@@ -1105,7 +1146,7 @@ function CashPage() {
                           "mt-1 text-[10px]",
                           bucket === "vencida" && "border-rose-200 bg-rose-50 text-rose-700",
                           (bucket === "hoje" || bucket === "amanha") &&
-                            "border-amber-200 bg-amber-50 text-amber-700",
+                            "border-amber-200 bg-amber-50 text-amber-800 dark:text-amber-300",
                           bucket === "paga" && "border-emerald-200 bg-emerald-50 text-emerald-700",
                         )}
                       >
@@ -1149,7 +1190,7 @@ function CashPage() {
                         <>
                           <Button
                             size="sm"
-                            className="bg-[#080c16] font-bold text-white"
+                            className="bg-[#080c16] font-bold text-white dark:bg-white dark:text-[#080c16]"
                             disabled={isBusy(`settle-payable:${row.id}`)}
                             onClick={() => settlePayable(row)}
                           >
@@ -1169,7 +1210,7 @@ function CashPage() {
                               }
                             }}
                           >
-                            <Trash2 className="h-4 w-4 text-rose-600" />
+                            <Trash2 className="h-4 w-4 text-rose-700 dark:text-rose-400" />
                           </Button>
                         </>
                       )}
@@ -1178,7 +1219,7 @@ function CashPage() {
                 );
               })
             ) : (
-              <p className="py-6 text-center text-sm text-slate-500">
+              <p className="py-6 text-center text-sm text-muted-foreground">
                 Nenhuma conta a pagar cadastrada.
               </p>
             )}
@@ -1195,7 +1236,7 @@ function CashPage() {
           {profitRows.length ? (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[480px] text-sm">
-                <thead className="text-left text-xs uppercase tracking-wide text-slate-400">
+                <thead className="text-left text-xs uppercase tracking-wide text-muted-foreground">
                   <tr>
                     <th className="py-2">Produto</th>
                     <th className="py-2 text-right">Un.</th>
@@ -1206,7 +1247,7 @@ function CashPage() {
                 </thead>
                 <tbody>
                   {profitRows.map((row) => (
-                    <tr key={row.key} className="border-t border-slate-100">
+                    <tr key={row.key} className="border-t border-border">
                       <td className="py-2 font-bold">{row.name}</td>
                       <td className="py-2 text-right tabular-nums">{row.units}</td>
                       <td className="py-2 text-right tabular-nums">{brl(row.revenue)}</td>
@@ -1222,7 +1263,7 @@ function CashPage() {
               </table>
             </div>
           ) : (
-            <p className="py-6 text-center text-sm text-slate-500">
+            <p className="py-6 text-center text-sm text-muted-foreground">
               Sem itens vendidos neste mês ainda.
             </p>
           )}
@@ -1244,7 +1285,7 @@ function CashPage() {
                   <div className="flex items-center justify-between gap-2 text-sm">
                     <span className="font-bold">{category}</span>
                     <span className="flex items-center gap-1.5">
-                      <span className="tabular-nums text-slate-500">
+                      <span className="tabular-nums text-muted-foreground">
                         {brl(spent)}
                         {usage ? ` de ${brl(usage.limit)}` : ""}
                       </span>
@@ -1280,7 +1321,7 @@ function CashPage() {
                     </div>
                   )}
                   {usage?.over && (
-                    <p className="mt-1 text-xs font-bold text-rose-600">
+                    <p className="mt-1 text-xs font-bold text-rose-700 dark:text-rose-400">
                       Acima do teto em {brl(usage.spent - usage.limit)} ({usage.pct}%).
                     </p>
                   )}
@@ -1298,10 +1339,10 @@ function CashPage() {
             hint="Abrir/fechar acontece no PDV; aqui ficam os últimos fechamentos com a diferença"
           />
           <div className="flex gap-2">
-            <Link to="/pdv" className="text-xs font-black text-[#080c16] underline">
+            <Link to="/pdv" className="text-xs font-black text-foreground underline">
               Abrir/fechar no PDV
             </Link>
-            <Link to="/closures" className="text-xs font-black text-[#080c16] underline">
+            <Link to="/closures" className="text-xs font-black text-foreground underline">
               Histórico completo
             </Link>
           </div>
@@ -1309,9 +1350,9 @@ function CashPage() {
         {closures.length ? (
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {closures.map((closure) => (
-              <div key={closure.id} className="rounded-xl border border-slate-100 p-3 text-sm">
+              <div key={closure.id} className="rounded-xl border border-border p-3 text-sm">
                 <p className="font-black">{fmtDate(closure.closure_date)}</p>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-muted-foreground">
                   Inicial {brl(closure.initial_amount)} · Esperado {brl(closure.expected_cash)} ·
                   Contado {brl(closure.counted_cash)}
                 </p>
@@ -1319,8 +1360,8 @@ function CashPage() {
                   className={cn(
                     "mt-1 font-black",
                     Math.abs(Number(closure.difference)) < 0.01
-                      ? "text-emerald-600"
-                      : "text-amber-700",
+                      ? "text-emerald-700 dark:text-emerald-400"
+                      : "text-amber-800 dark:text-amber-300",
                   )}
                 >
                   Diferença {brl(closure.difference)}
@@ -1329,7 +1370,9 @@ function CashPage() {
             ))}
           </div>
         ) : (
-          <p className="py-4 text-center text-sm text-slate-500">Nenhum fechamento registrado.</p>
+          <p className="py-4 text-center text-sm text-muted-foreground">
+            Nenhum fechamento registrado.
+          </p>
         )}
       </Card>
 
@@ -1340,17 +1383,17 @@ function CashPage() {
             monthEntries.map((entry) => (
               <div
                 key={entry.id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 p-3"
+                className="flex items-center justify-between gap-3 rounded-xl border border-border p-3"
               >
                 <div className="flex min-w-0 items-start gap-2">
                   {entry.type === "entrada" ? (
-                    <ArrowDownCircle className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+                    <ArrowDownCircle className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700 dark:text-emerald-400" />
                   ) : (
-                    <ArrowUpCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
+                    <ArrowUpCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-700 dark:text-rose-400" />
                   )}
                   <div className="min-w-0">
                     <p className="truncate text-sm font-bold">{entry.description}</p>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-muted-foreground">
                       {fmtDate(entry.entry_date)}
                       {entry.category ? ` · ${entry.category}` : ""}
                       {entry.payment_method ? ` · ${entry.payment_method}` : ""}
@@ -1362,7 +1405,9 @@ function CashPage() {
                   <strong
                     className={cn(
                       "tabular-nums",
-                      entry.type === "entrada" ? "text-emerald-600" : "text-rose-600",
+                      entry.type === "entrada"
+                        ? "text-emerald-700 dark:text-emerald-400"
+                        : "text-rose-700 dark:text-rose-400",
                     )}
                   >
                     {entry.type === "entrada" ? "+" : "-"}
@@ -1374,17 +1419,19 @@ function CashPage() {
                     aria-label="Excluir lançamento"
                     onClick={() => removeEntry(entry.id, entry.description)}
                   >
-                    <Trash2 className="h-4 w-4 text-rose-600" />
+                    <Trash2 className="h-4 w-4 text-rose-700 dark:text-rose-400" />
                   </Button>
                 </div>
               </div>
             ))
           ) : (
-            <p className="py-6 text-center text-sm text-slate-500">Sem lançamentos neste mês.</p>
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              Sem lançamentos neste mês.
+            </p>
           )}
         </div>
         {entries.length >= 5000 && (
-          <p className="mt-2 text-xs font-bold text-amber-700">
+          <p className="mt-2 text-xs font-bold text-amber-800 dark:text-amber-300">
             Mostrando os 5.000 lançamentos mais recentes; saldos antigos podem ficar fora.
           </p>
         )}
@@ -1422,12 +1469,12 @@ function CashPage() {
                   event.target.value = "";
                 }}
               />
-              <span className="self-center text-xs text-slate-500">
+              <span className="self-center text-xs text-muted-foreground">
                 A leitura preenche os campos; você confere antes de salvar.
               </span>
             </div>
             {ocrText && (
-              <pre className="max-h-28 overflow-y-auto whitespace-pre-wrap rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
+              <pre className="max-h-28 overflow-y-auto whitespace-pre-wrap rounded-xl bg-slate-50 p-3 text-xs text-muted-foreground">
                 {ocrText}
               </pre>
             )}
@@ -1446,7 +1493,7 @@ function CashPage() {
                     "h-11 rounded-xl border-2 text-sm font-black",
                     form.type === option.value
                       ? "border-[#080c16] bg-[#080c16] text-white"
-                      : "border-slate-200 text-slate-600",
+                      : "border-border text-muted-foreground",
                   )}
                 >
                   {option.label}

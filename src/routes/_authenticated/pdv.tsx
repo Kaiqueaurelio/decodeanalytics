@@ -148,6 +148,9 @@ interface PdvProduct {
   quantity?: number;
   /** id em services quando é item do catálogo; null para item avulso. */
   serviceId?: string | null;
+  slug?: string | null;
+  /** false = oculto na vitrine, mas vendável no PDV (ex.: cobertura). */
+  active?: boolean;
 }
 
 type CartItem = PdvProduct & { quantity: number };
@@ -402,23 +405,52 @@ function PDVPage() {
     notes: "",
   });
 
-  const { data: services = [] } = useQuery({
+  const {
+    data: services = [],
+    isLoading: servicesLoading,
+    error: servicesError,
+    refetch: refetchServices,
+  } = useQuery({
     queryKey: ["pdv_services"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("services")
-        .select("id, name, slug, category, base_price, description, image_url, active")
-        .eq("active", true)
-        .order("name", { ascending: true });
-      if (error) throw error;
-      return (data ?? []).map(
+      // PDV enxerga o catálogo inteiro (inclusive oculto na vitrine, que
+      // continua vendável no balcão). Sem filtro de active/show_prices:
+      // preço oculto na loja não pode esconder produto do caixa.
+      const rows: {
+        id: string;
+        name: string;
+        slug: string | null;
+        category: string;
+        base_price: number;
+        description: string | null;
+        short_description: string | null;
+        image_url: string | null;
+        active: boolean;
+      }[] = [];
+      const PAGE = 500;
+      for (let from = 0; ; from += PAGE) {
+        const { data, error } = await supabase
+          .from("services")
+          .select(
+            "id, name, slug, category, base_price, description, short_description, image_url, active",
+          )
+          .order("name", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, from + PAGE - 1);
+        if (error) throw error;
+        rows.push(...(data ?? []));
+        if (!data || data.length < PAGE) break;
+      }
+      return rows.map(
         (s): PdvProduct => ({
           id: s.id,
           serviceId: s.id,
+          slug: s.slug,
+          active: s.active,
           name: s.name,
-          category: s.category,
+          category: s.category || "Sem categoria",
           price: Number(s.base_price || 0),
-          detail: s.description || "",
+          detail: s.short_description || s.description || "",
           imageUrl: resolveProductImage(s.image_url, s.category, s.slug ?? s.id ?? s.name),
         }),
       );
@@ -571,9 +603,10 @@ function PDVPage() {
   );
 
   const filteredProducts = products.filter((product) => {
-    const matchesQuery = `${product.name} ${product.detail}`
-      .toLowerCase()
-      .includes(query.toLowerCase());
+    const matchesQuery =
+      `${product.name} ${product.detail} ${product.category} ${product.slug ?? ""}`
+        .toLowerCase()
+        .includes(query.toLowerCase());
     const matchesCategory = category === "Todos" || product.category === category;
     return matchesQuery && matchesCategory;
   });
@@ -1005,7 +1038,7 @@ function PDVPage() {
         .eq("id", stock.id);
       if (error) {
         toast.warning(
-          `Venda registrada, mas o estoque de ${item.name} não baixou: ${error.message}`,
+          `Venda registrada, mas o estoque de ${item.name} não baixou. Confira o estoque depois.`,
         );
         continue;
       }
@@ -1091,7 +1124,9 @@ function PDVPage() {
     const [{ data: quote, error }, { data: items }] = await Promise.all([
       supabase
         .from("quotes")
-        .select("id, number, discount, total, client_id, clients(name, whatsapp)")
+        .select(
+          "id, number, discount, total, client_id, status, validity_date, clients(name, whatsapp)",
+        )
         .eq("id", quoteId)
         .single(),
       supabase
@@ -1100,6 +1135,27 @@ function PDVPage() {
         .eq("quote_id", quoteId),
     ]);
     if (error || !quote) return toast.error("Orçamento não encontrado.");
+    if (quote.status === "recusado") {
+      return toast.error(
+        `Orçamento nº ${quote.number} está recusado/cancelado e não pode virar venda.`,
+      );
+    }
+    if (quote.validity_date && quote.validity_date < spToday()) {
+      return toast.error(
+        `Orçamento nº ${quote.number} venceu em ${quote.validity_date} e não pode ser convertido. Gere um novo.`,
+      );
+    }
+    const { data: converted } = await supabase
+      .from("orders")
+      .select("id, number, production_status")
+      .eq("quote_id", quoteId)
+      .neq("production_status", "cancelado")
+      .limit(1);
+    if (converted?.length) {
+      return toast.error(
+        `Orçamento nº ${quote.number} já virou a venda/OS nº ${converted[0].number}; não converte de novo.`,
+      );
+    }
     setCart(
       (items ?? []).map((item, index) => ({
         id: item.service_id ?? `quote-item-${index}`,
@@ -1135,6 +1191,46 @@ function PDVPage() {
     if (!cart.length) return toast.error("Adicione pelo menos um item.");
     if (total <= 0) return toast.error("O total da venda deve ser maior que zero.");
     if (!saleDate) return toast.error("Informe a data da venda.");
+    if (convertingQuoteId) {
+      const { data: quoteNow } = await supabase
+        .from("quotes")
+        .select("number, status, validity_date")
+        .eq("id", convertingQuoteId)
+        .maybeSingle();
+      if (!quoteNow) return toast.error("Orçamento não encontrado; conversão cancelada.");
+      if (quoteNow.status === "recusado")
+        return toast.error("Este orçamento está recusado/cancelado e não pode virar venda.");
+      if (quoteNow.validity_date && quoteNow.validity_date < spToday())
+        return toast.error("Este orçamento venceu e não pode ser convertido. Gere um novo.");
+      const { data: alreadyConverted } = await supabase
+        .from("orders")
+        .select("id, number")
+        .eq("quote_id", convertingQuoteId)
+        .neq("production_status", "cancelado")
+        .limit(1);
+      if (alreadyConverted?.length)
+        return toast.error(
+          `Este orçamento já virou a venda/OS nº ${alreadyConverted[0].number}; não converte de novo.`,
+        );
+    }
+    const overStock = cart.filter((item) => {
+      if (!item.serviceId) return false;
+      const stock = inventory.find((row) => row.service_id === item.serviceId);
+      return stock != null && item.quantity > Number(stock.current_quantity);
+    });
+    if (
+      overStock.length &&
+      !confirm(
+        `Estoque insuficiente para: ${overStock
+          .map((item) => {
+            const stock = inventory.find((row) => row.service_id === item.serviceId);
+            return `${item.name} (pedido ${item.quantity}, disponível ${Number(stock?.current_quantity ?? 0)})`;
+          })
+          .join("; ")}. Vender mesmo assim? O estoque vai zerar.`,
+      )
+    ) {
+      return;
+    }
     const isFiado = paymentMode === "fiado" && !selectedOrder;
     if (!isFiado && (!payments.length || paidTotal < total))
       return toast.error("Pagamento insuficiente para finalizar.");
@@ -1703,7 +1799,7 @@ function PDVPage() {
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 className="h-14 w-full rounded-2xl border-slate-200 bg-white pl-12 text-base shadow-sm ring-offset-background transition-all focus:border-[#080c16] focus:ring-2 focus:ring-[#080c16]/5 focus:shadow-md"
-                placeholder="Pesquisar produto, código ou serviço..."
+                placeholder="Pesquisar produto, categoria ou descrição..."
               />
             </div>
 
@@ -1752,28 +1848,35 @@ function PDVPage() {
             <div className="flex flex-wrap gap-2">
               <Button
                 variant="outline"
-                className="h-10 rounded-xl border-slate-200 bg-white px-4 font-bold text-slate-700 shadow-sm transition-all hover:bg-slate-50 active:scale-95"
+                className="min-h-11 rounded-xl border-slate-200 bg-white px-4 font-bold text-slate-700 shadow-sm transition-all hover:bg-slate-50 active:scale-95"
+                onClick={() => setShowFastSale(true)}
+              >
+                <Zap className="mr-2 h-4 w-4 text-slate-400" /> Venda rápida
+              </Button>
+              <Button
+                variant="outline"
+                className="min-h-11 rounded-xl border-slate-200 bg-white px-4 font-bold text-slate-700 shadow-sm transition-all hover:bg-slate-50 active:scale-95"
                 onClick={() => setShowSquareMeter(true)}
               >
                 <Calculator className="mr-2 h-4 w-4 text-slate-400" /> Calcular m²
               </Button>
               <Button
                 variant="outline"
-                className="h-10 rounded-xl border-slate-200 bg-white px-4 font-bold text-slate-700 shadow-sm transition-all hover:bg-slate-50 active:scale-95"
+                className="min-h-11 rounded-xl border-slate-200 bg-white px-4 font-bold text-slate-700 shadow-sm transition-all hover:bg-slate-50 active:scale-95"
                 onClick={() => setShowOrderPicker(true)}
               >
                 <ClipboardList className="mr-2 h-4 w-4 text-slate-400" /> Cobrar O.S
               </Button>
               <Button
                 variant="outline"
-                className="h-10 rounded-xl border-slate-200 bg-white px-4 font-bold text-slate-700 shadow-sm transition-all hover:bg-slate-50 active:scale-95"
+                className="min-h-11 rounded-xl border-slate-200 bg-white px-4 font-bold text-slate-700 shadow-sm transition-all hover:bg-slate-50 active:scale-95"
                 onClick={() => setShowCalculator(true)}
               >
                 <Monitor className="mr-2 h-4 w-4 text-slate-400" /> Calculadora
               </Button>
               <Button
                 variant="outline"
-                className="h-10 rounded-xl border-slate-200 bg-white px-4 font-bold text-slate-700 shadow-sm transition-all hover:bg-slate-50 active:scale-95"
+                className="min-h-11 rounded-xl border-slate-200 bg-white px-4 font-bold text-slate-700 shadow-sm transition-all hover:bg-slate-50 active:scale-95"
                 onClick={() =>
                   setKeypad({
                     title: "Valor do item avulso",
@@ -1787,7 +1890,7 @@ function PDVPage() {
               </Button>
               <Button
                 variant="outline"
-                className="h-10 rounded-xl border-slate-200 bg-white px-4 font-bold text-slate-700 shadow-sm transition-all hover:bg-slate-50 active:scale-95"
+                className="min-h-11 rounded-xl border-slate-200 bg-white px-4 font-bold text-slate-700 shadow-sm transition-all hover:bg-slate-50 active:scale-95"
                 onClick={() => setShowMachineEntry(true)}
               >
                 <CreditCard className="mr-2 h-4 w-4 text-slate-400" /> Maquininha
@@ -1809,7 +1912,7 @@ function PDVPage() {
                     type="button"
                     onClick={() => setCategory(item)}
                     className={cn(
-                      "shrink-0 rounded-full border-2 px-4 py-2 text-xs font-black uppercase tracking-wider transition-all active:scale-95",
+                      "min-h-11 shrink-0 rounded-full border-2 px-4 py-2 text-xs font-black uppercase tracking-wider transition-all active:scale-95",
                       isActive
                         ? "border-[#080c16] bg-[#080c16] text-brand-yellow shadow-lg shadow-black/10"
                         : "border-slate-100 bg-white text-slate-500 hover:border-slate-200 hover:text-[#080c16]",
@@ -1857,7 +1960,7 @@ function PDVPage() {
                       event.stopPropagation();
                       void toggleFavorite(product);
                     }}
-                    className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 shadow-sm transition active:scale-90"
+                    className="absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-full bg-white/90 shadow-sm transition active:scale-90"
                   >
                     <Star
                       className={cn(
@@ -1871,13 +1974,18 @@ function PDVPage() {
                 </div>
                 <div className="space-y-3 p-4">
                   <div>
-                    <span className="text-[9px] font-black uppercase tracking-widest text-slate-400">
+                    <span className="text-[11px] font-black uppercase tracking-widest text-slate-500">
                       {product.category}
                     </span>
-                    <h3 className="line-clamp-1 text-sm font-black text-[#080c16]">
+                    <h3 className="line-clamp-2 text-sm font-black text-[#080c16]">
                       {product.name}
+                      {product.active === false && (
+                        <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 align-middle text-[10px] font-black uppercase text-amber-700">
+                          Oculto na vitrine
+                        </span>
+                      )}
                     </h3>
-                    <p className="line-clamp-1 text-[10px] font-bold text-slate-400">
+                    <p className="line-clamp-2 text-xs font-bold text-slate-500">
                       {product.detail}
                     </p>
                   </div>
@@ -1885,7 +1993,7 @@ function PDVPage() {
                     <span className="text-base font-black text-[#080c16]">
                       {product.price > 0 ? brl(product.price) : "Sob consulta"}
                     </span>
-                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#080c16] shadow-md">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#080c16] shadow-md">
                       <Plus className="h-4 w-4 text-brand-yellow" />
                     </span>
                   </div>
@@ -1893,11 +2001,35 @@ function PDVPage() {
               </Card>
             ))}
           </div>
-          {!products.length && (
+          {servicesLoading && !products.length && (
+            <p className="py-8 text-center text-sm font-bold text-slate-500">
+              Carregando catálogo…
+            </p>
+          )}
+          {!!servicesError && !products.length && (
+            <div
+              role="alert"
+              className="rounded-[2rem] border border-rose-200 bg-rose-50 p-8 text-center"
+            >
+              <p className="font-black text-rose-700">Não consegui carregar o catálogo</p>
+              <p className="mt-1 text-sm text-rose-600">
+                Isso não quer dizer que ele esteja vazio. Confira a conexão e tente de novo.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                className="mt-4 min-h-11 rounded-xl font-black"
+                onClick={() => void refetchServices()}
+              >
+                Tentar de novo
+              </Button>
+            </div>
+          )}
+          {!servicesLoading && !servicesError && !products.length && (
             <div className="rounded-[2rem] border border-dashed border-slate-200 bg-white p-8 text-center">
               <p className="font-black text-[#080c16]">Catálogo vazio</p>
               <p className="mt-1 text-sm text-slate-500">
-                Importe os 42 itens da Decode na aba Catálogo ou cadastre produtos por lá.
+                Importe os itens da Decode na aba Catálogo ou cadastre produtos por lá.
               </p>
             </div>
           )}
@@ -1937,9 +2069,9 @@ function PDVPage() {
                         key={item.id}
                         className="group flex items-start gap-3 rounded-2xl border border-slate-50 p-3 transition-colors hover:bg-slate-50"
                       >
-                        <div className="flex flex-col items-center gap-1.5 rounded-xl bg-slate-100 p-1.5 min-w-[36px]">
+                        <div className="flex shrink-0 flex-col items-center gap-1.5 rounded-xl bg-slate-100 p-1.5 min-w-[52px]">
                           <button
-                            className="flex h-7 w-7 items-center justify-center rounded-lg bg-white text-[#080c16] shadow-sm hover:bg-slate-50 active:scale-90"
+                            className="flex h-11 w-11 items-center justify-center rounded-lg bg-white text-[#080c16] shadow-sm hover:bg-slate-50 active:scale-90"
                             onClick={() => changeQty(item.id, 1)}
                           >
                             <Plus className="h-4 w-4" />
@@ -1969,7 +2101,7 @@ function PDVPage() {
                             {item.quantity}
                           </button>
                           <button
-                            className="flex h-7 w-7 items-center justify-center rounded-lg bg-white text-[#080c16] shadow-sm hover:bg-slate-50 active:scale-90"
+                            className="flex h-11 w-11 items-center justify-center rounded-lg bg-white text-[#080c16] shadow-sm hover:bg-slate-50 active:scale-90"
                             onClick={() => changeQty(item.id, -1)}
                           >
                             <Minus className="h-4 w-4" />
@@ -2005,7 +2137,7 @@ function PDVPage() {
                               </span>
                             </button>
                             <button
-                              className="text-[10px] font-black uppercase text-rose-500 opacity-0 transition-opacity group-hover:opacity-100 p-1"
+                              className="min-h-11 rounded-lg px-2 text-[11px] font-black uppercase text-rose-500 transition-opacity hover:bg-rose-50 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300"
                               onClick={() => changeQty(item.id, -999)}
                             >
                               Remover
@@ -2208,7 +2340,7 @@ function PDVPage() {
                       {product.price > 0 ? brl(product.price) : "Sob consulta"}
                       {favoriteIds.includes(product.id) ? " · favorito" : " · mais vendido"}
                     </span>
-                    <Plus className="h-3 w-3 text-[#080c16] opacity-0 transition-opacity group-hover:opacity-100" />
+                    <Plus className="h-4 w-4 shrink-0 text-[#080c16] opacity-60 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
                   </div>
                 </button>
               ))}
@@ -2275,18 +2407,22 @@ function PDVPage() {
                         {entry.type === "saida" ? "-" : "+"}
                         {brl(Number(entry.amount || 0))}
                       </p>
-                      <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                      <div className="flex items-center gap-1">
                         <button
+                          type="button"
+                          aria-label={`Editar lançamento ${entry.description || entry.category || ""}`}
                           onClick={() => editEntry(entry)}
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[#080c16]"
+                          className="grid h-11 w-11 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#080c16] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
                         >
-                          <Pencil className="h-3 w-3" />
+                          <Pencil className="h-4 w-4" />
                         </button>
                         <button
+                          type="button"
+                          aria-label={`Excluir lançamento ${entry.description || entry.category || ""}`}
                           onClick={() => deleteEntry(entry)}
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                          className="grid h-11 w-11 place-items-center rounded-lg text-slate-500 hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300"
                         >
-                          <Trash2 className="h-3 w-3" />
+                          <Trash2 className="h-4 w-4" />
                         </button>
                       </div>
                     </div>

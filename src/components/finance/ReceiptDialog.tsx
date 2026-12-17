@@ -35,8 +35,10 @@ export function ReceiptDialog({ open, title, text, whatsapp, onClose }: ReceiptD
       try {
         await navigator.share({ text });
         return;
-      } catch {
-        // usuário cancelou ou navegador recusou: cai para o WhatsApp
+      } catch (err) {
+        // Cancelar o share é decisão do usuário: não abrir WhatsApp por cima.
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        // Outro erro do navegador: cai para o WhatsApp abaixo.
       }
     }
     window.open(whatsappLink(text, whatsapp), "_blank", "noopener,noreferrer");
