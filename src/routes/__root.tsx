@@ -22,6 +22,7 @@ import { SafeAreaDebug } from "@/components/SafeAreaDebug";
 import { CookieConsentBanner } from "@/components/CookieConsentBanner";
 import { ConfirmDialogHost } from "@/components/confirm-dialog";
 import { captureReferralFromUrl } from "@/lib/referral";
+import { reloadOnceForChunkError } from "@/lib/chunk-recovery";
 
 function NotFoundComponent() {
   return (
@@ -57,6 +58,8 @@ function ErrorComponent({ error, reset }: import("@tanstack/react-router").Error
   console.error(error);
   const router = useRouter();
   useEffect(() => {
+    // Aba com bundle antigo após deploy: recarrega uma vez pra versão nova.
+    if (reloadOnceForChunkError(error)) return;
     reportLovableError(error, { boundary: "tanstack_root_error_component" });
   }, [error]);
 
@@ -183,7 +186,10 @@ function RootComponent() {
     // Offline básico só da vitrine pública (ver public/sw.js): nunca
     // cacheia área logada, PDV ou financeiro.
     if (import.meta.env.PROD && "serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+      navigator.serviceWorker
+        .register("/sw.js")
+        .then((registration) => registration.update())
+        .catch(() => undefined);
     }
   }, []);
 

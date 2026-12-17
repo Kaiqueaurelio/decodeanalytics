@@ -1,7 +1,7 @@
 /* Decode Analytics — offline básico (reels @ovinifontes + @dev.matheusreis).
  * Cacheia só a vitrine pública. Nunca cacheia área logada, PDV, financeiro,
  * API, autenticação nem respostas do Supabase. */
-const CACHE = "decode-public-v1";
+const CACHE = "decode-public-v2";
 const PRECACHE = ["/offline.html", "/manifest.webmanifest", "/brand/decode-logo.png"];
 const PRIVATE_PREFIXES = [
   "/api",
@@ -15,6 +15,26 @@ const PRIVATE_PREFIXES = [
   "/assistente",
   "/carrinho",
   "/orcamento",
+  "/settings",
+  "/profile",
+  "/clients",
+  "/orders",
+  "/quotes",
+  "/receivables",
+  "/pagamentos",
+  "/inventory",
+  "/services",
+  "/users",
+  "/brand",
+  "/contracts",
+  "/subscriptions",
+  "/closures",
+  "/calculator",
+  "/ella",
+  "/ella-sandbox",
+  "/ella-training",
+  "/ai-logs",
+  "/sandbox-run",
 ];
 
 function isPrivatePath(pathname) {
