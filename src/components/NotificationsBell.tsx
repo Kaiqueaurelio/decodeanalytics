@@ -97,7 +97,7 @@ export function NotificationsBell() {
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-white/10 bg-white/[0.05] p-2.5 text-[#CBD5E1] transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22D3EE]"
+          className="relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-border bg-card p-2.5 text-slate-600 transition-colors hover:bg-muted hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22D3EE] dark:border-white/10 dark:bg-white/[0.05] dark:text-[#CBD5E1] dark:hover:bg-white/10 dark:hover:text-white"
           aria-label="Notificações"
         >
           <Bell className="h-5 w-5" />

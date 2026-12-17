@@ -7,10 +7,13 @@ import {
   ClipboardList,
   Kanban,
   Boxes,
+  ChevronDown,
   ChevronRight,
   Lock,
   LogOut,
   Menu,
+  Moon,
+  Sun,
   Package,
   Palette,
   PanelLeftClose,
@@ -39,13 +42,20 @@ import { NotificationsBell } from "@/components/NotificationsBell";
 import { EllaFab } from "@/components/EllaFab";
 import { EllaAvatar } from "@/components/EllaAvatar";
 import { hasPin, lockTab } from "@/lib/pin-lock";
+import { useTheme } from "@/lib/theme";
+import {
+  NAV_GROUPS_STORAGE_KEY,
+  isGroupOpen,
+  parseClosedGroups,
+  toggleClosedGroup,
+} from "@/lib/nav-groups";
 
 type NavItem = {
   to: string;
   label: string;
   description: string;
   icon: LucideIcon;
-  section: "Visão geral" | "Operação" | "Financeiro" | "Administração";
+  section: "Visão geral" | "Operação" | "Financeiro" | "Loja" | "Administração";
   roles?: AppRole[];
 };
 
@@ -134,7 +144,7 @@ const NAV: NavItem[] = [
     label: "Catálogo",
     description: "Produtos, preços e estoque",
     icon: LayoutGrid,
-    section: "Financeiro",
+    section: "Loja",
     roles: ["administrador"],
   },
   {
@@ -174,7 +184,7 @@ const NAV: NavItem[] = [
     label: "Serviços",
     description: "Catálogo e preços",
     icon: Package,
-    section: "Administração",
+    section: "Loja",
     roles: ["administrador", "atendente"],
   },
   {
@@ -182,7 +192,7 @@ const NAV: NavItem[] = [
     label: "Identidade da marca",
     description: "Nome, logotipo, cores e contato",
     icon: Palette,
-    section: "Administração",
+    section: "Loja",
     roles: ["administrador"],
   },
   {
@@ -235,7 +245,13 @@ const NAV: NavItem[] = [
   },
 ];
 
-const SECTIONS: NavItem["section"][] = ["Visão geral", "Operação", "Financeiro", "Administração"];
+const SECTIONS: NavItem["section"][] = [
+  "Visão geral",
+  "Operação",
+  "Financeiro",
+  "Loja",
+  "Administração",
+];
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { user, roles, signOut, isAdmin } = useAuth();
@@ -246,6 +262,26 @@ export function AppShell({ children }: { children: ReactNode }) {
     const saved = localStorage.getItem("alcateia_sidebar_collapsed");
     return saved ? saved === "1" : false;
   });
+  const { theme, toggle: toggleTheme } = useTheme();
+  const [closedGroups, setClosedGroups] = useState<string[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      return parseClosedGroups(localStorage.getItem(NAV_GROUPS_STORAGE_KEY));
+    } catch {
+      return [];
+    }
+  });
+  const toggleGroup = useCallback((section: string) => {
+    setClosedGroups((value) => {
+      const next = toggleClosedGroup(value, section);
+      try {
+        localStorage.setItem(NAV_GROUPS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Persisting folded groups is best-effort.
+      }
+      return next;
+    });
+  }, []);
   const [search, setSearch] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -301,7 +337,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <aside
         data-ella-avoid
         className={cn(
-          "fixed inset-y-0 left-0 z-40 flex flex-col overflow-hidden border-r border-white/10 bg-[#0B1026] text-[#CBD5E1] shadow-2xl shadow-black/20 transition-[width,transform] duration-300 ease-out",
+          "fixed inset-y-0 left-0 z-40 flex flex-col overflow-hidden border-r border-white/10 bg-[#0B1026] text-[#CBD5E1] shadow-2xl shadow-black/20 transition-[width,transform] duration-300 ease-out motion-reduce:transition-none",
           collapsed ? "w-72 md:w-20" : "w-72 md:w-64 lg:w-[17.5rem]",
           open ? "translate-x-0" : "-translate-x-full md:translate-x-0",
         )}
@@ -421,60 +457,91 @@ export function AppShell({ children }: { children: ReactNode }) {
           {SECTIONS.map((section, sectionIndex) => {
             const sectionItems = items.filter((item) => item.section === section);
             if (!sectionItems.length) return null;
+            const containsActive = sectionItems.some((item) => isNavPathActive(path, item.to));
+            const groupOpen = compact || isGroupOpen(closedGroups, section, containsActive);
             return (
               <div key={section} className={cn("flex flex-col", compact && "items-center")}>
                 {compact && sectionIndex > 0 && (
                   <div aria-hidden="true" className="my-1 h-px w-7 bg-white/10" />
                 )}
                 {!compact && (
-                  <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-[#94A3B8]">
-                    {section}
-                  </p>
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup(section)}
+                    aria-expanded={groupOpen}
+                    aria-label={`${groupOpen ? "Dobrar" : "Abrir"} grupo ${section}`}
+                    className="mb-1 flex min-h-8 w-full items-center justify-between rounded-lg px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-[#94A3B8] transition-colors hover:bg-white/[0.05] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22D3EE]"
+                  >
+                    <span>{section}</span>
+                    <ChevronDown
+                      aria-hidden="true"
+                      className={cn(
+                        "h-3.5 w-3.5 shrink-0 transition-transform duration-300 motion-reduce:transition-none",
+                        !groupOpen && "-rotate-90",
+                      )}
+                    />
+                  </button>
                 )}
-                <div className={cn("flex w-full flex-col gap-1", compact && "items-center")}>
-                  {sectionItems.map((item) => {
-                    const active = isNavPathActive(path, item.to);
-                    const Icon = item.icon;
-                    return (
-                      <Link
-                        key={item.to}
-                        to={item.to}
-                        onClick={() => setOpen(false)}
-                        title={compact ? item.label : undefined}
-                        aria-label={item.label}
-                        className={cn(
-                          "group relative flex items-center rounded-xl transition-all duration-300",
-                          active
-                            ? "border border-[#22D3EE]/20 bg-[#087CF0]/15 font-semibold text-white shadow-[inset_3px_0_0_#22D3EE]"
-                            : "border border-transparent text-[#CBD5E1] hover:bg-white/[0.06] hover:text-white",
-                          compact
-                            ? "h-11 w-11 justify-center px-0"
-                            : "min-h-11 w-full gap-3 px-3 py-2.5 justify-start",
-                        )}
-                      >
-                        <Icon
+                <div
+                  className={cn(
+                    "grid w-full transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none",
+                    groupOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+                  )}
+                >
+                  <div
+                    className={cn(
+                      "flex min-h-0 w-full flex-col gap-1 overflow-hidden",
+                      compact && "items-center",
+                    )}
+                    aria-hidden={!groupOpen}
+                    inert={!groupOpen ? true : undefined}
+                  >
+                    {sectionItems.map((item) => {
+                      const active = isNavPathActive(path, item.to);
+                      const Icon = item.icon;
+                      return (
+                        <Link
+                          key={item.to}
+                          to={item.to}
+                          onClick={() => setOpen(false)}
+                          title={compact ? item.label : undefined}
+                          aria-label={item.label}
                           className={cn(
-                            "shrink-0 transition-transform duration-300",
+                            "group relative flex items-center rounded-xl transition-all duration-300",
                             active
-                              ? "scale-105 text-[#22D3EE]"
-                              : "text-[#AAB6D1] group-hover:text-[#F8FAFC]",
-                            "h-5 w-5",
+                              ? "border border-[#22D3EE]/20 bg-[#087CF0]/15 font-semibold text-white shadow-[inset_3px_0_0_#22D3EE]"
+                              : "border border-transparent text-[#CBD5E1] hover:bg-white/[0.06] hover:text-white",
+                            compact
+                              ? "h-11 w-11 justify-center px-0"
+                              : "min-h-11 w-full gap-3 px-3 py-2.5 justify-start",
                           )}
-                        />
-                        {!compact && (
-                          <>
-                            <span className="min-w-0 flex-1 truncate text-left text-sm leading-snug">
-                              {item.label}
-                            </span>
-                            {active && <ChevronRight className="h-4 w-4 shrink-0 text-[#22D3EE]" />}
-                          </>
-                        )}
-                        {active && compact && (
-                          <div className="absolute -right-0.5 top-1/2 -translate-y-1/2 w-1 h-3 rounded-l-full bg-[#087CF0] shadow-[0_0_8px_rgba(8,124,240,0.5)]" />
-                        )}
-                      </Link>
-                    );
-                  })}
+                        >
+                          <Icon
+                            className={cn(
+                              "shrink-0 transition-transform duration-300",
+                              active
+                                ? "scale-105 text-[#22D3EE]"
+                                : "text-[#AAB6D1] group-hover:text-[#F8FAFC]",
+                              "h-5 w-5",
+                            )}
+                          />
+                          {!compact && (
+                            <>
+                              <span className="min-w-0 flex-1 truncate text-left text-sm leading-snug">
+                                {item.label}
+                              </span>
+                              {active && (
+                                <ChevronRight className="h-4 w-4 shrink-0 text-[#22D3EE]" />
+                              )}
+                            </>
+                          )}
+                          {active && compact && (
+                            <div className="absolute -right-0.5 top-1/2 -translate-y-1/2 w-1 h-3 rounded-l-full bg-[#087CF0] shadow-[0_0_8px_rgba(8,124,240,0.5)]" />
+                          )}
+                        </Link>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             );
@@ -509,6 +576,30 @@ export function AppShell({ children }: { children: ReactNode }) {
             )}
           </button>
 
+          <button
+            type="button"
+            onClick={toggleTheme}
+            role="switch"
+            aria-checked={theme === "dark"}
+            aria-label={theme === "dark" ? "Ativar modo claro" : "Ativar modo noturno"}
+            className={cn(
+              "group mt-1 flex items-center rounded-xl text-xs text-[#CBD5E1] transition-colors hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22D3EE]",
+              compact ? "h-11 w-11 justify-center mx-auto" : "min-h-11 w-full gap-3 px-3 py-2.5",
+            )}
+            title={compact ? (theme === "dark" ? "Modo claro" : "Modo noturno") : undefined}
+          >
+            {theme === "dark" ? (
+              <Sun className="h-4 w-4 shrink-0" />
+            ) : (
+              <Moon className="h-4 w-4 shrink-0" />
+            )}
+            {!compact && (
+              <span className="min-w-0 flex-1 truncate text-left">
+                {theme === "dark" ? "Modo claro" : "Modo noturno"}
+              </span>
+            )}
+          </button>
+
           {hasPin() && (
             <button
               type="button"
@@ -540,28 +631,28 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <div
         className={cn(
-          "flex flex-col transition-[padding] duration-500 ease-[cubic-bezier(0.4,0,0.2,1)]",
+          "flex flex-col transition-[padding] duration-500 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none",
           collapsed ? "md:pl-20" : "md:pl-64 lg:pl-[17.5rem]",
         )}
       >
         <header
           data-ella-avoid
-          className="sticky top-0 z-30 h-[calc(4rem+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] border-b border-white/10 bg-[#0B1026]/95 text-white shadow-sm shadow-black/10 backdrop-blur-xl"
+          className="sticky top-0 z-30 h-[calc(4rem+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] border-b border-border bg-white/95 text-slate-900 shadow-sm shadow-black/5 backdrop-blur-xl dark:border-white/10 dark:bg-[#0B1026]/95 dark:text-white dark:shadow-black/10"
         >
           <div className="flex h-full items-center justify-between px-4 md:px-6">
             <div className="flex items-center gap-3">
               <button
                 onClick={() => setOpen(true)}
                 aria-label="Abrir menu"
-                className="grid h-10 w-10 place-items-center rounded-xl border border-white/10 bg-white/[0.05] text-[#CBD5E1] transition-colors hover:bg-white/10 hover:text-white md:hidden"
+                className="grid h-10 w-10 place-items-center rounded-xl border border-border bg-slate-100 text-slate-700 transition-colors hover:bg-slate-200 dark:border-white/10 dark:bg-white/[0.05] dark:text-[#CBD5E1] dark:hover:bg-white/10 dark:hover:text-white md:hidden"
               >
                 <Menu className="h-5 w-5" />
               </button>
               <div>
-                <h1 className="max-w-[8rem] truncate text-sm font-semibold tracking-tight text-white sm:max-w-[11rem] md:max-w-none md:text-base">
+                <h1 className="max-w-[8rem] truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-white sm:max-w-[11rem] md:max-w-none md:text-base">
                   {title}
                 </h1>
-                <div className="hidden items-center gap-2 text-[10px] font-medium uppercase tracking-wider text-[#94A3B8] md:flex">
+                <div className="hidden items-center gap-2 text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-[#94A3B8] md:flex">
                   <span className="h-1.5 w-1.5 rounded-full bg-[#22D3EE]" />
                   Decode Analytics
                 </div>
@@ -578,15 +669,15 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <EllaAvatar size={26} alt="Ella" ringClassName="ring-1 ring-[#22D3EE]" />
                 <span className="hidden sm:inline text-[#22D3EE]">Ella</span>
               </Link>
-              <ThemeToggle className="border-white/10 bg-white/[0.05] text-[#CBD5E1] shadow-none hover:bg-white/10 hover:text-white dark:text-[#CBD5E1]" />
+              <ThemeToggle className="shadow-none dark:border-white/10 dark:bg-white/[0.05] dark:text-[#CBD5E1] dark:hover:bg-white/10 dark:hover:text-white" />
               <NotificationsBell />
-              <div className="mx-1 h-4 w-px bg-white/10 md:mx-2" />
+              <div className="mx-1 h-4 w-px bg-border dark:bg-white/10 md:mx-2" />
               <div className="flex items-center gap-2 md:gap-3">
                 <div className="hidden text-right md:block">
-                  <p className="max-w-[160px] truncate text-xs font-semibold text-white">
+                  <p className="max-w-[160px] truncate text-xs font-semibold text-slate-900 dark:text-white">
                     {user?.email?.split("@")[0]}
                   </p>
-                  <p className="text-[10px] font-medium uppercase tracking-wide text-[#94A3B8]">
+                  <p className="text-[10px] font-medium uppercase tracking-wide text-slate-500 dark:text-[#94A3B8]">
                     {isAdmin ? "Administrador" : ROLE_LABEL[roles[0]] || "Usuário"}
                   </p>
                 </div>
