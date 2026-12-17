@@ -9,6 +9,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { emitAuthTelemetry, trackInputFocus } from "@/lib/auth-telemetry";
 import { hasStaffAccess } from "@/lib/access";
+import { traduzErroAuth } from "@/lib/auth-errors";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
@@ -129,7 +130,7 @@ function AuthPage() {
       });
       if (error) {
         emitAuthTelemetry("auth_submit_error", { form: "login", errorMessage: error.message });
-        toast.error(error.message);
+        toast.error(traduzErroAuth(error.message));
         return;
       }
 
@@ -179,7 +180,7 @@ function AuthPage() {
     setLoading(false);
     if (error) {
       emitAuthTelemetry("auth_submit_error", { form: "signup", errorMessage: error.message });
-      return toast.error(error.message);
+      return toast.error(traduzErroAuth(error.message));
     }
     if (data.session) await supabase.auth.signOut();
     toast.success("Cadastro criado. Entre para verificar as permissões da sua conta.");
@@ -190,7 +191,7 @@ function AuthPage() {
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: getAuthRedirectUrl(),
     });
-    if (error) return toast.error(error.message);
+    if (error) return toast.error(traduzErroAuth(error.message));
     toast.success("Link de recuperação enviado.");
   }
 
@@ -203,7 +204,7 @@ function AuthPage() {
     setLoading(true);
     const { error } = await supabase.auth.updateUser({ password });
     setLoading(false);
-    if (error) return toast.error(error.message);
+    if (error) return toast.error(traduzErroAuth(error.message));
 
     await supabase.auth.signOut();
     setIsRecovery(false);

@@ -19,7 +19,33 @@ export const Route = createFileRoute("/sitemap.xml")({
           { path: "/", changefreq: "weekly", priority: "1.0" },
           { path: "/produtos", changefreq: "daily", priority: "0.9" },
           { path: "/orcamento", changefreq: "monthly", priority: "0.7" },
+          { path: "/assistente", changefreq: "monthly", priority: "0.5" },
+          { path: "/privacidade", changefreq: "yearly", priority: "0.3" },
+          { path: "/termos", changefreq: "yearly", priority: "0.3" },
         ];
+        try {
+          const supaUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+          const supaKey =
+            process.env.SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+          if (supaUrl && supaKey) {
+            const res = await fetch(
+              `${supaUrl}/rest/v1/services?select=slug&active=eq.true&slug=not.is.null&limit=500`,
+              { headers: { apikey: supaKey, Authorization: `Bearer ${supaKey}` } },
+            );
+            if (res.ok) {
+              const rows = (await res.json()) as Array<{ slug?: string }>;
+              for (const r of rows)
+                if (r.slug)
+                  entries.push({
+                    path: `/produto/${encodeURIComponent(r.slug)}`,
+                    changefreq: "weekly",
+                    priority: "0.6",
+                  });
+            }
+          }
+        } catch {
+          /* sitemap estatico continua valido */
+        }
 
         const urls = entries.map((e) =>
           [

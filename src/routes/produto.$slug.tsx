@@ -32,16 +32,20 @@ import {
 import { isOfferedProduct } from "@/components/storefront/useStoreProducts";
 
 export const Route = createFileRoute("/produto/$slug")({
-  head: ({ params }) => ({
+  head: ({ params }) => {
+    const nome = params.slug.replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+    return {
     meta: [
-      { title: `Produto ${params.slug} — Decode Analytics` },
+      { title: `${nome} — Decode Analytics` },
       {
         name: "description",
         content:
           "Personalize seu produto na Decode Analytics: acabamento profissional, prazos rápidos e atendimento humano.",
       },
     ],
-  }),
+    links: [{ rel: "canonical", href: `https://decodeanalyticsdev.vercel.app/produto/${params.slug}` }],
+    };
+  },
   component: ProductPage,
 });
 

@@ -9,4 +9,10 @@ Disallow: /quotes
 Disallow: /settings
 Disallow: /users
 Disallow: /api/
+Disallow: /pdv
+Disallow: /cash
+Disallow: /pagamentos
+Disallow: /receivables
+
+Sitemap: https://decodeanalyticsdev.vercel.app/sitemap.xml
 

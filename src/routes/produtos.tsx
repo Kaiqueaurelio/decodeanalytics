@@ -39,6 +39,7 @@ export const Route = createFileRoute("/produtos")({
       },
       { property: "og:title", content: "Catálogo de produtos — Decode Analytics" },
     ],
+    links: [{ rel: "canonical", href: "https://decodeanalyticsdev.vercel.app/produtos" }],
   }),
   component: ProdutosPage,
 });

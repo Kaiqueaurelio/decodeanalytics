@@ -20,6 +20,9 @@ export const Route = createFileRoute("/api/public/health")({
               app: "up",
               supabaseConfigured,
               aiConfigured,
+              sumupConfigured: Boolean(process.env.SUMUP_API_KEY),
+              stripeConfigured: Boolean(process.env.STRIPE_SECRET_KEY),
+              billingWebhookConfigured: Boolean(process.env.BILLING_WEBHOOK_SECRET),
             },
           }),
           {

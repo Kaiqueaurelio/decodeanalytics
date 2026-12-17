@@ -20,6 +20,7 @@ export const Route = createFileRoute("/")({
           "Conheça nossos produtos gráficos e serviços de design, manutenção de computadores, social media e programação. Peça um orçamento à Decode Analytics.",
       },
     ],
+    links: [{ rel: "canonical", href: "https://decodeanalyticsdev.vercel.app/" }],
   }),
   component: HomePage,
 });
