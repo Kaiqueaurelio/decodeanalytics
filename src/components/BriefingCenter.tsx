@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/exhaustive-deps */
+import { waMeLink } from "@/lib/whatsapp";
 import { useEffect, useState } from "react";
 import JSZip from "jszip";
 import {
@@ -128,8 +129,7 @@ export function BriefingCenter({ order, onChanged }: { order: any; onChanged: ()
     const results = await Promise.allSettled(arr.map(uploadOne));
     setBusy(false);
     const failed = results.find((r) => r.status === "rejected") as
-      | PromiseRejectedResult
-      | undefined;
+      PromiseRejectedResult | undefined;
     if (failed) {
       toast.error(String((failed.reason as Error)?.message ?? failed.reason));
     }
@@ -250,7 +250,10 @@ export function BriefingCenter({ order, onChanged }: { order: any; onChanged: ()
               {(briefing?.whatsapp || order.clients?.whatsapp) && (
                 <Button size="sm" variant="outline" asChild>
                   <a
-                    href={`https://wa.me/55${String(briefing?.whatsapp || order.clients?.whatsapp).replace(/\D/g, "")}?text=${encodeURIComponent(`Olá! Preencha o briefing e acompanhe a aprovação da sua arte: ${publicUrl}`)}`}
+                    href={waMeLink(
+                      `Olá! Preencha o briefing e acompanhe a aprovação da sua arte: ${publicUrl}`,
+                      briefing?.whatsapp || order.clients?.whatsapp,
+                    )}
                     target="_blank"
                     rel="noreferrer"
                   >

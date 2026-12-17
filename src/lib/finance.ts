@@ -1,3 +1,4 @@
+import { waMeLink } from "@/lib/whatsapp";
 import { parseMoneyBR } from "./format";
 
 // Regras financeiras puras do PDV + dashboard da Decode Analytics.
@@ -789,9 +790,5 @@ export function isCashSessionOpenToday(
 
 /** Link wa.me com texto pronto; com número vai direto para o cliente. */
 export function whatsappLink(text: string, whatsapp?: string | null): string {
-  const digits = (whatsapp ?? "").replace(/\D/g, "");
-  const phone = digits ? (digits.startsWith("55") ? digits : `55${digits}`) : "";
-  return phone
-    ? `https://wa.me/${phone}?text=${encodeURIComponent(text)}`
-    : `https://wa.me/?text=${encodeURIComponent(text)}`;
+  return waMeLink(text, whatsapp);
 }

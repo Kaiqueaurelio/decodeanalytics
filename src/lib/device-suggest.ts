@@ -105,7 +105,7 @@ export function suggestForDevice(device: DeviceProfile): DeviceSuggestion {
         category: "Manutenção",
         badge: "Para o seu iPhone",
         price: 80,
-        to: "/produtos?categoria=Manuten%C3%A7%C3%A3o%20de%20Computadores",
+        to: "/produtos?cat=Manuten%C3%A7%C3%A3o%20de%20Computadores",
         reason: `Vi que você está no ${device.label}, então separei a formatação de iOS pra deixar ele leve de novo.`,
       };
     case "android":
@@ -115,7 +115,7 @@ export function suggestForDevice(device: DeviceProfile): DeviceSuggestion {
         category: "Manutenção",
         badge: "Para o seu Android",
         price: 35,
-        to: "/produtos?categoria=Manuten%C3%A7%C3%A3o%20de%20Computadores",
+        to: "/produtos?cat=Manuten%C3%A7%C3%A3o%20de%20Computadores",
         reason: `Vi que você está no ${device.label}: formatação Android por R$ 35, ou com backup por R$ 55.`,
       };
     case "windows":
@@ -125,7 +125,7 @@ export function suggestForDevice(device: DeviceProfile): DeviceSuggestion {
         category: "Manutenção",
         badge: "Para o seu Windows",
         price: 50,
-        to: "/produtos?categoria=Manuten%C3%A7%C3%A3o%20de%20Computadores",
+        to: "/produtos?cat=Manuten%C3%A7%C3%A3o%20de%20Computadores",
         reason:
           "Vi que você está num computador Windows: formatação por R$ 50 (com backup, R$ 100) e Office 365 por R$ 50.",
       };
@@ -137,7 +137,7 @@ export function suggestForDevice(device: DeviceProfile): DeviceSuggestion {
         category: "Programação",
         badge: "Para quem trabalha no computador",
         price: 95,
-        to: "/produtos?categoria=Programa%C3%A7%C3%A3o",
+        to: "/produtos?cat=Programa%C3%A7%C3%A3o",
         reason: `Vi que você está no ${device.label}: que tal um site profissional para o seu negócio?`,
       };
     default:
@@ -148,7 +148,7 @@ export function suggestForDevice(device: DeviceProfile): DeviceSuggestion {
             category: "Design",
             badge: "Destaque da Decode",
             price: 45,
-            to: "/produtos?categoria=Design%20Gr%C3%A1fico",
+            to: "/produtos?cat=Design%20Gr%C3%A1fico",
             reason: "Separei um design profissional para as suas redes sociais.",
           }
         : {
@@ -157,7 +157,7 @@ export function suggestForDevice(device: DeviceProfile): DeviceSuggestion {
             category: "Canecas",
             badge: "Mais procurado",
             price: 37,
-            to: "/produtos?categoria=Canecas",
+            to: "/produtos?cat=Canecas",
             reason: "Separei nossa caneca personalizada, a mais procurada da loja.",
           };
   }

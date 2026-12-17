@@ -2,6 +2,7 @@
 // é uma conta a receber rastreável; link/QR gerados ficam salvos nela
 // (charge_*) para reabrir depois. Status pago só com confirmação do
 // provedor (webhook/polling) ou baixa manual explícita.
+import { waMeLink } from "@/lib/whatsapp";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import QRCode from "qrcode";
@@ -230,11 +231,7 @@ function Page() {
         : "";
     if (!charge) return toast.error("Gere a cobrança primeiro.");
     const text = `Olá${r.clients?.name ? `, ${r.clients.name}` : ""}! Segue a cobrança da Decode Analytics no valor de ${brl(r.amount)}. ${charge}`;
-    window.open(
-      `https://wa.me/55${phone.replace(/^55/, "")}?text=${encodeURIComponent(text)}`,
-      "_blank",
-      "noopener,noreferrer",
-    );
+    window.open(waMeLink(text, r.clients?.whatsapp), "_blank", "noopener,noreferrer");
   }
 
   async function checkStatus(r: PaymentRow) {
@@ -253,8 +250,7 @@ function Page() {
           : { action: "status", checkoutId: r.charge_checkout_id },
         session.access_token,
       );
-      if (!ok)
-        return toast.error(describeEdgeError(payload, "Não foi possível conferir agora."));
+      if (!ok) return toast.error(describeEdgeError(payload, "Não foi possível conferir agora."));
       if (payload.paid) {
         toast.success("Pagamento confirmado pelo provedor — baixa feita.");
       } else {

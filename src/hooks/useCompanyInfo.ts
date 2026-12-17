@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { STORE_CONTACT, WHATSAPP_NUMBER } from "@/components/storefront/tokens";
 import { storedReferral, withReferral } from "@/lib/referral";
+import { normalizeBrazilWhatsApp } from "@/lib/whatsapp";
 
 export interface CompanyInfo {
   name: string;
@@ -32,9 +33,8 @@ export interface CompanyInfo {
   contactDescription: string;
 }
 
-function digitsOnly(v?: string | null) {
-  return (v ?? "").replace(/\D+/g, "");
-}
+// Número salvo em Configurações pode vir sem DDI ("(11) 93922-2885"):
+// o wa.me exige 55+DDD+número, então normaliza sempre na leitura.
 
 function formatBrPhone(digits: string) {
   const d = digits.startsWith("55") ? digits : `55${digits}`;
@@ -58,26 +58,58 @@ export function useCompanyInfo(): CompanyInfo {
   const { data } = useQuery({
     queryKey: ["company_settings", "public"],
     queryFn: async () => {
-      const { data } = await supabase
-        .from("company_settings")
-        .select(
-          `
+      // Visitante anônimo NÃO lê company_settings (RLS só equipe) — sem a
+      // view pública, whatsapp/show_prices caíam no padrão e o interruptor
+      // "Exibir preços" não valia para a vitrine. A view expõe só campos
+      // seguros (nunca pix_key/documento). Fallback para a tabela cobre
+      // banco ainda sem a view (sessão da equipe lê direto).
+      const columns = `
           name, logo_url, whatsapp, instagram, address, show_prices,
           brand_background, brand_primary, brand_secondary, brand_accent,
           hero_title, hero_subtitle, hero_cta_primary, hero_cta_secondary,
           bento_kicker, bento_title, bento_description,
           how_it_works_title, contact_title, contact_description
-        `,
-        )
+        `;
+      type PublicSettings = {
+        name?: string | null;
+        logo_url?: string | null;
+        whatsapp?: string | null;
+        instagram?: string | null;
+        address?: string | null;
+        show_prices?: boolean | null;
+        brand_background?: string | null;
+        brand_primary?: string | null;
+        brand_secondary?: string | null;
+        brand_accent?: string | null;
+        hero_title?: string | null;
+        hero_subtitle?: string | null;
+        hero_cta_primary?: string | null;
+        hero_cta_secondary?: string | null;
+        bento_kicker?: string | null;
+        bento_title?: string | null;
+        bento_description?: string | null;
+        how_it_works_title?: string | null;
+        contact_title?: string | null;
+        contact_description?: string | null;
+      };
+      const fromView = await supabase
+        .from("public_company_settings" as never)
+        .select(columns)
+        .limit(1)
+        .maybeSingle();
+      if (!fromView.error && fromView.data) return fromView.data as PublicSettings;
+      const { data } = await supabase
+        .from("company_settings")
+        .select(columns)
         .order("updated_at", { ascending: false })
         .limit(1)
         .maybeSingle();
-      return data;
+      return data as PublicSettings | null;
     },
     staleTime: 5 * 60 * 1000,
   });
 
-  const waDigits = digitsOnly(data?.whatsapp) || WHATSAPP_NUMBER;
+  const waDigits = normalizeBrazilWhatsApp(data?.whatsapp) || WHATSAPP_NUMBER;
   const insta = normalizeInstagram(data?.instagram);
 
   return {

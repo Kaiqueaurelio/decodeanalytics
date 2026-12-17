@@ -29,20 +29,63 @@ function categoryKey(value: string) {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .trim()
+    .replace(/&/g, " e ")
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
     .replace(/\s+/g, " ")
+    .trim()
     .toLocaleLowerCase("pt-BR");
 }
+
+// Apelidos que já circularam em links/botões e precisam cair na categoria
+// canônica do banco — sem isso o filtro público retorna vazio.
+const CATEGORY_ALIASES: Record<string, string> = {
+  manutencao: "Manutenção de Computadores",
+  "manutencao de pc": "Manutenção de Computadores",
+  "manutencao de pcs": "Manutenção de Computadores",
+  "manutencao de computador": "Manutenção de Computadores",
+  informatica: "Manutenção de Computadores",
+  "informatica e ti": "Manutenção de Computadores",
+  "suporte tecnico": "Manutenção de Computadores",
+  "assistencia tecnica": "Manutenção de Computadores",
+  cartao: "Cartões",
+  "cartoes de visita": "Cartões",
+  "cartao de visita": "Cartões",
+  folhetos: "Panfletos",
+  "folhetos e panfletos": "Panfletos",
+  etiquetas: "Adesivos",
+  "adesivos e etiquetas": "Adesivos",
+  faixas: "Banners",
+  "banners e faixas": "Banners",
+  laminacao: "Laminação e Plastificação",
+  "copos termicos": "Copos Térmicos",
+};
 
 /** Canonicalize known categories while preserving custom category names. */
 export function normalizeStoreCategory(value: string) {
   const clean = value.trim().replace(/\s+/g, " ");
   const key = categoryKey(clean);
+  const alias = CATEGORY_ALIASES[key];
+  if (alias) return alias;
   const known = STORE_CATEGORIES.find(
     (category) =>
       category.slug !== "todos" &&
       (categoryKey(category.slug) === key || categoryKey(category.label) === key),
   );
   return known?.slug ?? clean;
+}
+
+/**
+ * Filtro da vitrine: compara categoria do produto e seleção já
+ * normalizadas (acento/caixa/apelido não podem esvaziar a lista).
+ */
+export function matchesStoreCategory(
+  productCategory: string | null | undefined,
+  selected: string | null | undefined,
+) {
+  const wanted = normalizeStoreCategory(selected ?? "todos");
+  if (!selected || categoryKey(wanted) === "todos") return true;
+  if (!productCategory) return false;
+  return normalizeStoreCategory(productCategory) === wanted;
 }
 
 export const WHATSAPP_NUMBER = "5511939222885";

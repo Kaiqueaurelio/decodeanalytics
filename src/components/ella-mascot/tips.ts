@@ -58,7 +58,7 @@ export const POPULAR_MASCOT_PRODUCTS: MascotProductCard[] = [
     category: "Canecas",
     badge: "Mais procurado",
     image: canecasImg,
-    to: "/produtos?categoria=Canecas",
+    to: "/produtos?cat=Canecas",
   },
   {
     id: "cartoes",
@@ -66,7 +66,7 @@ export const POPULAR_MASCOT_PRODUCTS: MascotProductCard[] = [
     category: "Cartões",
     badge: "Top vendas",
     image: cartoesImg,
-    to: "/produtos?categoria=Cart%C3%B5es",
+    to: "/produtos?cat=Cart%C3%B5es",
   },
   {
     id: "adesivos",
@@ -74,7 +74,7 @@ export const POPULAR_MASCOT_PRODUCTS: MascotProductCard[] = [
     category: "Adesivos",
     badge: "Em alta",
     image: adesivosImg,
-    to: "/produtos?categoria=Adesivos",
+    to: "/produtos?cat=Adesivos",
   },
   {
     id: "banners",
@@ -82,7 +82,7 @@ export const POPULAR_MASCOT_PRODUCTS: MascotProductCard[] = [
     category: "Banners",
     badge: "Destaque",
     image: bannersImg,
-    to: "/produtos?categoria=Banners",
+    to: "/produtos?cat=Banners",
   },
 ];
 

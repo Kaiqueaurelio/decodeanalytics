@@ -1,3 +1,4 @@
+import { waMeLink } from "@/lib/whatsapp";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useMemo } from "react";
@@ -609,7 +610,7 @@ function ClientsPage() {
                     </span>
                     {cleanPhone && (
                       <a
-                        href={`https://wa.me/55${cleanPhone.replace(/^55/, "")}`}
+                        href={waMeLink("", c.whatsapp)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-semibold text-[11px] hover:bg-emerald-500/20"
@@ -688,7 +689,7 @@ function ClientsPage() {
                           <span>{c.whatsapp}</span>
                           {cleanPhone && (
                             <a
-                              href={`https://wa.me/55${cleanPhone.replace(/^55/, "")}`}
+                              href={waMeLink("", c.whatsapp)}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="text-emerald-600 hover:text-emerald-700"

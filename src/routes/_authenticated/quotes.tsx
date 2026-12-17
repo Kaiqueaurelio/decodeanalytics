@@ -1,3 +1,4 @@
+import { waMeLink } from "@/lib/whatsapp";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -90,11 +91,7 @@ function QuotesPage() {
       ? ` Validade até ${new Date(`${q.validity_date}T12:00:00`).toLocaleDateString("pt-BR")}.`
       : "";
     const message = `Olá${q.clients?.name ? `, ${q.clients.name}` : ""}! Sobre o orçamento #${q.number} da Decode Analytics: ${items || q.description || "seu pedido"}. Total: ${brl(q.total)}.${validity} Para aprovar, responda esta mensagem. Como podemos ajudar?`;
-    window.open(
-      `https://wa.me/${phone}?text=${encodeURIComponent(message)}`,
-      "_blank",
-      "noopener,noreferrer",
-    );
+    window.open(waMeLink(message, q.clients?.whatsapp), "_blank", "noopener,noreferrer");
   }
 
   const filtered = (data ?? []).filter((q) => {

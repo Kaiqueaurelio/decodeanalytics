@@ -1,3 +1,4 @@
+import { waMeLink } from "@/lib/whatsapp";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useActionGuard } from "@/lib/use-action-guard";
@@ -242,7 +243,7 @@ export function SubscriptionsPage() {
     ];
 
     const message = messageLines.join("\n");
-    const waUrl = `https://wa.me/55${phone.replace(/^55/, "")}?text=${encodeURIComponent(message)}`;
+    const waUrl = waMeLink(message, c.clients?.whatsapp);
     window.open(waUrl, "_blank", "noopener,noreferrer");
     toast.success("Mensagem com dados de pagamento preparada para o WhatsApp!");
   }

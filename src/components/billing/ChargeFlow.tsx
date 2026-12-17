@@ -2,6 +2,7 @@
 // mesmo diálogo (Pix direto, SumUp Pix QR no app, SumUp cartão, Stripe),
 // sempre a partir de uma conta a receber rastreável. Baixa só com
 // pagamento confirmado pelo provedor (webhook/polling).
+import { waMeLink } from "@/lib/whatsapp";
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -371,11 +372,12 @@ export function ChargeFlowDialogs({
                 {generated.whatsapp && (
                   <Button asChild variant="outline" className="min-h-11 sm:col-span-2">
                     <a
-                      href={`https://wa.me/55${generated.whatsapp.replace(/\D/g, "").replace(/^55/, "")}?text=${encodeURIComponent(
+                      href={waMeLink(
                         generated.pixCopyPaste
                           ? `Olá${generated.clientName ? `, ${generated.clientName}` : ""}! Segue o Pix da Decode Analytics no valor de ${brl(generated.amount)}. Copia-e-cola: ${generated.pixCopyPaste}`
                           : `Olá${generated.clientName ? `, ${generated.clientName}` : ""}! Segue o link de pagamento da Decode Analytics (${generated.methodLabel}) no valor de ${brl(generated.amount)}: ${generated.url}`,
-                      )}`}
+                        generated.whatsapp,
+                      )}
                       target="_blank"
                       rel="noopener noreferrer"
                     >

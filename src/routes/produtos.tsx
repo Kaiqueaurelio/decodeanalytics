@@ -11,16 +11,22 @@ import {
   SectionHeader,
   type StoreProduct,
 } from "@/components/storefront/ProductCard";
-import { STORE_CATEGORIES } from "@/components/storefront/tokens";
+import {
+  STORE_CATEGORIES,
+  matchesStoreCategory,
+  normalizeStoreCategory,
+} from "@/components/storefront/tokens";
 import { resolveProductImage } from "@/components/storefront/productImages";
 import { isComputerService, isOfferedProduct } from "@/components/storefront/useStoreProducts";
 import { useDebounce } from "@/hooks/useDebounce";
 
-type Search = { cat?: string; q?: string };
+type Search = { cat?: string; categoria?: string; q?: string };
 
 export const Route = createFileRoute("/produtos")({
   validateSearch: (search: Record<string, unknown>): Search => ({
     cat: typeof search.cat === "string" ? search.cat : undefined,
+    // Links antigos (mascote/sugestão por aparelho) usam ?categoria=.
+    categoria: typeof search.categoria === "string" ? search.categoria : undefined,
     q: typeof search.q === "string" ? search.q : undefined,
   }),
   head: () => ({
@@ -41,7 +47,7 @@ function ProdutosPage() {
   const search = useSearch({ from: "/produtos" });
   const [text, setText] = useState(search.q ?? "");
   const debouncedText = useDebounce(text, 250);
-  const cat = search.cat ?? "todos";
+  const cat = normalizeStoreCategory(search.cat ?? search.categoria ?? "todos");
 
   const { data, isLoading } = useQuery({
     queryKey: ["store-catalog"],
@@ -70,7 +76,7 @@ function ProdutosPage() {
     const list = data ?? [];
     const term = debouncedText.trim().toLowerCase();
     return list.filter((p) => {
-      const catOk = cat === "todos" || p.category === cat;
+      const catOk = matchesStoreCategory(p.category, cat);
       const termOk =
         !term ||
         `${p.name} ${p.category ?? ""} ${p.short_description ?? ""}`.toLowerCase().includes(term);
@@ -83,7 +89,11 @@ function ProdutosPage() {
       <section className="mx-auto max-w-[1280px] px-4 py-8 sm:py-12">
         <SectionHeader
           kicker="Catálogo"
-          title={cat === "todos" ? "Todos os produtos" : cat}
+          title={
+            cat === "todos"
+              ? "Todos os produtos"
+              : (STORE_CATEGORIES.find((c) => c.slug === cat)?.label ?? cat)
+          }
           description="Personalize seu produto e receba o orçamento em minutos."
         />
 

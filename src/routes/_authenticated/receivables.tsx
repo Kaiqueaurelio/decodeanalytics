@@ -1,3 +1,4 @@
+import { waMeLink } from "@/lib/whatsapp";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
@@ -302,11 +303,7 @@ function Page() {
     ]
       .filter(Boolean)
       .join("\\n");
-    window.open(
-      `https://wa.me/55${phone.replace(/^55/, "")}?text=${encodeURIComponent(message)}`,
-      "_blank",
-      "noopener,noreferrer",
-    );
+    window.open(waMeLink(message, r.clients?.whatsapp), "_blank", "noopener,noreferrer");
   }
 
   const [chargeTarget, setChargeTarget] = useState<ChargeTarget | null>(null);

@@ -1,3 +1,4 @@
+import { waMeLink } from "@/lib/whatsapp";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -396,11 +397,7 @@ function ContractsPage() {
     if (["aprovado", "ativo"].includes(item.status)) {
       const msg = `Olá, ${item.clients?.name}! Segue o comprovante do seu contrato ativo #${item.number} (${item.title}):\n• Serviço: ${item.services?.name || "Serviço"}\n• Mensalidade: ${brl(item.amount)}/mês\n• Vencimento: todo dia ${item.due_day || 10}\n• Cláusula de Confidencialidade e Não Reutilização de Peças assegurada.\nDecode Analytics`;
       if (phone) {
-        window.open(
-          `https://wa.me/55${phone.replace(/^55/, "")}?text=${encodeURIComponent(msg)}`,
-          "_blank",
-          "noopener,noreferrer",
-        );
+        window.open(waMeLink(msg, item.clients?.whatsapp), "_blank", "noopener,noreferrer");
         toast.success("WhatsApp aberto para envio.");
       } else {
         await navigator.clipboard.writeText(msg);
@@ -434,7 +431,10 @@ function ContractsPage() {
       const phone = item.clients?.whatsapp?.replace(/\D/g, "");
       if (phone)
         window.open(
-          `https://wa.me/${phone}?text=${encodeURIComponent(`Olá, ${item.clients?.name ?? "cliente"}! Segue o contrato ${item.number} para análise e aprovação: ${link}`)}`,
+          waMeLink(
+            `Olá, ${item.clients?.name ?? "cliente"}! Segue o contrato ${item.number} para análise e aprovação: ${link}`,
+            item.clients?.whatsapp,
+          ),
           "_blank",
           "noopener,noreferrer",
         );

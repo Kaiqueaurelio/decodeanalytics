@@ -99,6 +99,7 @@ function Page() {
         });
         toast.success("Chave PIX salva");
         qc.invalidateQueries({ queryKey: ["company_settings"] });
+        qc.invalidateQueries({ queryKey: ["company_settings", "public"] });
         qc.invalidateQueries({ queryKey: ["company-settings-pix-billing"] });
       });
     } catch (err) {
@@ -180,6 +181,7 @@ function Page() {
         );
       }
       qc.invalidateQueries({ queryKey: ["company_settings"] });
+      qc.invalidateQueries({ queryKey: ["company_settings", "public"] });
       return failSave(
         "Dados salvos, mas a chave PIX NÃO foi gravada: a coluna pix_key ainda não existe no banco. Aplique a migration 20261107050000 (ou a mais recente de pix_key) no Supabase e salve novamente.",
       );
@@ -205,6 +207,7 @@ function Page() {
     });
     toast.success("Configurações salvas");
     qc.invalidateQueries({ queryKey: ["company_settings"] });
+    qc.invalidateQueries({ queryKey: ["company_settings", "public"] });
   }
 
   if (isLoading) {
@@ -333,8 +336,9 @@ function Page() {
               <span className="min-w-0 flex-1 text-sm">
                 <span className="font-medium">Exibir preços na landing page</span>
                 <span className="mt-0.5 block text-muted-foreground">
-                  Desmarque para ocultar todos os valores no site público. Os clientes verão “Sob
-                  consulta” e serão direcionados ao WhatsApp para orçamento.
+                  Marcado: a vitrine mostra o preço cadastrado de cada item (sem preço continua “Sob
+                  consulta”). Desmarcado: oculta todos os valores no site público. Vale ao clicar em
+                  Salvar Alterações.
                 </span>
               </span>
             </label>
