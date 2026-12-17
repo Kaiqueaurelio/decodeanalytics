@@ -41,17 +41,74 @@ function Page() {
     },
   });
   const [form, setForm] = useState<CompanySettingsForm>({});
+  const [saveStatus, setSaveStatus] = useState<{ ok: boolean; message: string } | null>(null);
   useEffect(() => {
     if (data) setForm({ ...data, document: data.document?.trim() || DEFAULT_DOCUMENT });
   }, [data]);
 
   async function save() {
-    await runGuarded("save-settings", saveInner);
+    setSaveStatus(null);
+    try {
+      await runGuarded("save-settings", saveInner);
+    } catch (err) {
+      // Nunca falhar em silêncio: erro inesperado aparece na tela e no toast.
+      const message =
+        err instanceof Error ? err.message : "Erro inesperado ao salvar as configurações.";
+      setSaveStatus({ ok: false, message: `Não foi possível salvar: ${message}` });
+      toast.error(`Não foi possível salvar: ${message}`);
+    }
+  }
+
+  async function savePixKey() {
+    setSaveStatus(null);
+    try {
+      await runGuarded("save-pix-key", async () => {
+        if (!form.id) {
+          return failSave("As configurações ainda não foram carregadas. Aguarde e tente de novo.");
+        }
+        const pixKey = form.pix_key?.trim() || null;
+        // Update isolado só da chave Pix: nenhum outro campo pode derrubar
+        // este salvamento, e a linha retornada confirma a gravação.
+        const { data: rows, error } = await supabase
+          .from("company_settings")
+          .update({ pix_key: pixKey } as never)
+          .eq("id", form.id)
+          .select("id, pix_key");
+        if (error) return failSave(`A chave PIX não foi salva: ${error.message}`);
+        if (!rows?.length) {
+          return failSave(
+            "A chave PIX não foi salva: nenhuma configuração foi atualizada (sem permissão ou registro não encontrado).",
+          );
+        }
+        const saved = (rows[0] as { pix_key?: string | null }).pix_key?.trim() || null;
+        if (saved !== pixKey) {
+          return failSave("A chave PIX não foi confirmada no banco. Confira e salve novamente.");
+        }
+        setSaveStatus({
+          ok: true,
+          message: pixKey
+            ? "Chave PIX gravada e confirmada no banco."
+            : "Chave PIX removida das configurações.",
+        });
+        toast.success("Chave PIX salva");
+        qc.invalidateQueries({ queryKey: ["company_settings"] });
+        qc.invalidateQueries({ queryKey: ["company-settings-pix-billing"] });
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Erro inesperado ao salvar a chave PIX.";
+      setSaveStatus({ ok: false, message: `A chave PIX não foi salva: ${message}` });
+      toast.error(`A chave PIX não foi salva: ${message}`);
+    }
+  }
+
+  function failSave(message: string) {
+    setSaveStatus({ ok: false, message });
+    return toast.error(message);
   }
 
   async function saveInner() {
     if (!form.id) {
-      return toast.error("As configurações ainda não foram carregadas. Aguarde e tente de novo.");
+      return failSave("As configurações ainda não foram carregadas. Aguarde e tente de novo.");
     }
     const pixKey = form.pix_key?.trim() || null;
     const values: Record<string, unknown> = {
@@ -109,30 +166,36 @@ function Page() {
       // foi gravada — nunca anuncia sucesso completo.
       const { pix_key: _pixKey, ...withoutPix } = values;
       result = await runUpdate(withoutPix, "id");
-      if (result.error) return toast.error(result.error.message);
+      if (result.error) return failSave(result.error.message);
       if (!result.data?.length) {
-        return toast.error(
+        return failSave(
           "Nada foi salvo: nenhuma configuração foi atualizada (sem permissão ou registro não encontrado).",
         );
       }
       qc.invalidateQueries({ queryKey: ["company_settings"] });
-      return toast.error(
+      return failSave(
         "Dados salvos, mas a chave PIX NÃO foi gravada: a coluna pix_key ainda não existe no banco. Aplique a migration 20261107050000 (ou a mais recente de pix_key) no Supabase e salve novamente.",
       );
     }
 
-    if (result.error) return toast.error(result.error.message);
+    if (result.error) return failSave(result.error.message);
     if (!result.data?.length) {
-      return toast.error(
+      return failSave(
         "Nada foi salvo: nenhuma configuração foi atualizada (sem permissão ou registro não encontrado).",
       );
     }
     const savedPixKey = result.data[0].pix_key?.trim() || null;
     if (savedPixKey !== pixKey) {
-      return toast.error(
+      return failSave(
         "A chave PIX não foi confirmada no banco. Confira a chave e salve novamente.",
       );
     }
+    setSaveStatus({
+      ok: true,
+      message: pixKey
+        ? "Configurações salvas. Chave PIX gravada e confirmada no banco."
+        : "Configurações salvas.",
+    });
     toast.success("Configurações salvas");
     qc.invalidateQueries({ queryKey: ["company_settings"] });
   }
@@ -233,8 +296,23 @@ function Page() {
               placeholder="Informe a chave PIX usada para receber pagamentos"
             />
             <p className="mt-1 text-xs text-muted-foreground">
-              Esta chave será incluída nas mensagens de cobrança via WhatsApp.
+              Esta chave será incluída nas mensagens de cobrança via WhatsApp e no Pix direto.
             </p>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={savePixKey}
+              disabled={isBusy("save-pix-key")}
+              className="mt-2 h-11 px-5"
+            >
+              {isBusy("save-pix-key") ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Salvando chave PIX...
+                </>
+              ) : (
+                "Salvar chave PIX"
+              )}
+            </Button>
           </div>
           <div className="md:col-span-2">
             <Label>Preços na loja online</Label>
@@ -383,6 +461,18 @@ function Page() {
           </Card>
         </div>
 
+        {saveStatus && (
+          <p
+            role="status"
+            className={
+              saveStatus.ok
+                ? "rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm"
+                : "rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-sm"
+            }
+          >
+            {saveStatus.message}
+          </p>
+        )}
         <Button
           onClick={save}
           disabled={isBusy("save-settings")}
