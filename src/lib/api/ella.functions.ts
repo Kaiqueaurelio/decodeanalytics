@@ -1613,25 +1613,31 @@ export const ellaChat = createServerFn({ method: "POST" })
         }),
     ) as typeof rawTools;
 
-    const runModel = (m: typeof model) =>
+    const runModel = (m: typeof model, useTools: boolean) =>
       generateText({
         model: m,
         system: `${ADMIN_SYSTEM_PROMPT}\n\nData/hora atual (America/Sao_Paulo): ${today}${kbBlock}`,
         messages: [...history, userMessage],
-        tools,
-        stopWhen: stepCountIs(12),
+        ...(useTools ? { tools, stopWhen: stepCountIs(12) } : {}),
         maxOutputTokens: 1200,
+        maxRetries: 0,
         abortSignal: AbortSignal.timeout(45_000),
       });
     try {
       let result;
       try {
-        result = await runModel(model);
+        result = await runModel(model, true);
+        if (!result.text?.trim() && !(result.steps ?? []).some((st) => st.toolCalls?.length)) {
+          throw new Error("Modelo principal retornou resposta vazia.");
+        }
       } catch (primaryError) {
+        // Reserva provada sem tools: pergunta geral não pode cair no modo
+        // básico só porque o caminho com ferramentas falhou.
         const fallbackModel = resolveNvidiaFallbackModel();
-        if (!fallbackModel || fallbackModel.modelName === ai.modelName) throw primaryError;
-        console.error("ellaChat primary model failed, retrying fallback:", traceId);
-        result = await runModel(fallbackModel.model);
+        if (!fallbackModel) throw primaryError;
+        console.error("ellaChat primary model failed, retrying fallback sem tools:", traceId);
+        result = await runModel(fallbackModel.model, false);
+        if (!result.text?.trim()) throw primaryError;
       }
 
       const toolActivity: ToolActivity[] = [];

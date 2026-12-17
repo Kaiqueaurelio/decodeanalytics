@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { generateText, tool, stepCountIs } from "ai";
 import { z } from "zod";
-import { resolveNvidiaModel } from "@/lib/ai-gateway.server";
+import { resolveNvidiaFallbackModel, resolveNvidiaModel } from "@/lib/ai-gateway.server";
 import type { Database } from "@/integrations/supabase/types";
 import { getRequestIP } from "@tanstack/react-start/server";
 import { PUBLIC_SYSTEM_PROMPT } from "./ella.helpers.server";
@@ -210,18 +210,32 @@ export const ellaPublicChat = createServerFn({ method: "POST" })
       }));
 
     try {
-      const result = await generateText({
-        model,
-        system: `${PUBLIC_SYSTEM_PROMPT}${kbBlock}`,
-        messages: [...history, { role: "user", content: data.message }],
-        tools,
-        maxOutputTokens: 700,
-        maxRetries: 0,
-        // Sem timeout, modelo lento estoura o limite da função e o visitante
-        // fica sem resposta; abortando, o fallback de catálogo responde.
-        abortSignal: AbortSignal.timeout(25_000),
-        stopWhen: stepCountIs(4),
-      });
+      let result;
+      try {
+        result = await generateText({
+          model,
+          system: `${PUBLIC_SYSTEM_PROMPT}${kbBlock}`,
+          messages: [...history, { role: "user", content: data.message }],
+          tools,
+          maxOutputTokens: 700,
+          maxRetries: 0,
+          abortSignal: AbortSignal.timeout(25_000),
+          stopWhen: stepCountIs(4),
+        });
+        if (!result.text?.trim()) throw new Error("Modelo principal retornou vazio.");
+      } catch (primaryError) {
+        const fb = resolveNvidiaFallbackModel();
+        if (!fb) throw primaryError;
+        result = await generateText({
+          model: fb.model,
+          system: `${PUBLIC_SYSTEM_PROMPT}${kbBlock}`,
+          messages: [...history, { role: "user", content: data.message }],
+          maxOutputTokens: 700,
+          maxRetries: 0,
+          abortSignal: AbortSignal.timeout(25_000),
+        });
+        if (!result.text?.trim()) throw primaryError;
+      }
       await logAiEvent({
         provider: providerName,
         model: providerModel,

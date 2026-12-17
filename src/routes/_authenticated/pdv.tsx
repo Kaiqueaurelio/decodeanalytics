@@ -2014,7 +2014,7 @@ function PDVPage() {
           </Button>
         </div>
       )}
-      <div className="grid gap-6 lg:grid-cols-[1fr_400px]">
+      <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
         {/* Lado Esquerdo: Navegação e Produtos */}
         <section className="min-w-0 space-y-6">
           <div className="space-y-4">
@@ -2267,7 +2267,7 @@ function PDVPage() {
         </section>
 
         {/* Carrinho / Receipt Sidebar */}
-        <aside className="relative" data-ella-avoid>
+        <aside className="relative min-w-0 max-w-full" data-ella-avoid>
           <div className="sticky top-6 flex max-h-[calc(100dvh-3rem)] flex-col gap-4 overflow-y-auto pr-1">
             <div className="overflow-hidden rounded-[2rem] border-2 border-[#080c16] bg-[#080c16] p-1 shadow-2xl">
               <div className="rounded-[1.8rem] bg-white p-6 shadow-inner">
@@ -2363,7 +2363,7 @@ function PDVPage() {
                               </span>
                             </button>
                             <button
-                              className="min-h-11 rounded-lg px-2 text-[11px] font-black uppercase text-rose-500 transition-opacity hover:bg-rose-50 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300"
+                              className="min-h-11 shrink-0 whitespace-nowrap rounded-lg px-2 text-[11px] font-black uppercase text-rose-500 transition-opacity hover:bg-rose-50 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300"
                               onClick={() => changeQty(item.id, -999)}
                             >
                               Remover
@@ -2475,11 +2475,11 @@ function PDVPage() {
                   </Button>
                 </div>
 
-                <div className="mt-3 grid grid-cols-2 gap-2">
+                <div className="mt-3 grid grid-cols-1 gap-2 min-[420px]:grid-cols-2">
                   <Button
                     variant="outline"
                     disabled={!cart.length || !!selectedOrderId}
-                    className="h-11 rounded-2xl font-black"
+                    className="h-11 min-w-0 whitespace-normal rounded-2xl px-2 font-black"
                     onClick={() => setShowQuote(true)}
                   >
                     <FileText className="mr-1.5 h-4 w-4" /> Orçamento
@@ -2487,7 +2487,7 @@ function PDVPage() {
                   <Button
                     variant="outline"
                     disabled={!lastQuote || !!convertingQuoteId || !cashSessionOpenToday}
-                    className="h-11 rounded-2xl font-black"
+                    className="h-11 min-w-0 whitespace-normal rounded-2xl px-2 font-black"
                     onClick={() => {
                       if (!lastQuote) return;
                       setConvertingQuoteId(lastQuote.id);

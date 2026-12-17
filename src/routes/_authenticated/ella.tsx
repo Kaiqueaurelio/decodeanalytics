@@ -812,7 +812,7 @@ function EllaPage() {
             ))}
           </div>
         )}
-        <div className="grid grid-cols-[auto_auto_auto_minmax(0,1fr)_auto] items-end gap-2">
+        <div className="flex flex-wrap items-end gap-2">
           <input
             ref={fileInputRef}
             type="file"
@@ -880,7 +880,7 @@ function EllaPage() {
             }
             rows={1}
             disabled={loading}
-            className="min-h-[44px] max-h-40 resize-none"
+            className="order-first min-h-[44px] max-h-40 w-full min-w-0 flex-1 resize-none basis-full text-base sm:order-none sm:basis-auto"
           />
           <Button
             type="submit"

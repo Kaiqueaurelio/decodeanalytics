@@ -2,11 +2,16 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 
 // Regra do Kaique: IA do site só NVIDIA, com a chave separada deste app
 // (NVIDIA_API_KEY nas envs do servidor). Sem provedor reserva.
-// mistral-large-4-1t-a52b chegou ao fim de vida em 15/12/2026 (410 Gone
-// nos logs de produção); llama-3.1-8b-instruct é rápido e suporta tools.
-export const NVIDIA_DEFAULT_MODEL = "meta/llama-3.1-8b-instruct";
-export const NVIDIA_FALLBACK_MODEL = "meta/llama-3.1-8b-instruct";
-const NVIDIA_EOL_MODELS = new Set(["mistralai/mistral-large-4-1t-a52b"]);
+// mistral-large-4-1t-a52b (EOL 15/12/2026) e llama-3.1-8b-instruct
+// (EOL 26/08/2026) retornam 410 Gone em produção. Modelos abaixo foram
+// provados com a chave deste app em 17/12/2026: qwen respondeu "Brasília"
+// em ~1s com e sem tools; minimax também respondeu (reserva).
+export const NVIDIA_DEFAULT_MODEL = "qwen/qwen4-35b-a3b";
+export const NVIDIA_FALLBACK_MODEL = "minimaxai/minimax-m3.1-flash";
+const NVIDIA_EOL_MODELS = new Set([
+  "mistralai/mistral-large-4-1t-a52b",
+  "meta/llama-3.1-8b-instruct",
+]);
 export const NVIDIA_DEFAULT_BASE_URL = "https://integrate.api.nvidia.com/v1";
 
 export function createNvidiaProvider(
