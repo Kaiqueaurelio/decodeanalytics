@@ -28,6 +28,7 @@ import {
   SUMUP_SETUP_STEPS,
 } from "@/lib/sumup";
 import { STRIPE_NOT_CONFIGURED, STRIPE_SETUP_STEPS } from "@/lib/stripe";
+import { buildPixCopyPaste } from "@/lib/pix-brcode";
 import {
   CHARGE_OPTIONS,
   loadLastChargeMethod,
@@ -52,6 +53,8 @@ type GeneratedCharge = {
   url?: string;
   pixCopyPaste?: string;
   pixValidUntil?: string | null;
+  // Pix direto: sem provedor confirmando, a baixa é manual.
+  manualSettle?: boolean;
   whatsapp: string | null;
 };
 
@@ -75,12 +78,12 @@ export function ChargeFlowDialogs({
     queryFn: async () => {
       const { data, error } = await supabase
         .from("company_settings")
-        .select("pix_key,whatsapp")
+        .select("name,pix_key,whatsapp")
         .order("updated_at", { ascending: false })
         .limit(1)
         .maybeSingle();
       if (error) throw error;
-      return data as unknown as { pix_key: string | null } | null;
+      return data as unknown as { name: string | null; pix_key: string | null } | null;
     },
   });
   const pixKey = company?.pix_key?.trim() || null;
@@ -134,12 +137,30 @@ export function ChargeFlowDialogs({
         toast.error("Chave Pix não configurada em Configurações.");
         return;
       }
-      const text = `Decode Analytics\nValor: ${brl(target.amount)}\nChave Pix: ${pixKey}`;
-      await navigator.clipboard?.writeText(text).catch(() => undefined);
-      toast.success(
-        "Cobrança Pix copiada. Envie ao cliente e dê baixa ao confirmar o recebimento.",
-      );
-      onClose();
+      // Pix direto também mostra QR + copia-e-cola (BR Code gerado da
+      // chave), igual ao SumUp Pix; copiar é só bônus.
+      try {
+        const pixCopyPaste = buildPixCopyPaste({
+          pixKey,
+          amount: target.amount,
+          merchantName: company?.name?.trim() || "Decode Analytics",
+          merchantCity: "Carapicuiba",
+          txid: target.orderNumber
+            ? `DECODE${target.orderNumber}`
+            : `DECODE${target.receivableId.replace(/-/g, "").slice(0, 12)}`,
+        });
+        await showGenerated({
+          methodLabel: "Pix direto",
+          amount: target.amount,
+          clientName: target.clientName,
+          orderNumber: target.orderNumber,
+          pixCopyPaste,
+          manualSettle: true,
+          whatsapp: target.whatsapp,
+        });
+      } catch {
+        toast.error("Não foi possível gerar o QR Pix. Confira a chave em Configurações.");
+      }
       return;
     }
     if (method !== "stripe" && target.amount < SUMUP_MIN_AMOUNT) {
@@ -364,9 +385,11 @@ export function ChargeFlowDialogs({
                 )}
               </div>
               <p className="text-xs text-muted-foreground">
-                {generated.pixCopyPaste
-                  ? "Aguardando o pagamento: a baixa no caixa acontece sozinha quando o Pix confirmar."
-                  : "A baixa no caixa acontece sozinha quando o pagamento for confirmado."}
+                {generated.manualSettle
+                  ? "Pix direto, sem taxa: confirme o recebimento na sua conta e dê baixa manual nesta cobrança."
+                  : generated.pixCopyPaste
+                    ? "Aguardando o pagamento: a baixa no caixa acontece sozinha quando o Pix confirmar."
+                    : "A baixa no caixa acontece sozinha quando o pagamento for confirmado."}
               </p>
             </div>
           )}
