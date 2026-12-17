@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { brl, fmtDate } from "@/lib/format";
 import { SUMUP_NOT_CONFIGURED, SUMUP_SETUP_STEPS } from "@/lib/sumup";
+import { STRIPE_NOT_CONFIGURED, STRIPE_SETUP_STEPS } from "@/lib/stripe";
 import { errorMessage } from "@/lib/utils";
 import type { Tables } from "@/integrations/supabase/types";
 import type { PostgrestError } from "@supabase/supabase-js";
@@ -268,6 +269,37 @@ function Page() {
 
   const [sumupBusy, setSumupBusy] = useState<string | null>(null);
   const [sumupSetupOpen, setSumupSetupOpen] = useState(false);
+  const [stripeBusy, setStripeBusy] = useState<string | null>(null);
+  const [stripeSetupOpen, setStripeSetupOpen] = useState(false);
+
+  async function chargeByStripe(r: ReceivableRow) {
+    if (stripeBusy) return;
+    setStripeBusy(r.id);
+    try {
+      const { data, error } = await supabase.functions.invoke("stripe-checkout", {
+        body: { receivableId: r.id },
+      });
+      const payload = (data ?? {}) as {
+        code?: string;
+        error?: string;
+        paymentUrl?: string;
+        sessionId?: string;
+      };
+      if (payload.code === STRIPE_NOT_CONFIGURED) {
+        setStripeSetupOpen(true);
+        return;
+      }
+      if (error || payload.error || !payload.paymentUrl) {
+        toast.error(payload.error || "Não foi possível criar a cobrança Stripe.");
+        return;
+      }
+      await navigator.clipboard?.writeText(payload.paymentUrl).catch(() => undefined);
+      toast.success("Link de pagamento Stripe criado e copiado. Envie ao cliente.");
+      window.open(payload.paymentUrl, "_blank", "noopener,noreferrer");
+    } finally {
+      setStripeBusy(null);
+    }
+  }
 
   async function chargeBySumUp(r: ReceivableRow) {
     if (sumupBusy) return;
@@ -607,6 +639,19 @@ function Page() {
                       {b !== "paid" && (
                         <Button
                           size="sm"
+                          variant="outline"
+                          className="w-full mt-3"
+                          disabled={stripeBusy === r.id}
+                          onClick={() => chargeByStripe(r)}
+                        >
+                          {stripeBusy === r.id
+                            ? "Gerando cobrança…"
+                            : "Cobrar via Stripe (Pix/cartão)"}
+                        </Button>
+                      )}
+                      {b !== "paid" && (
+                        <Button
+                          size="sm"
                           className="w-full mt-3 bg-emerald-600 hover:bg-emerald-700 text-white font-medium"
                           onClick={() => markPaid(r)}
                         >
@@ -646,6 +691,26 @@ function Page() {
           </ol>
           <DialogFooter>
             <Button onClick={() => setSumupSetupOpen(false)}>Entendi</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={stripeSetupOpen} onOpenChange={setStripeSetupOpen}>
+        <DialogContent className="w-[calc(100%-1rem)] max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Ligar a Stripe (uma vez só)</DialogTitle>
+            <DialogDescription>
+              As chaves ficam só no servidor, nunca no site nem no chat. Sem elas, o resto continua
+              funcionando normalmente.
+            </DialogDescription>
+          </DialogHeader>
+          <ol className="list-decimal space-y-2 pl-5 text-sm">
+            {STRIPE_SETUP_STEPS.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+          <DialogFooter>
+            <Button onClick={() => setStripeSetupOpen(false)}>Entendi</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
