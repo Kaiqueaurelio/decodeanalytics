@@ -549,7 +549,7 @@ function EllaPage() {
   };
 
   return (
-    <div className="flex flex-col h-[calc(100dvh-4rem)] sm:h-[calc(100dvh-5rem)] max-w-3xl mx-auto w-full px-3 sm:px-6 py-3 sm:py-6">
+    <div className="flex flex-col h-[calc(100dvh-10.5rem)] sm:h-[calc(100dvh-10.5rem)] lg:h-[calc(100dvh-7.5rem)] max-w-3xl mx-auto w-full px-3 sm:px-6 py-3 sm:py-6">
       <header className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-b pb-3 sm:pb-4">
         <EllaAvatar
           size={48}

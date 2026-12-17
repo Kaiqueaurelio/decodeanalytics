@@ -12,7 +12,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json, TablesUpdate } from "@/integrations/supabase/types";
 import { isRecord } from "@/lib/utils";
 import { z } from "zod";
-import { resolveNvidiaModel } from "@/lib/ai-gateway.server";
+import { resolveNvidiaFallbackModel, resolveNvidiaModel } from "@/lib/ai-gateway.server";
 import {
   ADMIN_SYSTEM_PROMPT,
   STATUS_ENUM,
@@ -1613,14 +1613,26 @@ export const ellaChat = createServerFn({ method: "POST" })
         }),
     ) as typeof rawTools;
 
-    try {
-      const result = await generateText({
-        model,
+    const runModel = (m: typeof model) =>
+      generateText({
+        model: m,
         system: `${ADMIN_SYSTEM_PROMPT}\n\nData/hora atual (America/Sao_Paulo): ${today}${kbBlock}`,
         messages: [...history, userMessage],
         tools,
-        stopWhen: stepCountIs(50),
+        stopWhen: stepCountIs(12),
+        maxOutputTokens: 1200,
+        abortSignal: AbortSignal.timeout(45_000),
       });
+    try {
+      let result;
+      try {
+        result = await runModel(model);
+      } catch (primaryError) {
+        const fallbackModel = resolveNvidiaFallbackModel();
+        if (!fallbackModel || fallbackModel.modelName === ai.modelName) throw primaryError;
+        console.error("ellaChat primary model failed, retrying fallback:", traceId);
+        result = await runModel(fallbackModel.model);
+      }
 
       const toolActivity: ToolActivity[] = [];
       for (const step of result.steps ?? []) {

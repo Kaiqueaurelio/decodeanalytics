@@ -63,7 +63,7 @@ function CartPage() {
 
   return (
     <StoreShell>
-      <section className="mx-auto max-w-[1280px] px-3 sm:px-4 py-6 sm:py-12 pb-32 lg:pb-12">
+      <section className="mx-auto max-w-[1280px] px-3 sm:px-4 py-6 sm:py-12 pb-44 md:pb-32 lg:pb-12">
         <h1 className="text-2xl font-extrabold text-[var(--store-primary)] sm:text-3xl">
           Carrinho
         </h1>
@@ -71,8 +71,8 @@ function CartPage() {
           {count} {count === 1 ? "item" : "itens"}
         </p>
 
-        <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_380px]">
-          <div className="space-y-3">
+        <div className="mt-6 grid min-w-0 grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_380px]">
+          <div className="min-w-0 space-y-3">
             {items.map(
               (item: {
                 id: string;
@@ -84,9 +84,9 @@ function CartPage() {
               }) => (
                 <div
                   key={item.id}
-                  className="flex items-center gap-4 rounded-[var(--store-radius-lg)] border border-[var(--store-border)] bg-white p-4 shadow-[var(--store-shadow-sm)]"
+                  className="flex min-w-0 flex-wrap items-center gap-3 rounded-[var(--store-radius-lg)] border border-[var(--store-border)] bg-white p-3 shadow-[var(--store-shadow-sm)] sm:flex-nowrap sm:gap-4 sm:p-4"
                 >
-                  <div className="grid h-16 w-16 shrink-0 place-items-center rounded-[var(--store-radius-md)] bg-[var(--store-surface-soft)] text-2xl">
+                  <div className="grid h-14 w-14 shrink-0 sm:h-16 sm:w-16 place-items-center rounded-[var(--store-radius-md)] bg-[var(--store-surface-soft)] text-2xl">
                     <SmartImage
                       src={item.image_url}
                       fallbackSrc={resolveProductFallbackImage(item.category)}
@@ -94,7 +94,7 @@ function CartPage() {
                       className="h-full w-full rounded-[var(--store-radius-md)]"
                     />
                   </div>
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 basis-40">
                     <p className="truncate text-sm font-bold text-[var(--store-text)]">
                       {item.name}
                     </p>
@@ -150,7 +150,7 @@ function CartPage() {
             </div>
           </div>
 
-          <aside className="space-y-4" id="checkout">
+          <aside className="min-w-0 space-y-4" id="checkout">
             <CheckoutPanel items={items} whatsappMessage={message} />
             <Link
               to="/produtos"
@@ -164,11 +164,11 @@ function CartPage() {
 
       {/* Barra fixa de checkout no mobile/tablet */}
       <div
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--store-border)] bg-white/95 backdrop-blur lg:hidden"
+        className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-40 border-t border-[var(--store-border)] bg-white/95 backdrop-blur md:bottom-0 lg:hidden"
         style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 0.5rem)" }}
       >
         <div className="mx-auto flex max-w-[1280px] items-center gap-3 px-3 py-3 sm:px-4">
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 basis-40">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--store-text-muted)]">
               Total ({count} {count === 1 ? "item" : "itens"})
             </p>

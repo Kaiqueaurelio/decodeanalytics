@@ -112,9 +112,9 @@ export function CheckoutPanel({
   }
 
   const inputCls =
-    "min-h-11 w-full rounded-xl border border-[var(--store-border)] bg-white px-3 text-sm text-[var(--store-text)] outline-none focus:border-[var(--store-primary-light)]";
+    "box-border min-h-11 w-full min-w-0 max-w-full rounded-xl border border-[var(--store-border)] bg-white px-3 text-sm text-[var(--store-text)] outline-none focus:border-[var(--store-primary-light)]";
   return (
-    <div className="rounded-[var(--store-radius-xl)] border border-[var(--store-border)] bg-white p-5 shadow-[var(--store-shadow-sm)] sm:p-6">
+    <div className="min-w-0 max-w-full rounded-[var(--store-radius-xl)] border border-[var(--store-border)] bg-white p-5 shadow-[var(--store-shadow-sm)] sm:p-6">
       <h2 className="text-lg font-extrabold text-[var(--store-primary)]">Finalizar na loja</h2>
       <p className="mt-1 text-xs text-[var(--store-text-muted)]">
         Pague aqui mesmo com Pix ou cartão. Entrega e arte combinamos depois do pedido.
@@ -151,7 +151,7 @@ export function CheckoutPanel({
             rows={2}
             className={`${inputCls} py-2`}
           />
-          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Forma de pagamento">
+          <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2" role="radiogroup" aria-label="Forma de pagamento">
             {METHODS.map((m) => (
               <button
                 key={m.id}
