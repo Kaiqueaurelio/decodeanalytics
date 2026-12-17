@@ -32,6 +32,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { brl, fmtDate, parseMoneyBR } from "@/lib/format";
 import { fetchBillingCharge } from "@/lib/sumup";
 import { ChargeFlowDialogs, type ChargeTarget } from "@/components/billing/ChargeFlow";
@@ -84,6 +94,9 @@ function Page() {
   const [qrRow, setQrRow] = useState<PaymentRow | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [checking, setChecking] = useState<string | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<PaymentRow | null>(null);
+  const [settleTarget, setSettleTarget] = useState<PaymentRow | null>(null);
+  const [busyAction, setBusyAction] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({ amount: "", description: "", clientName: "", whatsapp: "" });
@@ -254,40 +267,75 @@ function Page() {
     }
   }
 
-  async function cancelCharge(r: PaymentRow) {
+  // Cancelar: diálogo próprio (confirm() nativo falha em alguns
+  // navegadores/webviews). Tenta desativar no provedor sem bloquear o
+  // cancelamento local.
+  async function doCancelCharge(r: PaymentRow) {
     if (r.status === "pago") return toast.error("Cobrança paga não pode ser cancelada.");
-    if (
-      !confirm(
-        `Cancelar a cobrança de ${brl(r.amount)}${r.clients?.name ? ` de ${r.clients.name}` : ""}?`,
-      )
-    )
-      return;
-    const { error } = await supabase
-      .from("receivables")
-      .update({ status: "cancelado", cancelled_at: new Date().toISOString() } as never)
-      .eq("id", r.id)
-      .neq("status", "pago");
-    if (error) return toast.error(error.message);
-    toast.success("Cobrança cancelada.");
-    qc.invalidateQueries({ queryKey: ["pagamentos"] });
-    qc.invalidateQueries({ queryKey: ["receivables"] });
+    setBusyAction(true);
+    try {
+      let providerNote = "";
+      if (r.charge_checkout_id && r.charge_provider) {
+        try {
+          const {
+            data: { session },
+          } = await supabase.auth.getSession();
+          if (session?.access_token) {
+            const isStripe = r.charge_provider === "stripe";
+            const { ok } = await fetchBillingCharge(
+              isStripe ? "/api/billing/stripe-checkout" : "/api/billing/sumup-checkout",
+              isStripe
+                ? { action: "cancel", sessionId: r.charge_checkout_id }
+                : { action: "cancel", checkoutId: r.charge_checkout_id },
+              session.access_token,
+            );
+            providerNote = ok
+              ? " Link/QR desativado no provedor."
+              : " Não consegui desativar no provedor; o link pode seguir válido até expirar.";
+          }
+        } catch {
+          providerNote =
+            " Não consegui desativar no provedor; o link pode seguir válido até expirar.";
+        }
+      }
+      const { data: updated, error } = await supabase
+        .from("receivables")
+        .update({ status: "cancelado", cancelled_at: new Date().toISOString() } as never)
+        .eq("id", r.id)
+        .neq("status", "pago")
+        .select("id");
+      if (error) return toast.error(error.message);
+      if (!updated?.length)
+        return toast.error("Nada foi cancelado: a cobrança pode já estar paga ou cancelada.");
+      toast.success(`Cobrança cancelada.${providerNote}`);
+      setCancelTarget(null);
+      qc.invalidateQueries({ queryKey: ["pagamentos"] });
+      qc.invalidateQueries({ queryKey: ["receivables"] });
+    } finally {
+      setBusyAction(false);
+    }
   }
 
-  async function manualSettle(r: PaymentRow) {
-    if (!confirm(`Confirmar recebimento de ${brl(r.amount)} e lançar baixa no caixa?`)) return;
-    const rpc = supabase.rpc as unknown as (
-      fn: string,
-      args: Record<string, unknown>,
-    ) => Promise<{ error: { message: string } | null }>;
-    const { error } = await rpc("settle_receivable_and_cash", {
-      p_receivable_id: r.id,
-      p_payment_method: r.charge_provider ?? r.payment_method ?? "pix",
-    });
-    if (error) return toast.error(error.message);
-    toast.success("Recebimento confirmado e baixado no caixa.");
-    qc.invalidateQueries({ queryKey: ["pagamentos"] });
-    qc.invalidateQueries({ queryKey: ["receivables"] });
-    qc.invalidateQueries({ queryKey: ["cash"] });
+  async function doManualSettle(r: PaymentRow) {
+    setBusyAction(true);
+    try {
+      const rpc = supabase.rpc as unknown as (
+        fn: string,
+        args: Record<string, unknown>,
+      ) => Promise<{ error: { message: string } | null }>;
+      const { error } = await rpc("settle_receivable_and_cash", {
+        p_receivable_id: r.id,
+        p_payment_method: r.charge_provider ?? r.payment_method ?? "pix",
+      });
+      if (error) return toast.error(error.message);
+      toast.success("Recebimento confirmado e baixado no caixa.");
+      setSettleTarget(null);
+      qc.invalidateQueries({ queryKey: ["pagamentos"] });
+      qc.invalidateQueries({ queryKey: ["receivables"] });
+      qc.invalidateQueries({ queryKey: ["cash"] });
+    } finally {
+      setBusyAction(false);
+    }
   }
 
   return (
@@ -436,7 +484,7 @@ function Page() {
                       size="sm"
                       variant="outline"
                       className="min-h-11"
-                      onClick={() => void manualSettle(r)}
+                      onClick={() => setSettleTarget(r)}
                     >
                       <Check className="mr-1.5 h-4 w-4" /> Baixa manual
                     </Button>
@@ -446,7 +494,7 @@ function Page() {
                       size="sm"
                       variant="ghost"
                       className="min-h-11 text-red-600"
-                      onClick={() => void cancelCharge(r)}
+                      onClick={() => setCancelTarget(r)}
                     >
                       <Ban className="mr-1.5 h-4 w-4" /> Cancelar
                     </Button>
@@ -556,6 +604,68 @@ function Page() {
           )}
         </DialogContent>
       </Dialog>
+
+      <AlertDialog
+        open={Boolean(cancelTarget)}
+        onOpenChange={(open) => !open && !busyAction && setCancelTarget(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Cancelar cobrança?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {cancelTarget
+                ? `${brl(cancelTarget.amount)}${cancelTarget.clients?.name ? ` · ${cancelTarget.clients.name}` : ""}${cancelTarget.notes ? ` · ${cancelTarget.notes}` : ""}. A cobrança sai dos pendentes e tentamos desativar o link/QR no provedor.`
+                : ""}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="min-h-11" disabled={busyAction}>
+              Voltar
+            </AlertDialogCancel>
+            <AlertDialogAction
+              className="min-h-11 bg-red-600 hover:bg-red-700"
+              disabled={busyAction}
+              onClick={(e) => {
+                e.preventDefault();
+                if (cancelTarget) void doCancelCharge(cancelTarget);
+              }}
+            >
+              {busyAction ? "Cancelando…" : "Cancelar cobrança"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={Boolean(settleTarget)}
+        onOpenChange={(open) => !open && !busyAction && setSettleTarget(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Confirmar recebimento?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {settleTarget
+                ? `${brl(settleTarget.amount)}${settleTarget.clients?.name ? ` · ${settleTarget.clients.name}` : ""}. A baixa entra no caixa agora.`
+                : ""}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="min-h-11" disabled={busyAction}>
+              Voltar
+            </AlertDialogCancel>
+            <AlertDialogAction
+              className="min-h-11"
+              disabled={busyAction}
+              onClick={(e) => {
+                e.preventDefault();
+                if (settleTarget) void doManualSettle(settleTarget);
+              }}
+            >
+              {busyAction ? "Baixando…" : "Confirmar e baixar"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <ChargeFlowDialogs target={chargeTarget} onClose={() => setChargeTarget(null)} />
     </div>

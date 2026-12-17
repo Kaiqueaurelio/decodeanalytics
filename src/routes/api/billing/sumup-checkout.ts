@@ -86,6 +86,28 @@ export const Route = createFileRoute("/api/billing/sumup-checkout")({
           return billingJson({ status: checkout.status, paid, settled });
         }
 
+        // Cancelar: desativa o checkout na SumUp (best-effort do cliente).
+        if (body.action === "cancel" && typeof body.checkoutId === "string") {
+          try {
+            const res = await sumupFetch(
+              `/v0.1/checkouts/${encodeURIComponent(body.checkoutId)}`,
+              apiKey,
+              { method: "DELETE" },
+            );
+            if (!res.ok)
+              return billingJson(
+                { code: "SUMUP_CANCEL_FAILED", error: "A SumUp não desativou a cobrança." },
+                502,
+              );
+            return billingJson({ cancelled: true });
+          } catch {
+            return billingJson(
+              { code: "SUMUP_CANCEL_FAILED", error: "Não foi possível falar com a SumUp." },
+              502,
+            );
+          }
+        }
+
         const receivableId = typeof body.receivableId === "string" ? body.receivableId : "";
         if (!receivableId)
           return billingJson(

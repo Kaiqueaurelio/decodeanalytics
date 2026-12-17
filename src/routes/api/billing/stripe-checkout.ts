@@ -69,6 +69,28 @@ export const Route = createFileRoute("/api/billing/stripe-checkout")({
           });
         }
 
+        // Cancelar: expira a sessão na Stripe (best-effort do cliente).
+        if (body.action === "cancel" && typeof body.sessionId === "string") {
+          try {
+            const res = await stripeFetch(
+              `/v1/checkout/sessions/${encodeURIComponent(body.sessionId)}/expire`,
+              secretKey,
+              { method: "POST" },
+            );
+            if (!res.ok)
+              return billingJson(
+                { code: "STRIPE_CANCEL_FAILED", error: "A Stripe não expirou a cobrança." },
+                502,
+              );
+            return billingJson({ cancelled: true });
+          } catch {
+            return billingJson(
+              { code: "STRIPE_CANCEL_FAILED", error: "Não foi possível falar com a Stripe." },
+              502,
+            );
+          }
+        }
+
         const receivableId = isValidReceivableId(body.receivableId)
           ? (body.receivableId as string)
           : null;

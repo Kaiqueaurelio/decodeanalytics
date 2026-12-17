@@ -17,6 +17,16 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { brl, fmtDate } from "@/lib/format";
 import {
   describeEdgeError,
@@ -300,25 +310,31 @@ function Page() {
   }
 
   const [chargeTarget, setChargeTarget] = useState<ChargeTarget | null>(null);
+  const [settleTarget, setSettleTarget] = useState<ReceivableRow | null>(null);
+  const [settling, setSettling] = useState(false);
 
   async function markPaid(r: ReceivableRow) {
     if (isCancelled(r)) return toast.error("Cobrança cancelada não pode ser baixada.");
-    if (!confirm(`Confirmar recebimento de ${brl(r.amount)} e lançar baixa no caixa?`)) return;
-
-    const settleRpc = supabase.rpc as unknown as SettleReceivableRpc;
-    const { data: paymentData, error: paymentError } = await settleRpc(
-      "settle_receivable_and_cash",
-      { p_receivable_id: r.id, p_payment_method: r.payment_method || "pix" },
-    );
-    if (paymentError) return toast.error(paymentError.message);
-    toast.success(
-      paymentData?.already_paid
-        ? "Esta cobrança já estava baixada no caixa."
-        : "Recebimento confirmado e baixado no caixa!",
-    );
-    qc.invalidateQueries({ queryKey: ["receivables"] });
-    qc.invalidateQueries({ queryKey: ["cash"] });
-    qc.invalidateQueries({ queryKey: ["orders"] });
+    setSettling(true);
+    try {
+      const settleRpc = supabase.rpc as unknown as SettleReceivableRpc;
+      const { data: paymentData, error: paymentError } = await settleRpc(
+        "settle_receivable_and_cash",
+        { p_receivable_id: r.id, p_payment_method: r.payment_method || "pix" },
+      );
+      if (paymentError) return toast.error(paymentError.message);
+      toast.success(
+        paymentData?.already_paid
+          ? "Esta cobrança já estava baixada no caixa."
+          : "Recebimento confirmado e baixado no caixa!",
+      );
+      setSettleTarget(null);
+      qc.invalidateQueries({ queryKey: ["receivables"] });
+      qc.invalidateQueries({ queryKey: ["cash"] });
+      qc.invalidateQueries({ queryKey: ["orders"] });
+    } finally {
+      setSettling(false);
+    }
   }
 
   const enriched = useMemo(
@@ -626,7 +642,7 @@ function Page() {
                         <Button
                           size="sm"
                           className="w-full mt-3 bg-emerald-600 hover:bg-emerald-700 text-white font-medium"
-                          onClick={() => markPaid(r)}
+                          onClick={() => setSettleTarget(r)}
                         >
                           <Check className="w-4 h-4 mr-1.5" />
                           Dar baixa no caixa
@@ -736,6 +752,35 @@ function Page() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog
+        open={Boolean(settleTarget)}
+        onOpenChange={(open) => !open && !settling && setSettleTarget(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Confirmar recebimento?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {settleTarget ? `${brl(settleTarget.amount)}. A baixa entra no caixa agora.` : ""}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="min-h-11" disabled={settling}>
+              Voltar
+            </AlertDialogCancel>
+            <AlertDialogAction
+              className="min-h-11"
+              disabled={settling}
+              onClick={(e) => {
+                e.preventDefault();
+                if (settleTarget) void markPaid(settleTarget);
+              }}
+            >
+              {settling ? "Baixando…" : "Confirmar e baixar"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

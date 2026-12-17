@@ -47,6 +47,17 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+
 import { generateClosureReceiptPDF } from "@/lib/pdf";
 import { useCompanyInfo, type CompanyInfo } from "@/hooks/useCompanyInfo";
 import type { Tables } from "@/integrations/supabase/types";
@@ -327,6 +338,8 @@ function PDVPage() {
   const [paymentMode, setPaymentMode] = useState<"pago" | "fiado">("pago");
   const [fiadoDueDate, setFiadoDueDate] = useState(() => addDaysIso(spToday(), 14));
   const [finalizing, setFinalizing] = useState(false);
+  const [deleteEntryTarget, setDeleteEntryTarget] = useState<CashEntry | null>(null);
+  const [stockWarning, setStockWarning] = useState<string | null>(null);
   const [keypad, setKeypad] = useState<{
     title: string;
     mode: KeypadMode;
@@ -583,15 +596,9 @@ function PDVPage() {
 
   async function deleteEntry(entry: CashEntry) {
     if (!entry?.id) return;
-    const label = entry.description || entry.category || "lançamento";
-    if (
-      !confirm(
-        `Excluir "${label}" de ${brl(Number(entry.amount || 0))}? Esta ação não pode ser desfeita.`,
-      )
-    )
-      return;
     const { error } = await supabase.from("cash_entries").delete().eq("id", entry.id);
     if (error) return toast.error(error.message);
+    setDeleteEntryTarget(null);
     toast.success("Lançamento excluído");
     qc.invalidateQueries({ queryKey: ["pdv_cash_entries_today"] });
     qc.invalidateQueries({ queryKey: ["cash_entries"] });
@@ -1279,10 +1286,10 @@ function PDVPage() {
   }, [loadQuoteIntoCart]);
 
   async function finalizeSale() {
-    await runGuarded("finalize-sale", finalizeSaleInner);
+    await runGuarded("finalize-sale", () => finalizeSaleInner(false));
   }
 
-  async function finalizeSaleInner() {
+  async function finalizeSaleInner(skipStockCheck: boolean) {
     if (finalizing) return;
     // Decisão explícita (Lote C): finalizar exige caixa aberto hoje em
     // São Paulo — inclusive fiado, mesmo sem entrar dinheiro no caixa,
@@ -1322,17 +1329,15 @@ function PDVPage() {
       const stock = inventory.find((row) => row.service_id === item.serviceId);
       return stock != null && item.quantity > Number(stock.current_quantity);
     });
-    if (
-      overStock.length &&
-      !confirm(
+    if (overStock.length && !skipStockCheck) {
+      setStockWarning(
         `Estoque insuficiente para: ${overStock
           .map((item) => {
             const stock = inventory.find((row) => row.service_id === item.serviceId);
             return `${item.name} (pedido ${item.quantity}, disponível ${Number(stock?.current_quantity ?? 0)})`;
           })
           .join("; ")}. Vender mesmo assim? O estoque vai zerar.`,
-      )
-    ) {
+      );
       return;
     }
     const isFiado = paymentMode === "fiado" && !selectedOrder;
@@ -2620,7 +2625,7 @@ function PDVPage() {
                         <button
                           type="button"
                           aria-label={`Excluir lançamento ${entry.description || entry.category || ""}`}
-                          onClick={() => deleteEntry(entry)}
+                          onClick={() => setDeleteEntryTarget(entry)}
                           className="grid h-11 w-11 place-items-center rounded-lg text-slate-500 hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300"
                         >
                           <Trash2 className="h-4 w-4" />
@@ -3522,6 +3527,60 @@ function PDVPage() {
           onClose={() => setReceipt(null)}
         />
       )}
+
+      <AlertDialog
+        open={Boolean(deleteEntryTarget)}
+        onOpenChange={(open) => !open && setDeleteEntryTarget(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir lançamento?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {deleteEntryTarget
+                ? `"${deleteEntryTarget.description || deleteEntryTarget.category || "lançamento"}" de ${brl(Number(deleteEntryTarget.amount || 0))}. Esta ação não pode ser desfeita.`
+                : ""}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="min-h-11">Voltar</AlertDialogCancel>
+            <AlertDialogAction
+              className="min-h-11 bg-red-600 hover:bg-red-700"
+              onClick={(e) => {
+                e.preventDefault();
+                if (deleteEntryTarget) void deleteEntry(deleteEntryTarget);
+              }}
+            >
+              Excluir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={Boolean(stockWarning)}
+        onOpenChange={(open) => !open && setStockWarning(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Estoque insuficiente</AlertDialogTitle>
+            <AlertDialogDescription>{stockWarning ?? ""}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="min-h-11">Voltar</AlertDialogCancel>
+            <AlertDialogAction
+              className="min-h-11"
+              onClick={(e) => {
+                e.preventDefault();
+                setStockWarning(null);
+                void runGuarded("finalize-sale", () => finalizeSaleInner(true));
+              }}
+            >
+              Vender mesmo assim
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <ChargeFlowDialogs target={pdvChargeTarget} onClose={() => setPdvChargeTarget(null)} />
       <Dialog open={showQuote} onOpenChange={setShowQuote}>
         <DialogContent className="max-w-md rounded-3xl">
