@@ -1537,7 +1537,7 @@ function PDVPage() {
         const orderPayload = {
           id: pending.orderId,
           client_id: client.id,
-          title: `Venda PDV - ${cart[0].name}${cart.length > 1 ? ` + ${cart.length - 1} item(ns)` : ""}`,
+          title: `Venda PDV - ${cart[0].name}${cart.length > 1 ? ` + ${cart.length - 1} ${cart.length - 1 === 1 ? "item" : "itens"}` : ""}`,
           description: saleDescription,
           total,
           paid: isFiado ? 0 : total,
@@ -2268,14 +2268,14 @@ function PDVPage() {
 
         {/* Carrinho / Receipt Sidebar */}
         <aside className="relative" data-ella-avoid>
-          <div className="sticky top-6 flex flex-col gap-4">
+          <div className="sticky top-6 flex max-h-[calc(100dvh-3rem)] flex-col gap-4 overflow-y-auto pr-1">
             <div className="overflow-hidden rounded-[2rem] border-2 border-[#080c16] bg-[#080c16] p-1 shadow-2xl">
               <div className="rounded-[1.8rem] bg-white p-6 shadow-inner">
                 <div className="mb-6 flex items-center justify-between">
                   <div>
                     <h2 className="text-lg font-black text-[#080c16]">Cupom Atual</h2>
                     <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                      Checkout Terminal
+                      Finalizar venda
                     </p>
                   </div>
                   <Button
@@ -3629,7 +3629,7 @@ function PDVPage() {
           </DialogHeader>
           <div className="space-y-3">
             <p className="text-sm text-slate-600">
-              {cart.length} item(ns) · Total <strong>{brl(total)}</strong>
+              {cart.length} {cart.length === 1 ? "item" : "itens"} · Total <strong>{brl(total)}</strong>
               {discountValue > 0 ? ` (desconto de ${brl(discountValue)})` : ""}
             </p>
             <div className="grid gap-3 sm:grid-cols-2">

@@ -254,7 +254,7 @@ const SECTIONS: NavItem["section"][] = [
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { user, roles, signOut, isAdmin } = useAuth();
+  const { user, roles, signOut, isAdmin, loading: authLoading } = useAuth();
   const path = useRouterState({ select: (state) => state.location.pathname });
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => {
@@ -307,12 +307,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [expandAndFocusSearch]);
 
   const items = useMemo(() => {
+    if (authLoading) return NAV; // não esconde o menu enquanto o papel carrega
     return NAV.filter((item) => {
       if (!item.roles) return true;
       if (isAdmin) return true;
       return roles.some((role) => item.roles?.includes(role));
     });
-  }, [isAdmin, roles]);
+  }, [authLoading, isAdmin, roles]);
 
   const results = search.trim()
     ? items.filter((item) =>

@@ -662,7 +662,7 @@ function Dashboard() {
             <h2 className="font-semibold">Distribuição das etapas</h2>
             <p className="text-xs text-muted-foreground">Onde as ordens ativas estão agora</p>
           </div>
-          <div className="grid min-h-[285px] grid-cols-[1fr_1.15fr] items-center gap-1 p-4">
+          <div className="grid min-h-[285px] grid-cols-1 sm:grid-cols-[1fr_1.15fr] items-center gap-1 p-4">
             <div className="relative h-44">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
@@ -745,7 +745,7 @@ function Dashboard() {
                           {person.name}
                         </p>
                         <p className="text-[11px] text-muted-foreground">
-                          {person.count} tarefas em andamento
+                          {person.count} {person.count === 1 ? "tarefa" : "tarefas"} em andamento
                         </p>
                       </div>
                     </div>

@@ -341,7 +341,7 @@ function Page() {
         <div>
           <h1 className="text-2xl font-black">Pagamentos</h1>
           <p className="text-sm text-muted-foreground">
-            Gere e gerencie cobranças sem sair do app. Pendente: {brl(pendingTotal)}
+            Gere e gerencie cobranças sem sair do app. Pendente: {isLoading ? "—" : brl(pendingTotal)}
           </p>
         </div>
         <Button className="min-h-11" onClick={() => setNewOpen(true)}>
