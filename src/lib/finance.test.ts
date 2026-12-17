@@ -144,6 +144,17 @@ describe("vendas, produtos e lucro", () => {
     expect(profit.find((p) => p.name === "Camiseta")?.profit).toBeNull();
   });
 
+  it("item vendido sem descrição não derruba mais vendidos (regressão PDV)", () => {
+    const items = [
+      { description: null, quantity: 1, unit_price: 37, subtotal: 37, service_id: null },
+      { description: "  ", quantity: null, unit_price: null, subtotal: null, service_id: null },
+      { description: "Caneca", quantity: 2, unit_price: 37, subtotal: 74, service_id: "s1" },
+    ];
+    expect(() => topProducts(items)).not.toThrow();
+    expect(topProducts(items)[0]).toMatchObject({ name: "Caneca", units: 2, revenue: 74 });
+    expect(topProducts(items).some((p) => p.name === "Item sem descrição")).toBe(true);
+  });
+
   it("separa pagamento misto por forma", () => {
     const totals = paymentMethodTotals([
       entry({ amount: 15, payment_method: "Misto (PIX QR Code: R$ 10,00 + Dinheiro: R$ 5,00)" }),

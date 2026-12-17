@@ -380,9 +380,11 @@ export function salesStats(orders: SaleOrder[]): {
 }
 
 export interface SoldItem {
-  description: string;
-  quantity: number | string;
-  unit_price: number | string;
+  // order_items.description é anulável no banco (itens antigos/importados):
+  // nunca assumir string aqui — foi o que derrubava o PDV inteiro.
+  description: string | null;
+  quantity: number | string | null;
+  unit_price: number | string | null;
   subtotal?: number | string | null;
   service_id?: string | null;
 }
@@ -398,12 +400,13 @@ export interface ProductSales {
 export function topProducts(items: SoldItem[], limit = 10): ProductSales[] {
   const map = new Map<string, ProductSales>();
   for (const item of items) {
-    const key = item.service_id ?? `desc:${item.description.trim().toLowerCase()}`;
+    const description = (item.description ?? "").trim() || "Item sem descrição";
+    const key = item.service_id ?? `desc:${description.toLowerCase()}`;
     const row =
       map.get(key) ??
       ({
         key,
-        name: item.description,
+        name: description,
         serviceId: item.service_id ?? null,
         units: 0,
         revenue: 0,

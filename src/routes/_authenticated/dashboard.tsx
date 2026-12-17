@@ -324,32 +324,32 @@ function Dashboard() {
   const metrics = [
     {
       label: "Ordens ativas",
-      value: activeOrders.length,
-      helper: `${averageProgress}% de progresso médio`,
+      value: isLoading ? "…" : activeOrders.length,
+      helper: isLoading ? "carregando…" : `${averageProgress}% de progresso médio`,
       icon: Clock3,
       iconTone: "text-[#087CF0] bg-[#087CF0]/10",
       to: "/orders",
     },
     {
       label: "Produção em alerta",
-      value: alertOrderCount,
-      helper: "prazos ou atualizações pendentes",
+      value: isLoading ? "…" : alertOrderCount,
+      helper: isLoading ? "carregando…" : "prazos ou atualizações pendentes",
       icon: AlertTriangle,
       iconTone: "text-destructive bg-destructive/10",
       to: "/orders",
     },
     {
       label: "Sem responsável",
-      value: unassignedOrders.length,
-      helper: "precisam de distribuição",
+      value: isLoading ? "…" : unassignedOrders.length,
+      helper: isLoading ? "carregando…" : "precisam de distribuição",
       icon: UserRound,
       iconTone: "text-[#7138F5] bg-[#7138F5]/10",
       to: "/orders",
     },
     {
       label: "Prontas para entrega",
-      value: readyOrders.length,
-      helper: "serviços finalizados",
+      value: isLoading ? "…" : readyOrders.length,
+      helper: isLoading ? "carregando…" : "serviços finalizados",
       icon: CheckCircle2,
       iconTone: "text-[#22D3EE] bg-[#22D3EE]/10",
       to: "/production",
@@ -578,7 +578,7 @@ function Dashboard() {
               className="shrink-0 text-2xl font-bold tabular-nums"
               style={{ color: segment.color }}
             >
-              {segment.count}
+              {isLoading ? "…" : segment.count}
             </span>
           </button>
         ))}
@@ -690,7 +690,9 @@ function Dashboard() {
                 </PieChart>
               </ResponsiveContainer>
               <div className="pointer-events-none absolute inset-0 grid place-content-center text-center">
-                <strong className="text-2xl text-foreground">{activeOrders.length}</strong>
+                <strong className="text-2xl text-foreground">
+                  {isLoading ? "…" : activeOrders.length}
+                </strong>
                 <span className="text-[10px] text-muted-foreground">OS ativas</span>
               </div>
             </div>
@@ -708,7 +710,9 @@ function Dashboard() {
                 </div>
               ))}
               {!statusData.length && (
-                <p className="text-xs text-muted-foreground">Nenhuma OS ativa.</p>
+                <p className="text-xs text-muted-foreground">
+                  {isLoading ? "Carregando…" : "Nenhuma OS ativa."}
+                </p>
               )}
             </div>
           </div>
@@ -767,7 +771,7 @@ function Dashboard() {
             })}
             {!workload.length && (
               <div className="col-span-full py-10 text-center text-sm text-muted-foreground">
-                Nenhuma tarefa em andamento.
+                {isLoading ? "Carregando…" : "Nenhuma tarefa em andamento."}
               </div>
             )}
           </div>
@@ -833,7 +837,7 @@ function Dashboard() {
                 Atrasos, falta de responsável ou de atualização
               </p>
             </div>
-            <Badge variant="destructive">{attentionOrders.length}</Badge>
+            <Badge variant="destructive">{isLoading ? "…" : attentionOrders.length}</Badge>
           </div>
           {/* Mobile View: Cards */}
           <div className="grid gap-2.5 sm:hidden p-4">
@@ -862,7 +866,7 @@ function Dashboard() {
             ))}
             {!attentionOrders.length && (
               <div className="py-6 text-center text-xs text-muted-foreground">
-                Nenhuma ordem precisando de atenção imediata.
+                {isLoading ? "Carregando…" : "Nenhuma ordem precisando de atenção imediata."}
               </div>
             )}
           </div>
@@ -909,7 +913,7 @@ function Dashboard() {
                       colSpan={4}
                       className="px-5 py-10 text-center text-sm text-muted-foreground"
                     >
-                      Tudo sob controle por aqui.
+                      {isLoading ? "Carregando…" : "Tudo sob controle por aqui."}
                     </td>
                   </tr>
                 )}
@@ -951,7 +955,9 @@ function Dashboard() {
             {!data?.updates.length && (
               <div className="py-8 text-center">
                 <UserRound className="mx-auto mb-2 h-8 w-8 text-muted-foreground/50" />
-                <p className="text-sm text-muted-foreground">As atualizações aparecerão aqui.</p>
+                <p className="text-sm text-muted-foreground">
+                  {isLoading ? "Carregando…" : "As atualizações aparecerão aqui."}
+                </p>
               </div>
             )}
           </div>

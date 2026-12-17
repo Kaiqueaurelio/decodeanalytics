@@ -12,6 +12,7 @@ import { getRequestIP } from "@tanstack/react-start/server";
 import { PUBLIC_SYSTEM_PROMPT } from "./ella.helpers.server";
 import { classifyAiError, logAiEvent, newTraceId } from "./ai-logs.server";
 import { consumePublicRateLimit } from "@/lib/public-rate-limit";
+import { formatCatalogFallbackAnswer, matchCatalogProducts } from "@/lib/ella-catalog-fallback";
 
 // consume_public_ai_rate_limit exists in the database but is absent from the
 // generated types; extend Database locally instead of editing types.ts.
@@ -78,6 +79,35 @@ export const ellaPublicChat = createServerFn({ method: "POST" })
         : createLovableGateway(lovableKey!)("google/gemini-2.5-flash");
     const traceId = newTraceId();
     const startedAt = Date.now();
+    const providerName = nvidiaKey ? "nvidia" : geminiKey ? "gemini" : "lovable-ai-gateway";
+    const providerModel = nvidiaKey
+      ? nvidiaModel
+      : geminiKey
+        ? "gemini-2.5-flash"
+        : "google/gemini-2.5-flash";
+
+    // Se o LLM falhar, preço/produto ainda sai do catálogo real do banco.
+    const catalogFallback = async (): Promise<string | null> => {
+      try {
+        const { data: rows, error } = await supabase
+          .from("services")
+          .select("name,category,slug,base_price,short_description")
+          .eq("active", true)
+          .order("name")
+          .limit(500);
+        if (error || !rows?.length) return null;
+        const matches = matchCatalogProducts(data.message, rows);
+        if (!matches.length) return null;
+        const { data: pub } = await supabase
+          .from("public_company_settings" as never)
+          .select("show_prices")
+          .maybeSingle();
+        const showPrices = (pub as { show_prices?: boolean } | null)?.show_prices === true;
+        return formatCatalogFallbackAnswer(matches, showPrices);
+      } catch {
+        return null;
+      }
+    };
 
     const tools = {
       list_products: tool({
@@ -204,11 +234,14 @@ export const ellaPublicChat = createServerFn({ method: "POST" })
         tools,
         maxOutputTokens: 700,
         maxRetries: 0,
+        // Sem timeout, modelo lento estoura o limite da função e o visitante
+        // fica sem resposta; abortando, o fallback de catálogo responde.
+        abortSignal: AbortSignal.timeout(25_000),
         stopWhen: stepCountIs(4),
       });
       await logAiEvent({
-        provider: "lovable-ai-gateway",
-        model: "google/gemini-2.5-flash",
+        provider: providerName,
+        model: providerModel,
         endpoint: "/assistente",
         trace_id: traceId,
         status: "success",
@@ -218,6 +251,7 @@ export const ellaPublicChat = createServerFn({ method: "POST" })
       return {
         response:
           result.text ||
+          (await catalogFallback()) ||
           "Posso ajudar a encontrar um produto ou serviço — me conte o que você está buscando 🙂",
         trace_id: traceId,
       };
@@ -225,8 +259,8 @@ export const ellaPublicChat = createServerFn({ method: "POST" })
       const cls = classifyAiError(err);
       console.error("ellaPublicChat error:", traceId, cls);
       await logAiEvent({
-        provider: "lovable-ai-gateway",
-        model: "google/gemini-2.5-flash",
+        provider: providerName,
+        model: providerModel,
         endpoint: "/assistente",
         trace_id: traceId,
         status: "error",
@@ -234,8 +268,10 @@ export const ellaPublicChat = createServerFn({ method: "POST" })
         ip: ipKey,
         ...cls,
       });
+      const fallback = await catalogFallback();
       return {
         response:
+          fallback ??
           "Tive um probleminha aqui. Se quiser falar direto com a equipe, o WhatsApp está no topo do site.",
         trace_id: traceId,
         error: cls.error_type,
