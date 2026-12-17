@@ -88,7 +88,7 @@ type DragState = {
   heldHighShown: boolean;
 };
 
-const EDGE_GAP = 12;
+const EDGE_GAP = 20;
 const DEFAULT_WIDTH = 88;
 const DEFAULT_HEIGHT = 144;
 const TIPS_MUTED_KEY = "ella-mascot-tips-muted-v1";
@@ -113,6 +113,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [isThrowing, setIsThrowing] = useState(false);
   const [pose, setPose] = useState<MascotPose>("idle");
+  const [idlePose, setIdlePose] = useState<MascotPose>("idle");
   const [bubble, setBubble] = useState<MascotMessage | null>(null);
   const [bubbleExiting, setBubbleExiting] = useState(false);
   const [showProducts, setShowProducts] = useState(false);
@@ -183,7 +184,9 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
             ? "thumbs"
             : expression === "happy"
               ? "wave"
-              : pose;
+              : pose === "idle"
+                ? idlePose
+                : pose;
 
   // Troca de pose SEM crossfade: duas fotos sobrepostas (a anterior
   // saindo em opacidade sob a nova) criavam fantasma/dupla exposição e
@@ -246,7 +249,13 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       { width: window.innerWidth, height: window.innerHeight },
       placementRef.current,
       // Segurada ou voando: colado nela, sem flip/clamp separando o balão.
-      { glued: Boolean(dragRef.current?.moved) || throwingRef.current },
+      {
+        glued: Boolean(dragRef.current?.moved) || throwingRef.current,
+        avoid: Array.from(document.querySelectorAll<HTMLElement>("[data-ella-avoid]")).map((el) => {
+          const rect = el.getBoundingClientRect();
+          return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+        }),
+      },
     );
     wrap.style.transform = `translate3d(${anchor.x.toFixed(2)}px, ${anchor.y.toFixed(2)}px, 0)`;
     if (
@@ -417,6 +426,54 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     [setMotionPosition],
   );
 
+  /**
+   * Depois do pouso (arremesso ou soltura), se ela parou sobre um CTA
+   * marcado data-ella-avoid, desliza para o canto livre mais próximo —
+   * nunca fica cobrindo "Explorar catálogo"/WhatsApp/nav.
+   */
+  const repositionOffCta = useCallback(() => {
+    const bounds = getMascotBounds();
+    const avoidRects = Array.from(document.querySelectorAll<HTMLElement>("[data-ella-avoid]")).map(
+      (el) => {
+        const rect = el.getBoundingClientRect();
+        return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+      },
+    );
+    if (avoidRects.length === 0) return;
+    const current = { left: motionRef.current.x, top: motionRef.current.y };
+    if (patrolSpotIsClear(current, bounds, avoidRects)) return;
+    const margin = 22;
+    const candidates: Position[] = [
+      { left: margin, top: window.innerHeight - bounds.height - margin },
+      {
+        left: window.innerWidth - bounds.width - margin,
+        top: window.innerHeight - bounds.height - margin,
+      },
+      { left: margin, top: margin },
+      { left: window.innerWidth - bounds.width - margin, top: margin },
+      { left: margin, top: window.innerHeight / 2 - bounds.height / 2 },
+      {
+        left: window.innerWidth - bounds.width - margin,
+        top: window.innerHeight / 2 - bounds.height / 2,
+      },
+    ];
+    const clear = candidates
+      .map((spot) => clampPosition(spot.left, spot.top, bounds.width, bounds.height))
+      .filter((spot) => patrolSpotIsClear(spot, bounds, avoidRects))
+      .sort(
+        (a, b) =>
+          Math.hypot(a.left - current.left, a.top - current.top) -
+          Math.hypot(b.left - current.left, b.top - current.top),
+      );
+    if (clear.length === 0) return;
+    animateMotionTo(clear[0].left, clear[0].top, 620);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(clear[0]));
+    } catch {
+      // Non-fatal if storage is blocked.
+    }
+  }, [animateMotionTo, clampPosition, getMascotBounds, storageKey]);
+
   const schedulePoseReset = useCallback((ms: number) => {
     clearTimer(poseResetTimer);
     poseResetTimer.current = window.setTimeout(() => {
@@ -492,7 +549,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       if (avoidRects.length === 0) return;
       const current = { left: motionRef.current.x, top: motionRef.current.y };
       if (patrolSpotIsClear(current, bounds, avoidRects)) return;
-      const margin = 12;
+      const margin = 22;
       const candidates: Position[] = [
         { left: margin, top: window.innerHeight - bounds.height - margin },
         {
@@ -724,7 +781,6 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       "invite",
       "point",
     ];
-    const restPoses = new Set<MascotPose>(["sitting", "kneeling", "bored", "armsup"]);
     // Saco embaralhado: repertório inteiro antes de repetir qualquer pose.
     let bag: MascotPose[] = [];
     const nextIdlePose = (): MascotPose => {
@@ -733,33 +789,25 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       }
       return bag.pop() as MascotPose;
     };
+    // O repertório vive em idlePose (exibida sempre que pose === "idle"):
+    // o relógio NUNCA é bloqueado por balão, dica ou patrulha, e não há
+    // retorno à pose mão-na-cintura entre trocas — era isso que fazia o
+    // idle parecer uma pose só (2,4s de pose + 5,5-9s de "idle").
     const schedule = (delayMs: number) => {
       timer = window.setTimeout(() => {
         if (cancelled) return;
-        const bubbleNow = bubbleRef.current;
-        if (
-          poseRef.current === "idle" &&
-          // Balão compacto (frase curta) não congela o repertório; só o
-          // cartão de dica com ações segura a pose de apresentação.
-          !bubbleNow?.showActions &&
-          !dragRef.current &&
-          throwFrameRef.current === null &&
-          document.visibilityState !== "hidden"
-        ) {
-          const nextPose = nextIdlePose();
-          setPose(nextPose);
-          // Descanso (sentada/ajoelhada/entediada) fica um pouco mais.
-          schedulePoseReset(restPoses.has(nextPose) ? 3400 : 2400);
+        if (document.visibilityState !== "hidden") {
+          setIdlePose(nextIdlePose());
         }
-        schedule(5500 + Math.random() * 3500);
+        schedule(4200 + Math.random() * 1400);
       }, delayMs);
     };
-    schedule(3000);
+    schedule(2500);
     return () => {
       cancelled = true;
       if (timer !== null) window.clearTimeout(timer);
     };
-  }, [pathname, destination, schedulePoseReset]);
+  }, [pathname, destination]);
 
   // Autonomous full-screen patrol: Ella roams freely across the entire viewport
   useEffect(() => {
@@ -790,7 +838,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       // Passeia pelas bordas e cantos, sempre 100% visível ao estacionar
       // e nunca sobre CTA/botão flutuante/navegação inferior marcados
       // com data-ella-avoid.
-      const margin = 12;
+      const margin = 22;
       const avoidRects = Array.from(
         document.querySelectorAll<HTMLElement>("[data-ella-avoid]"),
       ).map((el) => {
@@ -1308,6 +1356,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
           applyMotion();
           setPose(hardImpactRef.current ? "impact" : "crouch");
           schedulePoseReset(hardImpactRef.current ? 1400 : 650);
+          window.setTimeout(repositionOffCta, hardImpactRef.current ? 1500 : 800);
           if (hardImpactRef.current) {
             setExpressionFor("dizzy", 2600);
             // Frase do impacto (re)aparece colada nela no pouso, mesmo se
@@ -1343,6 +1392,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
         }
         setPose("crouch");
         schedulePoseReset(560);
+        window.setTimeout(repositionOffCta, 700);
         setExpressionFor("cool", 2600);
         const landQuip = pickRandom(LAND_QUIPS, landQuipIndexRef);
         showBubbleMessage(landQuip, 3200);

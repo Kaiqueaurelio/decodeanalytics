@@ -530,7 +530,7 @@ export function bubbleAnchor(
   bubble: { width: number; height: number },
   viewport: { width: number; height: number },
   current: BubblePlacementLike,
-  options?: { glued?: boolean },
+  options?: { glued?: boolean; avoid?: PatrolRect[] },
 ): BubbleAnchor {
   // Modo colado (arrasto/arremesso): sem flip de lado e sem clamp na tela.
   // Era o clamp/flip nas bordas que segurava a caixa larga do balão
@@ -589,20 +589,66 @@ export function bubbleAnchor(
     horizontal = "right";
   }
 
-  const rawX = horizontal === "right" ? rightX : leftX;
-  const rawY = vertical === "above" ? aboveY : belowY;
-  return {
-    x: clamp(
-      rawX,
+  const clampX = (value: number) =>
+    clamp(
+      value,
       BUBBLE_EDGE_PX,
       Math.max(BUBBLE_EDGE_PX, viewport.width - bubble.width - BUBBLE_EDGE_PX),
-    ),
-    y: clamp(
-      rawY,
+    );
+  const clampY = (value: number) =>
+    clamp(
+      value,
       BUBBLE_EDGE_PX,
       Math.max(BUBBLE_EDGE_PX, viewport.height - bubble.height - BUBBLE_EDGE_PX),
-    ),
-    placement: { vertical, horizontal },
+    );
+  // Balão nunca sobre CTA/barra de catálogo (data-ella-avoid): se a
+  // posição preferida cobre um retângulo evitado, tenta os outros
+  // lados (acima/abaixo x esquerda/direita) e fica no primeiro livre.
+  const avoid = options?.avoid ?? [];
+  const overlapsAvoid = (x: number, y: number) =>
+    avoid.some(
+      (rect) =>
+        x < rect.right &&
+        x + bubble.width > rect.left &&
+        y < rect.bottom &&
+        y + bubble.height > rect.top,
+    );
+  const combos: Array<{
+    vertical: "above" | "below";
+    horizontal: "left" | "right";
+    x: number;
+    y: number;
+  }> = [
+    {
+      vertical,
+      horizontal,
+      x: clampX(horizontal === "right" ? rightX : leftX),
+      y: clampY(vertical === "above" ? aboveY : belowY),
+    },
+    {
+      vertical: vertical === "above" ? "below" : "above",
+      horizontal,
+      x: clampX(horizontal === "right" ? rightX : leftX),
+      y: clampY(vertical === "above" ? belowY : aboveY),
+    },
+    {
+      vertical,
+      horizontal: horizontal === "right" ? "left" : "right",
+      x: clampX(horizontal === "right" ? leftX : rightX),
+      y: clampY(vertical === "above" ? aboveY : belowY),
+    },
+    {
+      vertical: vertical === "above" ? "below" : "above",
+      horizontal: horizontal === "right" ? "left" : "right",
+      x: clampX(horizontal === "right" ? leftX : rightX),
+      y: clampY(vertical === "above" ? belowY : aboveY),
+    },
+  ];
+  const chosen = combos.find((combo) => !overlapsAvoid(combo.x, combo.y)) ?? combos[0];
+  return {
+    x: chosen.x,
+    y: chosen.y,
+    placement: { vertical: chosen.vertical, horizontal: chosen.horizontal },
   };
 }
 

@@ -421,6 +421,22 @@ describe("bubble anchor follows the mascot body", () => {
     expect(landed.placement.vertical).toBe("above");
   });
 
+  it("never overlaps an avoid rect (catalog bar / CTA), flipping side instead", () => {
+    const placement = { vertical: "above", horizontal: "right" } as const;
+    // Barra de catálogo logo acima da cabeça: balão acima cobriria a barra.
+    const catalogBar = [{ left: 0, top: 300, right: 400, bottom: 356 }];
+    const anchor = bubbleAnchor({ ...mascot, x: 40, y: 400 }, bubble, viewport, placement, {
+      avoid: catalogBar,
+    });
+    const overlaps =
+      anchor.x < 400 &&
+      anchor.x + bubble.width > 0 &&
+      anchor.y < 356 &&
+      anchor.y + bubble.height > 300;
+    expect(overlaps).toBe(false);
+    expect(anchor.placement.vertical).toBe("below");
+  });
+
   it("flips horizontally at the right edge and clamps inside the viewport", () => {
     const right = { vertical: "above", horizontal: "right" } as const;
     const anchor = bubbleAnchor({ ...mascot, x: 312, y: 400 }, bubble, viewport, right);

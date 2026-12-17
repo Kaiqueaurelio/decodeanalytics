@@ -135,6 +135,7 @@ export function DecodeLanding() {
             <div className="mt-9 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
               <a
                 href="/orcamento"
+                data-ella-avoid
                 className="group inline-flex min-h-14 items-center justify-center gap-3 rounded-xl bg-[#087CF0] px-6 text-sm font-bold text-white transition-colors duration-200 hover:bg-[#075BB5] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#22D3EE]"
               >
                 Pedir orçamento{" "}
@@ -145,6 +146,7 @@ export function DecodeLanding() {
               </a>
               <a
                 href="/produtos"
+                data-ella-avoid
                 className="inline-flex min-h-14 items-center justify-center gap-2 rounded-xl border border-white/20 bg-[#0B1026] px-6 text-sm font-semibold text-white transition-colors hover:border-[#22D3EE]/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#22D3EE]"
               >
                 Explorar catálogo{" "}
@@ -153,6 +155,7 @@ export function DecodeLanding() {
               {!isInstalled && (
                 <button
                   type="button"
+                  data-ella-avoid
                   onClick={handleInstallClick}
                   className="inline-flex min-h-14 items-center justify-center gap-2 rounded-xl border border-[#22D3EE]/50 bg-[#22D3EE]/10 px-6 text-sm font-extrabold text-[#67E8F9] transition hover:border-[#22D3EE] hover:bg-[#22D3EE]/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#22D3EE]"
                 >
@@ -269,6 +272,7 @@ export function DecodeLanding() {
               </div>
               <a
                 href="/produtos"
+                data-ella-avoid
                 className="flex min-h-12 items-center justify-between gap-3 rounded-xl bg-[#087CF0] px-4 text-sm font-extrabold text-white transition-colors hover:bg-[#075BB5]"
               >
                 Explore nosso catálogo
