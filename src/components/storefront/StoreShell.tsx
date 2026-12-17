@@ -534,7 +534,7 @@ function StoreFooter() {
   const info = useCompanyInfo();
   const waLink = useWaLink();
   return (
-    <footer className="mt-16 bg-[var(--store-primary-dark)] text-white">
+    <footer className="mt-16 bg-[var(--store-primary-dark)] pb-28 text-white md:pb-0">
       <div className="mx-auto grid max-w-[1280px] gap-10 px-4 py-12 md:grid-cols-4">
         <div>
           <div className="flex items-center gap-3">

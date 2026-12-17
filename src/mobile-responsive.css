@@ -104,3 +104,18 @@
   header > div { padding-inline: .5rem !important; }
   header > div > div:last-child { gap: .25rem; }
 }
+
+/* Mobile de uma mão só (teste do ônibus): na vitrine pública, todo botão e
+   CTA alcançável pelo polegar tem alvo de toque >= 44px, e o conteúdo ganha
+   respiro para a nav inferior + WhatsApp flutuante não cobrirem o rodapé. */
+@media (max-width: 767px) {
+  .storefront-dark button,
+  .storefront-dark a[class*="rounded"] {
+    min-height: 44px;
+  }
+  .storefront-dark input,
+  .storefront-dark select,
+  .storefront-dark textarea {
+    font-size: 16px;
+  }
+}
