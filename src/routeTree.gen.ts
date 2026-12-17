@@ -49,6 +49,10 @@ import { Route as BriefingTokenRouteImport } from './routes/briefing.$token'
 import { Route as ContractTokenRouteImport } from './routes/contract.$token'
 import { Route as ProdutoSlugRouteImport } from './routes/produto.$slug'
 import { Route as AuthenticatedSandboxRunIdRouteImport } from './routes/_authenticated/sandbox-run.$id'
+import { Route as ApiBillingStripeCheckoutRouteImport } from './routes/api/billing/stripe-checkout'
+import { Route as ApiBillingStripeWebhookRouteImport } from './routes/api/billing/stripe-webhook'
+import { Route as ApiBillingSumupCheckoutRouteImport } from './routes/api/billing/sumup-checkout'
+import { Route as ApiBillingSumupWebhookRouteImport } from './routes/api/billing/sumup-webhook'
 import { Route as ApiPublicAiHealthRouteImport } from './routes/api/public/ai-health'
 import { Route as ApiPublicHealthRouteImport } from './routes/api/public/health'
 
@@ -257,6 +261,27 @@ const AuthenticatedSandboxRunIdRoute =
     path: '/sandbox-run/$id',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const ApiBillingStripeCheckoutRoute =
+  ApiBillingStripeCheckoutRouteImport.update({
+    id: '/api/billing/stripe-checkout',
+    path: '/api/billing/stripe-checkout',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiBillingStripeWebhookRoute = ApiBillingStripeWebhookRouteImport.update({
+  id: '/api/billing/stripe-webhook',
+  path: '/api/billing/stripe-webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBillingSumupCheckoutRoute = ApiBillingSumupCheckoutRouteImport.update({
+  id: '/api/billing/sumup-checkout',
+  path: '/api/billing/sumup-checkout',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBillingSumupWebhookRoute = ApiBillingSumupWebhookRouteImport.update({
+  id: '/api/billing/sumup-webhook',
+  path: '/api/billing/sumup-webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicAiHealthRoute = ApiPublicAiHealthRouteImport.update({
   id: '/api/public/ai-health',
   path: '/api/public/ai-health',
@@ -308,6 +333,10 @@ export interface FileRoutesByFullPath {
   '/contract/$token': typeof ContractTokenRoute
   '/produto/$slug': typeof ProdutoSlugRoute
   '/sandbox-run/$id': typeof AuthenticatedSandboxRunIdRoute
+  '/api/billing/stripe-checkout': typeof ApiBillingStripeCheckoutRoute
+  '/api/billing/stripe-webhook': typeof ApiBillingStripeWebhookRoute
+  '/api/billing/sumup-checkout': typeof ApiBillingSumupCheckoutRoute
+  '/api/billing/sumup-webhook': typeof ApiBillingSumupWebhookRoute
   '/api/public/ai-health': typeof ApiPublicAiHealthRoute
   '/api/public/health': typeof ApiPublicHealthRoute
 }
@@ -351,6 +380,10 @@ export interface FileRoutesByTo {
   '/contract/$token': typeof ContractTokenRoute
   '/produto/$slug': typeof ProdutoSlugRoute
   '/sandbox-run/$id': typeof AuthenticatedSandboxRunIdRoute
+  '/api/billing/stripe-checkout': typeof ApiBillingStripeCheckoutRoute
+  '/api/billing/stripe-webhook': typeof ApiBillingStripeWebhookRoute
+  '/api/billing/sumup-checkout': typeof ApiBillingSumupCheckoutRoute
+  '/api/billing/sumup-webhook': typeof ApiBillingSumupWebhookRoute
   '/api/public/ai-health': typeof ApiPublicAiHealthRoute
   '/api/public/health': typeof ApiPublicHealthRoute
 }
@@ -396,6 +429,10 @@ export interface FileRoutesById {
   '/contract/$token': typeof ContractTokenRoute
   '/produto/$slug': typeof ProdutoSlugRoute
   '/_authenticated/sandbox-run/$id': typeof AuthenticatedSandboxRunIdRoute
+  '/api/billing/stripe-checkout': typeof ApiBillingStripeCheckoutRoute
+  '/api/billing/stripe-webhook': typeof ApiBillingStripeWebhookRoute
+  '/api/billing/sumup-checkout': typeof ApiBillingSumupCheckoutRoute
+  '/api/billing/sumup-webhook': typeof ApiBillingSumupWebhookRoute
   '/api/public/ai-health': typeof ApiPublicAiHealthRoute
   '/api/public/health': typeof ApiPublicHealthRoute
 }
@@ -441,6 +478,10 @@ export interface FileRouteTypes {
     | '/contract/$token'
     | '/produto/$slug'
     | '/sandbox-run/$id'
+    | '/api/billing/stripe-checkout'
+    | '/api/billing/stripe-webhook'
+    | '/api/billing/sumup-checkout'
+    | '/api/billing/sumup-webhook'
     | '/api/public/ai-health'
     | '/api/public/health'
   fileRoutesByTo: FileRoutesByTo
@@ -484,6 +525,10 @@ export interface FileRouteTypes {
     | '/contract/$token'
     | '/produto/$slug'
     | '/sandbox-run/$id'
+    | '/api/billing/stripe-checkout'
+    | '/api/billing/stripe-webhook'
+    | '/api/billing/sumup-checkout'
+    | '/api/billing/sumup-webhook'
     | '/api/public/ai-health'
     | '/api/public/health'
   id:
@@ -528,6 +573,10 @@ export interface FileRouteTypes {
     | '/contract/$token'
     | '/produto/$slug'
     | '/_authenticated/sandbox-run/$id'
+    | '/api/billing/stripe-checkout'
+    | '/api/billing/stripe-webhook'
+    | '/api/billing/sumup-checkout'
+    | '/api/billing/sumup-webhook'
     | '/api/public/ai-health'
     | '/api/public/health'
   fileRoutesById: FileRoutesById
@@ -548,6 +597,10 @@ export interface RootRouteChildren {
   BriefingTokenRoute: typeof BriefingTokenRoute
   ContractTokenRoute: typeof ContractTokenRoute
   ProdutoSlugRoute: typeof ProdutoSlugRoute
+  ApiBillingStripeCheckoutRoute: typeof ApiBillingStripeCheckoutRoute
+  ApiBillingStripeWebhookRoute: typeof ApiBillingStripeWebhookRoute
+  ApiBillingSumupCheckoutRoute: typeof ApiBillingSumupCheckoutRoute
+  ApiBillingSumupWebhookRoute: typeof ApiBillingSumupWebhookRoute
   ApiPublicAiHealthRoute: typeof ApiPublicAiHealthRoute
   ApiPublicHealthRoute: typeof ApiPublicHealthRoute
 }
@@ -834,6 +887,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSandboxRunIdRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/billing/stripe-checkout': {
+      id: '/api/billing/stripe-checkout'
+      path: '/api/billing/stripe-checkout'
+      fullPath: '/api/billing/stripe-checkout'
+      preLoaderRoute: typeof ApiBillingStripeCheckoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/billing/stripe-webhook': {
+      id: '/api/billing/stripe-webhook'
+      path: '/api/billing/stripe-webhook'
+      fullPath: '/api/billing/stripe-webhook'
+      preLoaderRoute: typeof ApiBillingStripeWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/billing/sumup-checkout': {
+      id: '/api/billing/sumup-checkout'
+      path: '/api/billing/sumup-checkout'
+      fullPath: '/api/billing/sumup-checkout'
+      preLoaderRoute: typeof ApiBillingSumupCheckoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/billing/sumup-webhook': {
+      id: '/api/billing/sumup-webhook'
+      path: '/api/billing/sumup-webhook'
+      fullPath: '/api/billing/sumup-webhook'
+      preLoaderRoute: typeof ApiBillingSumupWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/ai-health': {
       id: '/api/public/ai-health'
       path: '/api/public/ai-health'
@@ -926,6 +1007,10 @@ const rootRouteChildren: RootRouteChildren = {
   BriefingTokenRoute: BriefingTokenRoute,
   ContractTokenRoute: ContractTokenRoute,
   ProdutoSlugRoute: ProdutoSlugRoute,
+  ApiBillingStripeCheckoutRoute: ApiBillingStripeCheckoutRoute,
+  ApiBillingStripeWebhookRoute: ApiBillingStripeWebhookRoute,
+  ApiBillingSumupCheckoutRoute: ApiBillingSumupCheckoutRoute,
+  ApiBillingSumupWebhookRoute: ApiBillingSumupWebhookRoute,
   ApiPublicAiHealthRoute: ApiPublicAiHealthRoute,
   ApiPublicHealthRoute: ApiPublicHealthRoute,
 }

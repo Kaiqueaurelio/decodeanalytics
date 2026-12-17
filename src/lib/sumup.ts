@@ -1,6 +1,7 @@
 // Integração SumUp — lógica pura (sem chave, sem rede).
-// A chave SUMUP_API_KEY vive só no servidor (Edge Function). Aqui ficam
-// apenas regras testáveis: status pago, referência, mínimo e webhook.
+// A chave SUMUP_API_KEY vive só no servidor (rota /api/billing na Vercel).
+// Aqui ficam apenas regras testáveis: status pago, referência, mínimo,
+// webhook e parsing da resposta da cobrança.
 
 export const SUMUP_NOT_CONFIGURED = "SUMUP_NOT_CONFIGURED";
 
@@ -8,9 +9,9 @@ export const SUMUP_NOT_CONFIGURED = "SUMUP_NOT_CONFIGURED";
 export const SUMUP_MIN_AMOUNT = 1;
 
 export const SUMUP_SETUP_STEPS = [
-  "No Supabase, abra Edge Functions → Secrets.",
-  "Adicione o segredo SUMUP_API_KEY com a chave da sua conta SumUp (nunca cole a chave no chat nem no site).",
-  "Publique as funções sumup-checkout e sumup-webhook (supabase functions deploy).",
+  "Na Vercel, abra o projeto do site → Settings → Environment Variables.",
+  "Adicione SUMUP_API_KEY com a chave secreta da sua conta SumUp (nunca cole a chave no chat nem no site).",
+  "Adicione também BILLING_WEBHOOK_SECRET (segredo da baixa automática) e faça um novo deploy para valer.",
   "Volte aqui e toque em Cobrar via SumUp de novo.",
 ] as const;
 
@@ -129,6 +130,34 @@ export async function edgeFunctionPayload(
     }
   }
   return {};
+}
+
+/**
+ * Chama a rota de cobrança na Vercel (/api/billing/*) com o access_token da
+ * sessão Supabase. O corpo JSON volta sempre como payload — inclusive em
+ * erro HTTP, para o `code` (ex.: SUMUP_NOT_CONFIGURED) chegar na tela em
+ * vez de virar erro genérico. Rede fora do ar = payload vazio + ok false.
+ */
+export async function fetchBillingCharge(
+  path: string,
+  body: Record<string, unknown>,
+  accessToken: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<{ ok: boolean; payload: EdgeFunctionPayload }> {
+  try {
+    const res = await fetchFn(path, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify(body),
+    });
+    const payload = (await res.json().catch(() => ({}))) as EdgeFunctionPayload;
+    return { ok: res.ok, payload: payload && typeof payload === "object" ? payload : {} };
+  } catch {
+    return { ok: false, payload: {} };
+  }
 }
 
 /** Mensagem de erro com o código, para saber o que a SumUp recusou. */

@@ -19,7 +19,7 @@ import {
 import { brl, fmtDate } from "@/lib/format";
 import {
   describeEdgeError,
-  edgeFunctionPayload,
+  fetchBillingCharge,
   SUMUP_MIN_AMOUNT,
   SUMUP_NOT_CONFIGURED,
   SUMUP_SETUP_STEPS,
@@ -330,15 +330,24 @@ function Page() {
     if (isCancelled(r)) return toast.error("Cobrança cancelada não pode ser cobrada.");
     setStripeBusy(r.id);
     try {
-      const { data, error } = await supabase.functions.invoke("stripe-checkout", {
-        body: { receivableId: r.id },
-      });
-      const payload = await edgeFunctionPayload(data, error);
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session?.access_token) {
+        toast.error("Sessão expirada. Entre de novo para cobrar.");
+        return;
+      }
+      // Cobrança roda na Vercel (/api/billing/*), com a sessão do admin.
+      const { ok, payload } = await fetchBillingCharge(
+        "/api/billing/stripe-checkout",
+        { receivableId: r.id },
+        session.access_token,
+      );
       if (payload.code === STRIPE_NOT_CONFIGURED) {
         setStripeSetupOpen(true);
         return;
       }
-      if (error || payload.error || !payload.paymentUrl) {
+      if (!ok || payload.error || !payload.paymentUrl) {
         toast.error(describeEdgeError(payload, "Não foi possível criar a cobrança Stripe."));
         return;
       }
@@ -360,21 +369,26 @@ function Page() {
     }
     setSumupBusy(r.id);
     try {
-      const { data, error } = await supabase.functions.invoke("sumup-checkout", {
-        body: {
-          receivableId: r.id,
-          redirectUrl: `${window.location.origin}/receivables`,
-        },
-      });
-      // Em erro HTTP o supabase-js zera `data`; o corpo com `code` vem em
-      // error.context — é daqui que sai o SUMUP_NOT_CONFIGURED e o código
-      // que a SumUp recusou, em vez de um erro genérico.
-      const payload = await edgeFunctionPayload(data, error);
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session?.access_token) {
+        toast.error("Sessão expirada. Entre de novo para cobrar.");
+        return;
+      }
+      // Cobrança roda na Vercel (/api/billing/*), com a sessão do admin.
+      // O corpo com `code` vem mesmo em erro HTTP — é daqui que sai o
+      // SUMUP_NOT_CONFIGURED e o código que a SumUp recusou.
+      const { ok, payload } = await fetchBillingCharge(
+        "/api/billing/sumup-checkout",
+        { receivableId: r.id, redirectUrl: `${window.location.origin}/receivables` },
+        session.access_token,
+      );
       if (payload.code === SUMUP_NOT_CONFIGURED) {
         setSumupSetupOpen(true);
         return;
       }
-      if (error || payload.error || !payload.paymentUrl) {
+      if (!ok || payload.error || !payload.paymentUrl) {
         toast.error(describeEdgeError(payload, "Não foi possível criar a cobrança SumUp."));
         return;
       }

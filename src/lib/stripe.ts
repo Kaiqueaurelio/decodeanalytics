@@ -1,15 +1,15 @@
 // Integração Stripe — lógica pura (sem chave, sem rede).
 // STRIPE_SECRET_KEY e STRIPE_WEBHOOK_SECRET vivem só no servidor
-// (Edge Functions). Aqui ficam apenas regras testáveis.
+// (rotas /api/billing na Vercel). Aqui ficam apenas regras testáveis.
 
 export const STRIPE_NOT_CONFIGURED = "STRIPE_NOT_CONFIGURED";
 
 export const STRIPE_SETUP_STEPS = [
   "Crie/ative sua conta em stripe.com/br e ative Pix e cartão em Configurações → Pagamentos.",
-  "No Lovable, abra o projeto DECODE ANALYTICS → More → Secrets.",
+  "Na Vercel, abra o projeto do site → Settings → Environment Variables.",
   "Adicione STRIPE_SECRET_KEY com a chave secreta da Stripe (nunca cole a chave no chat nem no site).",
-  "Na Stripe, em Desenvolvedores → Webhooks, crie um endpoint para a função stripe-webhook do projeto (eventos checkout.session.completed e checkout.session.async_payment_succeeded) e salve o segredo dele como STRIPE_WEBHOOK_SECRET no mesmo lugar.",
-  "Publique o projeto no Lovable e volte aqui para tocar em Cobrar via Stripe de novo.",
+  "Na Stripe, em Desenvolvedores → Webhooks, crie um endpoint para https://decodeanalyticsdev.vercel.app/api/billing/stripe-webhook (eventos checkout.session.completed e checkout.session.async_payment_succeeded) e salve o segredo dele como STRIPE_WEBHOOK_SECRET nas variáveis da Vercel.",
+  "Adicione também BILLING_WEBHOOK_SECRET (segredo da baixa automática), faça um novo deploy na Vercel e volte aqui para tocar em Cobrar via Stripe de novo.",
 ] as const;
 
 /** Só pago confirmado baixa a conta: payment_status "paid" na sessão. */

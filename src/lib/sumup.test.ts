@@ -3,6 +3,7 @@ import {
   buildCheckoutPayload,
   describeEdgeError,
   edgeFunctionPayload,
+  fetchBillingCharge,
   isSumUpPaid,
   parseSumUpWebhook,
   receivableIdFromReference,
@@ -99,5 +100,48 @@ describe("sumup", () => {
       ),
     ).toBe("A SumUp recusou. (código: INVALID_AMOUNT · provedor HTTP 400)");
     expect(describeEdgeError({}, "falhou")).toBe("falhou");
+  });
+});
+
+describe("fetchBillingCharge (rotas /api/billing na Vercel)", () => {
+  it("manda Bearer da sessão e devolve payload mesmo em erro HTTP", async () => {
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const fakeFetch = (async (url: string, init?: RequestInit) => {
+      calls.push({ url, init });
+      return new Response(JSON.stringify({ code: "SUMUP_NOT_CONFIGURED", error: "sem chave" }), {
+        status: 503,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+    const { ok, payload } = await fetchBillingCharge(
+      "/api/billing/sumup-checkout",
+      { receivableId: ID },
+      "token-da-sessao",
+      fakeFetch,
+    );
+    expect(ok).toBe(false);
+    expect(payload.code).toBe("SUMUP_NOT_CONFIGURED");
+    expect(calls[0]?.url).toBe("/api/billing/sumup-checkout");
+    expect((calls[0]?.init?.headers as Record<string, string>).Authorization).toBe(
+      "Bearer token-da-sessao",
+    );
+  });
+
+  it("sucesso devolve paymentUrl; rede fora do ar vira payload vazio", async () => {
+    const okFetch = (async () =>
+      new Response(JSON.stringify({ paymentUrl: "https://pay" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })) as typeof fetch;
+    await expect(
+      fetchBillingCharge("/api/billing/stripe-checkout", {}, "t", okFetch),
+    ).resolves.toEqual({ ok: true, payload: { paymentUrl: "https://pay" } });
+
+    const downFetch = (async () => {
+      throw new Error("rede");
+    }) as typeof fetch;
+    await expect(
+      fetchBillingCharge("/api/billing/stripe-checkout", {}, "t", downFetch),
+    ).resolves.toEqual({ ok: false, payload: {} });
   });
 });
