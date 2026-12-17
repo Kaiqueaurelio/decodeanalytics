@@ -12,5 +12,7 @@
 - [ ] Add reusable state controller, gentle sprite motion and safe interactions.
 - [ ] Validate focused tests and public/staff desktop/mobile, without publishing.
 # Pending database migrations
-- [ ] Audit and apply pending additive migrations through inventory/catalog idempotency.
-- [ ] Verify PIX, receivable cancellation, product stock and inventory movement schema.
+- [x] Audit pending migrations and repair migration metadata without changing application data.
+- [x] Apply 20260611180000_production_tracking.sql.
+- [ ] Apply later pending migrations — blocked at 20260612103000 because its storage.buckets writes are rejected; per instruction, the sequence stopped.
+- [x] Verify requested PIX, cancellation, product stock and inventory schema; target migrations were not reached and those objects remain absent.
