@@ -16,6 +16,11 @@ import {
   FileAudio,
   FileVideo,
   Image as ImageIcon,
+  Volume2,
+  VolumeX,
+  Check,
+  Undo2,
+  ShieldCheck,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -23,7 +28,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { cn, isRecord } from "@/lib/utils";
-import { ellaChat } from "@/lib/api/ella.functions";
+import { ellaAdminExecute, ellaAdminStatus, ellaChat } from "@/lib/api/ella.functions";
 import { EllaAvatar } from "@/components/EllaAvatar";
 
 export const Route = createFileRoute("/_authenticated/ella")({
@@ -31,6 +36,59 @@ export const Route = createFileRoute("/_authenticated/ella")({
 });
 
 type ToolActivity = { name: string; input: unknown; output: unknown };
+type PendingAction = { action: string; input: Record<string, unknown>; summary: string };
+type UndoInfo = { table: string; id: string; label: string };
+
+// Web Speech API (gratuita, do navegador). Tipos mínimos locais.
+interface SpeechRecognitionLike {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+function speechRecognitionCtor(): (new () => SpeechRecognitionLike) | null {
+  if (typeof window === "undefined") return null;
+  const w = window as unknown as Record<string, unknown>;
+  const ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+  return typeof ctor === "function" ? (ctor as new () => SpeechRecognitionLike) : null;
+}
+function speakPtBr(text: string) {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  const clean = text
+    .replace(/[*#_`>[\]()]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 600);
+  if (!clean) return;
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(clean);
+  utterance.lang = "pt-BR";
+  const voices = window.speechSynthesis.getVoices();
+  const femaleHints = [
+    "maria",
+    "francisca",
+    "luciana",
+    "camila",
+    "vitoria",
+    "vitória",
+    "female",
+    "feminina",
+  ];
+  utterance.voice =
+    voices.find(
+      (v) =>
+        v.lang.toLowerCase().startsWith("pt") &&
+        femaleHints.some((h) => v.name.toLowerCase().includes(h)),
+    ) ??
+    voices.find((v) => v.lang.toLowerCase().startsWith("pt-br")) ??
+    voices.find((v) => v.lang.toLowerCase().startsWith("pt")) ??
+    null;
+  window.speechSynthesis.speak(utterance);
+}
 type Attachment = {
   name: string;
   mimeType: string;
@@ -43,6 +101,9 @@ interface Message {
   role: "user" | "assistant";
   content: string;
   tools?: ToolActivity[];
+  pending?: PendingAction[];
+  pendingState?: "waiting" | "done" | "cancelled";
+  undo?: UndoInfo | null;
   attachments?: { name: string; mimeType: string; previewUrl?: string }[];
 }
 
@@ -137,6 +198,13 @@ const TOOL_LABELS: Record<string, string> = {
   delete_service: "Removendo produto/serviço",
   create_inventory_item: "Criando item no estoque",
   update_inventory_quantity: "Atualizando estoque",
+  create_quote: "Preparando orçamento",
+  list_quotes: "Listando orçamentos",
+  sales_today: "Consultando vendas de hoje",
+  add_cash_entry: "Preparando lançamento de caixa",
+  create_pdv_sale: "Preparando venda no PDV",
+  close_cash: "Preparando fechamento de caixa",
+  cash_status: "Consultando caixa",
 };
 
 function ToolChip({ t }: { t: ToolActivity }) {
@@ -170,6 +238,65 @@ function ToolChip({ t }: { t: ToolActivity }) {
 
 function EllaPage() {
   const chat = useServerFn(ellaChat);
+  const executeAdmin = useServerFn(ellaAdminExecute);
+  const adminStatus = useServerFn(ellaAdminStatus);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [voiceOn, setVoiceOn] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [executing, setExecuting] = useState(false);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const voiceOnRef = useRef(false);
+  const isAdminRef = useRef(false);
+
+  useEffect(() => {
+    adminStatus()
+      .then((status) => {
+        setIsAdmin(status.isAdmin);
+        isAdminRef.current = status.isAdmin;
+      })
+      .catch(() => undefined);
+    const saved = window.localStorage.getItem("ella-admin-voice");
+    if (saved === "on") {
+      setVoiceOn(true);
+      voiceOnRef.current = true;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const toggleVoice = () => {
+    const next = !voiceOn;
+    setVoiceOn(next);
+    voiceOnRef.current = next;
+    window.localStorage.setItem("ella-admin-voice", next ? "on" : "off");
+    if (next) speakPtBr("Voz ligada. Pode falar comigo.");
+    else window.speechSynthesis?.cancel();
+  };
+
+  const startListening = () => {
+    const Ctor = speechRecognitionCtor();
+    if (!Ctor) {
+      toast.error(
+        "Este navegador não reconhece voz aqui (no iPhone/Safari é limitado). Use o microfone de gravar áudio ou escreva o comando.",
+      );
+      return;
+    }
+    const recognition = new Ctor();
+    recognition.lang = "pt-BR";
+    recognition.interimResults = false;
+    recognition.continuous = false;
+    recognition.onresult = (event) => {
+      const transcript = event.results[0]?.[0]?.transcript?.trim();
+      if (transcript) void send(transcript);
+    };
+    recognition.onerror = () => {
+      setListening(false);
+      toast.error("Não consegui ouvir. Tente de novo ou escreva o comando.");
+    };
+    recognition.onend = () => setListening(false);
+    recognitionRef.current = recognition;
+    setListening(true);
+    recognition.start();
+  };
   const [messages, setMessages] = useState<Message[]>([
     {
       id: "welcome",
@@ -333,7 +460,16 @@ function EllaPage() {
             dataBase64: a.dataBase64,
           })),
         },
-      })) as { response: string; toolActivity: ToolActivity[] };
+      })) as {
+        response: string;
+        toolActivity: ToolActivity[];
+        pendingActions?: PendingAction[];
+        isAdmin?: boolean;
+      };
+      if (typeof data.isAdmin === "boolean") {
+        setIsAdmin(data.isAdmin);
+        isAdminRef.current = data.isAdmin;
+      }
       setMessages((prev) => [
         ...prev,
         {
@@ -341,14 +477,69 @@ function EllaPage() {
           role: "assistant",
           content: data.response,
           tools: data.toolActivity,
+          pending: data.pendingActions ?? [],
+          pendingState: data.pendingActions?.length ? "waiting" : undefined,
         },
       ]);
+      if (voiceOnRef.current && isAdminRef.current) speakPtBr(data.response);
     } catch (err) {
       console.error(err);
       toast.error("Não consegui falar com o assistente agora.");
     } finally {
       setLoading(false);
       setTimeout(() => inputRef.current?.focus(), 0);
+    }
+  };
+
+  const confirmPending = async (messageId: string, pending: PendingAction) => {
+    if (executing) return;
+    setExecuting(true);
+    try {
+      const result = await executeAdmin({
+        data: { action: pending.action, input: pending.input },
+      });
+      setMessages((prev) => [
+        ...prev.map((m) => (m.id === messageId ? { ...m, pendingState: "done" as const } : m)),
+        {
+          id: `a-${Date.now()}`,
+          role: "assistant" as const,
+          content: `Pronto, executei: ${result.summary}`,
+          undo: result.undo,
+        },
+      ]);
+      if (voiceOnRef.current) speakPtBr(`Pronto, executei: ${result.summary}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Não consegui executar.");
+    } finally {
+      setExecuting(false);
+    }
+  };
+
+  const cancelPending = (messageId: string) => {
+    setMessages((prev) =>
+      prev.map((m) => (m.id === messageId ? { ...m, pendingState: "cancelled" as const } : m)),
+    );
+  };
+
+  const undoAction = async (messageId: string, undo: UndoInfo) => {
+    if (executing) return;
+    setExecuting(true);
+    try {
+      await executeAdmin({
+        data: { action: "undo_delete", input: { table: undo.table, id: undo.id } },
+      });
+      setMessages((prev) => [
+        ...prev.map((m) => (m.id === messageId ? { ...m, undo: null } : m)),
+        {
+          id: `a-${Date.now()}`,
+          role: "assistant" as const,
+          content: "Desfeito: apaguei o registro que tinha sido criado.",
+        },
+      ]);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Não consegui desfazer.");
+    } finally {
+      setExecuting(false);
     }
   };
 
@@ -371,7 +562,27 @@ function EllaPage() {
           <p className="text-xs text-muted-foreground sm:text-sm">
             Assistente administrativa · gestão, análises e operações internas
           </p>
+          {isAdmin && (
+            <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+              <ShieldCheck className="h-3 w-3" /> Ella Admin Plus — você pede, ela executa com sua
+              confirmação
+            </span>
+          )}
         </div>
+        {isAdmin && (
+          <Button
+            type="button"
+            variant={voiceOn ? "default" : "outline"}
+            size="sm"
+            className="shrink-0 gap-1.5 px-2 sm:px-3"
+            onClick={toggleVoice}
+            aria-pressed={voiceOn}
+            title="Ligar/desligar a voz da Ella (voz do aparelho, sem custo)"
+          >
+            {voiceOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+            <span className="hidden sm:inline">{voiceOn ? "Voz ligada" : "Voz"}</span>
+          </Button>
+        )}
         <Button
           type="button"
           variant="outline"
@@ -480,6 +691,59 @@ function EllaPage() {
                       ))}
                     </div>
                   )}
+                  {m.pending && m.pending.length > 0 && (
+                    <div className="mt-2 space-y-2">
+                      {m.pending.map((pending, i) => (
+                        <div
+                          key={i}
+                          className="rounded-lg border border-primary/40 bg-background/70 p-2.5 text-xs"
+                        >
+                          <p className="font-semibold">Confirmar execução (Admin Plus)</p>
+                          <p className="mt-0.5">{pending.summary}</p>
+                          {m.pendingState === "waiting" ? (
+                            <div className="mt-2 flex gap-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                disabled={executing}
+                                onClick={() => void confirmPending(m.id, pending)}
+                                className="gap-1"
+                              >
+                                <Check className="h-3.5 w-3.5" /> Confirmar e executar
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={executing}
+                                onClick={() => cancelPending(m.id)}
+                              >
+                                Cancelar
+                              </Button>
+                            </div>
+                          ) : (
+                            <p className="mt-1 text-muted-foreground">
+                              {m.pendingState === "done"
+                                ? "Executado."
+                                : "Cancelado — nada foi salvo."}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {m.undo && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={executing}
+                      onClick={() => void undoAction(m.id, m.undo!)}
+                      className="mt-2 gap-1"
+                    >
+                      <Undo2 className="h-3.5 w-3.5" /> {m.undo.label}
+                    </Button>
+                  )}
                 </>
               ) : (
                 <>
@@ -548,7 +812,7 @@ function EllaPage() {
             ))}
           </div>
         )}
-        <div className="grid grid-cols-[auto_auto_minmax(0,1fr)_auto] items-end gap-2">
+        <div className="grid grid-cols-[auto_auto_auto_minmax(0,1fr)_auto] items-end gap-2">
           <input
             ref={fileInputRef}
             type="file"
@@ -584,6 +848,20 @@ function EllaPage() {
           >
             {recording ? <Square className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
           </Button>
+          {isAdmin && (
+            <Button
+              type="button"
+              size="icon"
+              variant={listening ? "destructive" : "outline"}
+              disabled={loading}
+              onClick={listening ? () => recognitionRef.current?.stop() : startListening}
+              className="h-11 w-11 shrink-0"
+              aria-label="Falar comando por voz"
+              title="Falar comando por voz (reconhecimento do navegador, pt-BR)"
+            >
+              {listening ? <Square className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+            </Button>
+          )}
           <Textarea
             ref={inputRef}
             aria-label="Mensagem para o assistente"

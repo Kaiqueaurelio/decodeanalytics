@@ -399,15 +399,17 @@ function PDVPage() {
         .eq("active", true)
         .order("name", { ascending: true });
       if (error) throw error;
-      return (data ?? []).map((s): PdvProduct => ({
-        id: s.id,
-        serviceId: s.id,
-        name: s.name,
-        category: s.category,
-        price: Number(s.base_price || 0),
-        detail: s.description || "",
-        imageUrl: resolveProductImage(s.image_url, s.category, s.slug ?? s.id ?? s.name),
-      }));
+      return (data ?? []).map(
+        (s): PdvProduct => ({
+          id: s.id,
+          serviceId: s.id,
+          name: s.name,
+          category: s.category,
+          price: Number(s.base_price || 0),
+          detail: s.description || "",
+          imageUrl: resolveProductImage(s.image_url, s.category, s.slug ?? s.id ?? s.name),
+        }),
+      );
     },
   });
 

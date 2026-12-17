@@ -128,7 +128,8 @@ export function BriefingCenter({ order, onChanged }: { order: any; onChanged: ()
     const results = await Promise.allSettled(arr.map(uploadOne));
     setBusy(false);
     const failed = results.find((r) => r.status === "rejected") as
-      PromiseRejectedResult | undefined;
+      | PromiseRejectedResult
+      | undefined;
     if (failed) {
       toast.error(String((failed.reason as Error)?.message ?? failed.reason));
     }

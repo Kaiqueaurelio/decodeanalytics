@@ -90,7 +90,8 @@ function PublicBriefing() {
       .filter((r): r is PromiseFulfilledResult<any> => r.status === "fulfilled")
       .map((r) => r.value);
     const firstFailure = results.find((r) => r.status === "rejected") as
-      PromiseRejectedResult | undefined;
+      | PromiseRejectedResult
+      | undefined;
     if (firstFailure) {
       // Rollback dos que subiram para não deixar arquivos órfãos no storage.
       if (uploaded.length) {
