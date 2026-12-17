@@ -13,12 +13,9 @@ import { DEFAULT_COMPANY_DOCUMENT } from "@/lib/format";
 import type { Tables } from "@/integrations/supabase/types";
 import { useActionGuard } from "@/lib/use-action-guard";
 
-// `pix_key` is edited in this form but is missing from the generated
-// Supabase types for company_settings, so it is declared locally.
 // `default_deadline_days` holds the raw input string while editing.
 type CompanySettingsForm = Omit<Partial<Tables<"company_settings">>, "default_deadline_days"> & {
   default_deadline_days?: number | string | null;
-  pix_key?: string | null;
 };
 
 const DEFAULT_DOCUMENT = DEFAULT_COMPANY_DOCUMENT;
@@ -28,10 +25,17 @@ export const Route = createFileRoute("/_authenticated/settings")({ component: Pa
 function Page() {
   const qc = useQueryClient();
   const { run: runGuarded, isBusy } = useActionGuard();
-  const { data, isError, refetch, isFetching } = useQuery({
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ["company_settings"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("company_settings").select("*").limit(1).single();
+      // Singleton: se houver duplicados antigos, vale a linha mais recente
+      // (updated_at é mantido pelo trigger da migration 20261216235600).
+      const { data, error } = await supabase
+        .from("company_settings")
+        .select("*")
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
       if (error) throw error;
       return data;
     },
@@ -133,13 +137,30 @@ function Page() {
     qc.invalidateQueries({ queryKey: ["company_settings"] });
   }
 
-  if (isError) {
+  if (isLoading) {
     return (
       <div className="mx-auto max-w-xl py-8">
         <Card className="space-y-3 p-6 text-center">
-          <h2 className="font-semibold">Não foi possível carregar as configurações</h2>
+          <Loader2 className="mx-auto h-6 w-6 animate-spin text-muted-foreground" />
+          <p className="text-sm text-muted-foreground">Carregando configurações…</p>
+        </Card>
+      </div>
+    );
+  }
+
+  if (isError || !data) {
+    return (
+      <div className="mx-auto max-w-xl py-8">
+        <Card className="space-y-3 p-6 text-center">
+          <h2 className="font-semibold">
+            {isError
+              ? "Não foi possível carregar as configurações"
+              : "Nenhuma configuração da empresa foi encontrada"}
+          </h2>
           <p className="text-sm text-muted-foreground">
-            Verifique sua conexão e tente carregar os dados novamente.
+            {isError
+              ? "Verifique sua conexão e tente carregar os dados novamente."
+              : "A linha de configurações não existe no banco. Aplique as migrations pendentes e tente novamente — nada é criado automaticamente aqui para não duplicar o registro."}
           </p>
           <div>
             <Button

@@ -617,7 +617,12 @@ export function OrderEditor({
       ] = await Promise.all([
         supabase.from("orders").select("*").eq("id", orderId).single(),
         supabase.from("clients").select("*").eq("id", form.client_id).single(),
-        supabase.from("company_settings").select("*").limit(1).single(),
+        supabase
+          .from("company_settings")
+          .select("*")
+          .order("updated_at", { ascending: false })
+          .limit(1)
+          .single(),
       ]);
       if (orderError || clientError || companyError || !order || !client || !company)
         return toast.error(
@@ -676,7 +681,12 @@ export function OrderEditor({
         supabase.from("orders").select("*").eq("id", orderId).single(),
         supabase.from("clients").select("*").eq("id", form.client_id).single(),
         supabase.from("order_items").select("*").eq("order_id", orderId),
-        supabase.from("company_settings").select("*").limit(1).single(),
+        supabase
+          .from("company_settings")
+          .select("*")
+          .order("updated_at", { ascending: false })
+          .limit(1)
+          .single(),
       ]);
       if (orderError || clientError || itemsError || companyError || !order || !client || !company)
         return toast.error(

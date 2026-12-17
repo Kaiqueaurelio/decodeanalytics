@@ -283,7 +283,7 @@ export const ellaSandboxChat = createServerFn({ method: "POST" })
         : { text: fallbackText };
 
       const duration = Date.now() - startedAt;
-      logAiEvent({
+      await logAiEvent({
         provider: geminiKey
           ? "google-gemini"
           : lovableKey
@@ -348,7 +348,7 @@ export const ellaSandboxChat = createServerFn({ method: "POST" })
     } catch (err) {
       const cls = classifyAiError(err);
       const duration = Date.now() - startedAt;
-      logAiEvent({
+      await logAiEvent({
         provider: "lovable-ai-gateway",
         model: modelName,
         endpoint: "/ella-sandbox",

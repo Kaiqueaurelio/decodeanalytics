@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { brl } from "@/lib/format";
+import { normalizeSearchText } from "@/lib/finance";
 import { cn } from "@/lib/utils";
 import type { PostgrestError } from "@supabase/supabase-js";
 
@@ -231,13 +232,15 @@ function InventoryPage() {
   });
 
   const filteredItems = useMemo(() => {
-    const term = query.trim().toLowerCase();
+    // Busca sem acento/caixa dos dois lados, incluindo o nome do
+    // produto/serviço vinculado (services.name), não só a categoria.
+    const term = normalizeSearchText(query);
     return items.filter((item) => {
       const matchesTerm =
         !term ||
-        [item.name, item.sku, item.location, item.services?.category]
+        [item.name, item.sku, item.location, item.services?.name, item.services?.category]
           .filter(Boolean)
-          .some((value) => String(value).toLowerCase().includes(term));
+          .some((value) => normalizeSearchText(String(value)).includes(term));
       const isZero = Number(item.current_quantity) <= 0;
       const isLow = Number(item.current_quantity) <= Number(item.min_quantity);
       const matchesStatus =
@@ -339,7 +342,7 @@ function InventoryPage() {
     if (!item) return toast.error("Selecione um item.");
     const quantity = toNumber(movement.quantity);
     if (quantity < 0 || (!quantity && movement.type !== "ajuste")) {
-      return toast.error("Informe uma quantidade valida.");
+      return toast.error("Informe uma quantidade válida.");
     }
 
     const previous = Number(item.current_quantity || 0);
@@ -350,7 +353,7 @@ function InventoryPage() {
           ? previous - quantity
           : quantity;
 
-    if (next < 0) return toast.error("A saida deixaria o estoque negativo.");
+    if (next < 0) return toast.error("A saída deixaria o estoque negativo.");
 
     const { data: userData } = await supabase.auth.getUser();
     const update = await inventoryItemsTable().update({ current_quantity: next }).eq("id", item.id);
@@ -424,7 +427,7 @@ function InventoryPage() {
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               className="pl-9"
-              placeholder="Buscar por item, SKU, local ou categoria..."
+              placeholder="Buscar por item, produto vinculado, SKU, local ou categoria..."
             />
           </div>
           <Select
@@ -438,7 +441,7 @@ function InventoryPage() {
               <SelectItem value="todos">Todos</SelectItem>
               <SelectItem value="baixo">Estoque baixo</SelectItem>
               <SelectItem value="zerado">Zerados</SelectItem>
-              <SelectItem value="ok">Saudaveis</SelectItem>
+              <SelectItem value="ok">Saudáveis</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -512,7 +515,7 @@ function InventoryPage() {
       {/* Desktop View: Tabela Tradicional */}
       <Card className="hidden sm:block overflow-hidden border-border/80">
         <div className="border-b p-3">
-          <h3 className="font-extrabold text-brand-blue">Historico recente</h3>
+          <h3 className="font-extrabold text-brand-blue">Histórico recente</h3>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[720px] text-sm">
@@ -551,7 +554,7 @@ function InventoryPage() {
               {!movements.length && (
                 <tr>
                   <td colSpan={6} className="p-6 text-center text-muted-foreground">
-                    Nenhuma movimentacao registrada ainda.
+                    Nenhuma movimentação registrada ainda.
                   </td>
                 </tr>
               )}
@@ -567,7 +570,7 @@ function InventoryPage() {
           </DialogHeader>
           <div className="grid gap-3 md:grid-cols-2">
             <div className="md:col-span-2">
-              <Label>Produto/servico vinculado</Label>
+              <Label>Produto/serviço vinculado</Label>
               <Select
                 value={itemForm.service_id}
                 onValueChange={(value) => {
@@ -584,7 +587,7 @@ function InventoryPage() {
                   <SelectValue placeholder="Opcional" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="none">Sem vinculo</SelectItem>
+                  <SelectItem value="none">Sem vínculo</SelectItem>
                   {services.map((service) => (
                     <SelectItem key={service.id} value={service.id}>
                       {service.name}
@@ -601,7 +604,7 @@ function InventoryPage() {
               />
             </div>
             <div>
-              <Label>SKU / Codigo</Label>
+              <Label>SKU / Código</Label>
               <Input
                 value={itemForm.sku}
                 onChange={(event) => setItemForm({ ...itemForm, sku: event.target.value })}
@@ -618,7 +621,7 @@ function InventoryPage() {
               />
             </div>
             <div>
-              <Label>Estoque minimo</Label>
+              <Label>Estoque mínimo</Label>
               <Input
                 inputMode="decimal"
                 value={itemForm.min_quantity}
@@ -633,7 +636,7 @@ function InventoryPage() {
               />
             </div>
             <div>
-              <Label>Custo unitario</Label>
+              <Label>Custo unitário</Label>
               <Input
                 inputMode="decimal"
                 value={itemForm.cost_price}
@@ -641,14 +644,14 @@ function InventoryPage() {
               />
             </div>
             <div>
-              <Label>Localizacao</Label>
+              <Label>Localização</Label>
               <Input
                 value={itemForm.location}
                 onChange={(event) => setItemForm({ ...itemForm, location: event.target.value })}
               />
             </div>
             <div className="md:col-span-2">
-              <Label>Observacoes</Label>
+              <Label>Observações</Label>
               <Textarea
                 value={itemForm.notes}
                 onChange={(event) => setItemForm({ ...itemForm, notes: event.target.value })}
@@ -702,7 +705,7 @@ function InventoryPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="entrada">Entrada</SelectItem>
-                    <SelectItem value="saida">Saida</SelectItem>
+                    <SelectItem value="saida">Saída</SelectItem>
                     <SelectItem value="ajuste">Ajuste</SelectItem>
                   </SelectContent>
                 </Select>
@@ -721,11 +724,11 @@ function InventoryPage() {
               <Input
                 value={movement.reason}
                 onChange={(event) => setMovement({ ...movement, reason: event.target.value })}
-                placeholder="Compra, venda, perda, conferencia..."
+                placeholder="Compra, venda, perda, conferência..."
               />
             </div>
             <div>
-              <Label>Referencia</Label>
+              <Label>Referência</Label>
               <Input
                 value={movement.reference}
                 onChange={(event) => setMovement({ ...movement, reference: event.target.value })}
@@ -845,7 +848,7 @@ function InventoryCard({
           <p className="text-xl font-black">{formatQty(current, item.unit)}</p>
         </div>
         <div>
-          <span className="text-muted-foreground">Minimo</span>
+          <span className="text-muted-foreground">Mínimo</span>
           <p className="text-xl font-black">{formatQty(min, item.unit)}</p>
         </div>
       </div>
@@ -860,7 +863,7 @@ function InventoryCard({
           <ArrowUpCircle className="h-4 w-4" /> Entrada
         </Button>
         <Button size="sm" variant="outline" onClick={() => onMove("saida")}>
-          <ArrowDownCircle className="h-4 w-4" /> Saida
+          <ArrowDownCircle className="h-4 w-4" /> Saída
         </Button>
         <Button size="sm" variant="outline" onClick={() => onMove("ajuste")}>
           <RefreshCcw className="h-4 w-4" /> Ajuste
@@ -879,7 +882,7 @@ function MovementBadge({ type }: { type: InventoryMovement["type"] }) {
         : "bg-blue-50 text-brand-blue";
   return (
     <span className={cn("rounded-full px-2 py-1 text-xs font-bold", className)}>
-      {type === "entrada" ? "Entrada" : type === "saida" ? "Saida" : "Ajuste"}
+      {type === "entrada" ? "Entrada" : type === "saida" ? "Saída" : "Ajuste"}
     </span>
   );
 }

@@ -14,6 +14,7 @@ import {
   createLovableGateway,
   createNvidiaProvider,
 } from "@/lib/ai-gateway.server";
+import { classifyAiError, logAiEvent, newTraceId } from "./ai-logs.server";
 
 const InputSchema = z.object({
   mimeType: z.string().max(120),
@@ -48,36 +49,69 @@ export const readReceiptPhoto = createServerFn({ method: "POST" })
     }
     const nvidiaModel = process.env["NVIDIA_MODEL"] || "mistralai/mistral-large-4-1t-a52b";
     const nvidiaBaseUrl = process.env["NVIDIA_BASE_URL"] || "https://integrate.api.nvidia.com/v1";
+    const provider = nvidiaKey ? "nvidia" : geminiKey ? "google-gemini" : "lovable-ai-gateway";
+    const modelName = nvidiaKey
+      ? nvidiaModel
+      : geminiKey
+        ? "gemini-2.5-flash"
+        : "google/gemini-2.5-flash";
     const model = nvidiaKey
       ? createNvidiaProvider(nvidiaKey, nvidiaBaseUrl)(nvidiaModel)
       : geminiKey
         ? createGeminiProvider(geminiKey)("gemini-2.5-flash")
         : createLovableGateway(lovableKey as string)("google/gemini-2.5-flash");
 
-    const result = await generateText({
-      model,
-      system:
-        "Você transcreve comprovantes de pagamento e notas fiscais brasileiros. " +
-        "Responda apenas com o texto visível na imagem, linha a linha, sem comentários, " +
-        "sem inventar valores e sem corrigir números. Se algo estiver ilegível, escreva [ilegível].",
-      messages: [
-        {
-          role: "user",
-          content: [
-            {
-              type: "text",
-              text: "Transcreva todo o texto deste comprovante, incluindo estabelecimento, data, hora, forma de pagamento e valor total.",
-            },
-            {
-              type: "image",
-              image: `data:${data.mimeType};base64,${data.dataBase64}`,
-            },
-          ],
-        },
-      ],
-    });
+    const traceId = newTraceId();
+    const startedAt = Date.now();
+    let result;
+    try {
+      result = await generateText({
+        model,
+        system:
+          "Você transcreve comprovantes de pagamento e notas fiscais brasileiros. " +
+          "Responda apenas com o texto visível na imagem, linha a linha, sem comentários, " +
+          "sem inventar valores e sem corrigir números. Se algo estiver ilegível, escreva [ilegível].",
+        messages: [
+          {
+            role: "user",
+            content: [
+              {
+                type: "text",
+                text: "Transcreva todo o texto deste comprovante, incluindo estabelecimento, data, hora, forma de pagamento e valor total.",
+              },
+              {
+                type: "image",
+                image: `data:${data.mimeType};base64,${data.dataBase64}`,
+              },
+            ],
+          },
+        ],
+      });
+    } catch (err) {
+      await logAiEvent({
+        provider,
+        model: modelName,
+        endpoint: "/receipt-ocr",
+        trace_id: traceId,
+        status: "error",
+        duration_ms: Date.now() - startedAt,
+        user_id: userId,
+        ...classifyAiError(err),
+      });
+      throw err;
+    }
 
     const text = result.text.trim();
+    await logAiEvent({
+      provider,
+      model: modelName,
+      endpoint: "/receipt-ocr",
+      trace_id: traceId,
+      status: text ? "success" : "error",
+      duration_ms: Date.now() - startedAt,
+      user_id: userId,
+      ...(text ? {} : { error_type: "validation", error_message: "OCR sem texto legível" }),
+    });
     if (!text) {
       throw new Error("Não consegui ler texto nessa foto. Tente uma foto mais nítida.");
     }

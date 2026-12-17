@@ -51,11 +51,13 @@ const ERROR_LABELS: Record<string, string> = {
 
 function AiLogsPage() {
   const [statusFilter, setStatusFilter] = useState<"all" | "error" | "success">("all");
-  const [endpointFilter, setEndpointFilter] = useState<"all" | "/ella" | "/assistente">("all");
+  const [endpointFilter, setEndpointFilter] = useState<
+    "all" | "/ella" | "/ella/execute" | "/ella-sandbox" | "/assistente" | "/receipt-ocr"
+  >("all");
   const [health, setHealth] = useState<null | { status: number; ok: boolean }>(null);
   const [checkingHealth, setCheckingHealth] = useState(false);
 
-  const { data, isLoading, refetch, isFetching } = useQuery({
+  const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
     queryKey: ["ai_provider_logs", statusFilter, endpointFilter],
     queryFn: async () => {
       let q = supabase
@@ -165,7 +167,17 @@ function AiLogsPage() {
             <label className="text-xs text-muted-foreground">Endpoint</label>
             <Select
               value={endpointFilter}
-              onValueChange={(v) => setEndpointFilter(v as "all" | "/ella" | "/assistente")}
+              onValueChange={(v) =>
+                setEndpointFilter(
+                  v as
+                    | "all"
+                    | "/ella"
+                    | "/ella/execute"
+                    | "/ella-sandbox"
+                    | "/assistente"
+                    | "/receipt-ocr",
+                )
+              }
             >
               <SelectTrigger className="w-44">
                 <SelectValue />
@@ -173,18 +185,41 @@ function AiLogsPage() {
               <SelectContent>
                 <SelectItem value="all">Todos</SelectItem>
                 <SelectItem value="/ella">/ella (admin)</SelectItem>
+                <SelectItem value="/ella/execute">/ella/execute (ações)</SelectItem>
+                <SelectItem value="/ella-sandbox">/ella-sandbox (teste)</SelectItem>
                 <SelectItem value="/assistente">/assistente (público)</SelectItem>
+                <SelectItem value="/receipt-ocr">/receipt-ocr (comprovante)</SelectItem>
               </SelectContent>
             </Select>
           </div>
         </div>
+
+        {isError && (
+          <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm">
+            <AlertTriangle className="h-5 w-5 shrink-0 text-destructive" />
+            <p className="min-w-0 flex-1">
+              Não foi possível carregar os registros
+              {error instanceof Error ? `: ${error.message}` : ""}. A lista vazia aqui é falha de
+              leitura, não ausência de chamadas.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isFetching}
+              onClick={() => void refetch()}
+            >
+              {isFetching ? "Carregando…" : "Tentar novamente"}
+            </Button>
+          </div>
+        )}
 
         {/* Mobile View: Cards responsivos */}
         <div className="grid gap-2.5 sm:hidden p-3 pt-0">
           {isLoading && (
             <div className="py-8 text-center text-xs text-muted-foreground">Carregando…</div>
           )}
-          {!isLoading && (data ?? []).length === 0 && (
+          {!isLoading && !isError && (data ?? []).length === 0 && (
             <div className="py-8 text-center text-xs text-muted-foreground">Nenhum registro.</div>
           )}
           {(data ?? []).map((r) => (
@@ -250,7 +285,7 @@ function AiLogsPage() {
                   </td>
                 </tr>
               )}
-              {!isLoading && (data ?? []).length === 0 && (
+              {!isLoading && !isError && (data ?? []).length === 0 && (
                 <tr>
                   <td colSpan={9} className="py-6 text-center text-muted-foreground">
                     Nenhum registro.

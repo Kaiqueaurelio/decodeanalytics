@@ -69,6 +69,7 @@ export function useCompanyInfo(): CompanyInfo {
           how_it_works_title, contact_title, contact_description
         `,
         )
+        .order("updated_at", { ascending: false })
         .limit(1)
         .maybeSingle();
       return data;

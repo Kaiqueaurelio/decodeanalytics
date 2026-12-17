@@ -25,6 +25,7 @@ import {
 } from "./ella.helpers.server";
 import { classifyAiError, logAiEvent, newTraceId } from "./ai-logs.server";
 import { inferCatalogCategory, imagePathFor } from "@/lib/catalog-images";
+import { spToday } from "@/lib/finance";
 import {
   canUseEllaAction,
   hasAdministratorAccess,
@@ -32,6 +33,7 @@ import {
   isMutatingAction,
   parseLocalAdminCommand,
   summarizeAdminAction,
+  summarizeCashStatus,
   undoTableFor,
 } from "@/lib/ella-admin";
 
@@ -182,6 +184,30 @@ type DatabaseWithInventory = Omit<Database, "public"> & {
 
 type PendingAction = { action: string; input: Record<string, Json>; summary: string };
 
+/**
+ * Caixa do dia (ferramenta cash_status e fallback local usam o mesmo
+ * caminho): data padrão em America/Sao_Paulo e erro de leitura propagado —
+ * nunca um saldo zerado fingindo que o dia está vazio.
+ */
+async function fetchCashStatus(supabase: SupabaseClient<Database>, date?: string) {
+  const day = date ?? spToday();
+  const [entriesRes, closureRes] = await Promise.all([
+    supabase
+      .from("cash_entries")
+      .select("type,amount,payment_method,category")
+      .eq("entry_date", day),
+    supabase.from("cash_closures").select("*").eq("closure_date", day).maybeSingle(),
+  ]);
+  if (entriesRes.error) return { error: entriesRes.error.message };
+  if (closureRes.error) return { error: closureRes.error.message };
+  return {
+    date: day,
+    ...summarizeCashStatus(entriesRes.data ?? []),
+    closed: !!closureRes.data,
+    closure: closureRes.data ?? null,
+  };
+}
+
 async function ellaLocalFallback({
   message,
   supabase,
@@ -232,8 +258,28 @@ async function ellaLocalFallback({
     }
     return queuePending(local.action, local.input);
   }
+  if (local?.kind === "query" && local.action === "cash_status") {
+    const status = await fetchCashStatus(supabase);
+    pushTool("cash_status", {}, status);
+    if ("error" in status) {
+      return {
+        response: `Não consegui consultar o caixa de hoje: ${status.error}`,
+        toolActivity,
+        pendingActions,
+      };
+    }
+    return {
+      response:
+        `Caixa de hoje (${status.date}): entraram R$ ${status.total_in.toFixed(2)}, ` +
+        `saíram R$ ${status.total_out.toFixed(2)}, saldo R$ ${status.balance.toFixed(2)} ` +
+        `em ${status.entries_count} lançamento(s). ` +
+        (status.closed ? "O dia já foi fechado." : "O dia ainda está aberto."),
+      toolActivity,
+      pendingActions,
+    };
+  }
   if (local?.kind === "query" && local.action === "sales_today") {
-    const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+    const today = spToday();
     const { data, error } = await supabase
       .from("cash_entries")
       .select("amount,category")
@@ -1144,43 +1190,9 @@ function buildEllaTools(supabase: SupabaseClient<Database>, userId: string, isAd
       description:
         "Panorama do caixa do dia: total de entradas, saídas, saldo, e se o dia já foi fechado.",
       inputSchema: z.object({
-        date: z.string().optional().describe("YYYY-MM-DD — padrão: hoje"),
+        date: z.string().optional().describe("YYYY-MM-DD — padrão: hoje (America/Sao_Paulo)"),
       }),
-      execute: async ({ date }) => {
-        const day = date ?? new Date().toISOString().slice(0, 10);
-        const [entriesRes, closureRes] = await Promise.all([
-          supabase
-            .from("cash_entries")
-            .select("type,amount,payment_method,category")
-            .eq("entry_date", day),
-          supabase.from("cash_closures").select("*").eq("closure_date", day).maybeSingle(),
-        ]);
-        const entries = (entriesRes.data ?? []).filter(
-          (entry) => !(entry.category ?? "").startsWith("__decode_"),
-        );
-        const total_in = entries
-          .filter((e) => e.type === "entrada")
-          .reduce((s, e) => s + Number(e.amount), 0);
-        const total_out = entries
-          .filter((e) => e.type === "saida")
-          .reduce((s, e) => s + Number(e.amount), 0);
-        const by_method: Record<string, number> = {};
-        for (const e of entries) {
-          const k = e.payment_method ?? "outro";
-          const sign = e.type === "entrada" ? 1 : -1;
-          by_method[k] = (by_method[k] ?? 0) + sign * Number(e.amount);
-        }
-        return {
-          date: day,
-          total_in,
-          total_out,
-          balance: total_in - total_out,
-          entries_count: entries.length,
-          by_method,
-          closed: !!closureRes.data,
-          closure: closureRes.data ?? null,
-        };
-      },
+      execute: async ({ date }) => fetchCashStatus(supabase, date),
     }),
     close_cash: tool({
       description:
@@ -1399,7 +1411,7 @@ function buildEllaTools(supabase: SupabaseClient<Database>, userId: string, isAd
       description: "Vendas/entradas de caixa de hoje (America/Sao_Paulo): total e quantidade.",
       inputSchema: z.object({}),
       execute: async () => {
-        const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+        const today = spToday();
         const { data, error } = await supabase
           .from("cash_entries")
           .select("amount,category,payment_method")
@@ -1617,7 +1629,7 @@ export const ellaChat = createServerFn({ method: "POST" })
         }
       }
 
-      logAiEvent({
+      await logAiEvent({
         provider: "lovable-ai-gateway",
         model: "google/gemini-2.5-flash",
         endpoint: "/ella",
@@ -1648,7 +1660,7 @@ export const ellaChat = createServerFn({ method: "POST" })
     } catch (err) {
       const cls = classifyAiError(err);
       console.error("ellaChat error:", traceId, cls);
-      logAiEvent({
+      await logAiEvent({
         provider: "lovable-ai-gateway",
         model: "google/gemini-2.5-flash",
         endpoint: "/ella",
@@ -1741,7 +1753,7 @@ export const ellaAdminExecute = createServerFn({ method: "POST" })
         .from(table as "clients")
         .delete()
         .eq("id", id);
-      logAiEvent({
+      await logAiEvent({
         provider: "ella-admin-plus",
         endpoint: "/ella/execute",
         trace_id: traceId,
@@ -1775,7 +1787,7 @@ export const ellaAdminExecute = createServerFn({ method: "POST" })
       } as never,
     )) as Record<string, unknown>;
     const failed = typeof result?.error === "string";
-    logAiEvent({
+    await logAiEvent({
       provider: "ella-admin-plus",
       endpoint: "/ella/execute",
       trace_id: traceId,

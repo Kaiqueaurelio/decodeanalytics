@@ -335,11 +335,13 @@ function CatalogAdminPage() {
   }
 
   async function toggleFavorite(product: Product) {
-    const current: FinanceConfig = financeConfig ?? {
-      goals: { day: null, month: null },
-      budgets: {},
-      favorites: [],
-    };
+    if (!financeConfig) {
+      setMessage(
+        "Configurações ainda não carregadas — favorito não salvo para não apagar metas/favoritos.",
+      );
+      return;
+    }
+    const current: FinanceConfig = financeConfig;
     const favorites = current.favorites.includes(product.id)
       ? current.favorites.filter((id) => id !== product.id)
       : [...current.favorites, product.id];

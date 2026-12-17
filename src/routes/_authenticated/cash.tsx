@@ -206,7 +206,11 @@ function CashPage() {
     queryFn: listPayables,
   });
 
-  const { data: financeConfig } = useQuery({
+  const {
+    data: financeConfig,
+    isLoading: financeConfigLoading,
+    error: financeConfigError,
+  } = useQuery({
     queryKey: ["finance_config"],
     queryFn: loadFinanceConfig,
   });
@@ -330,19 +334,18 @@ function CashPage() {
     if (!form.description.trim() || amount <= 0) {
       return toast.error("Preencha descrição e um valor maior que zero.");
     }
-    const duplicate = findPossibleDuplicate(boxEntries, {
+    // Duplicidade checa TODOS os caixas (Decode + Pessoal), não só o
+    // filtro da tela; aviso sem bloquear o lançamento manual.
+    const duplicate = findPossibleDuplicate(entries, {
       amount,
       entry_date: form.entry_date,
       description: form.description,
       payment_method: form.payment_method,
     });
-    if (
-      duplicate &&
-      !confirm(
-        `Possível duplicidade: já existe "${duplicate.description}" de ${brl(duplicate.amount)} em ${fmtDate(duplicate.entry_date)}. Lançar mesmo assim?`,
-      )
-    ) {
-      return;
+    if (duplicate) {
+      toast.warning(
+        `Possível duplicidade: já existe "${duplicate.description}" de ${brl(duplicate.amount)} em ${fmtDate(duplicate.entry_date)}. O lançamento será salvo mesmo assim — confira depois.`,
+      );
     }
     const signature = JSON.stringify({ ...form, amount });
     if (pendingEntryRef.current?.signature !== signature) {
@@ -554,50 +557,28 @@ function CashPage() {
   }
 
   async function undoReceivableInner(receivable: (typeof receivables)[number]) {
-    if (receivable.orders?.production_status === "cancelado") {
+    if (receivable.status === "cancelado" || receivable.orders?.production_status === "cancelado") {
       return toast.error("A OS desta cobrança está cancelada; a baixa não pode ser desfeita.");
     }
     if (!confirm("Desfazer esta baixa? O lançamento sai do caixa e a conta volta a pendente.")) {
       return;
     }
-    try {
-      const { error: deleteError } = await supabase
-        .from("cash_entries")
-        .delete()
-        .eq("receivable_id", receivable.id);
-      if (deleteError) throw deleteError;
-      if (receivable.order_id) {
-        const { data: order } = await supabase
-          .from("orders")
-          .select("total, paid")
-          .eq("id", receivable.order_id)
-          .maybeSingle();
-        if (order) {
-          const nextPaid = Math.max(0, money(order.paid) - money(receivable.amount));
-          await supabase
-            .from("orders")
-            .update({
-              paid: nextPaid,
-              payment_status: nextPaid > 0 ? "pago_parcial" : "nao_pago",
-            })
-            .eq("id", receivable.order_id);
-        }
-      }
-      const { error } = await supabase
-        .from("receivables")
-        .update({
-          status: "pendente",
-          paid_at: null,
-          amount: receivable.amount,
-          due_date: receivable.due_date,
-        })
-        .eq("id", receivable.id);
-      if (error) throw error;
-      toast.success("Baixa desfeita.");
-      invalidateFinance();
-    } catch (err) {
-      toast.error(errorMessage(err) || "Não consegui desfazer a baixa.");
-    }
+    // RPC atômica: apaga o lançamento, reabre a conta e ajusta o pago da OS
+    // numa transação só. O caminho antigo fazia 3 escritas separadas — se a
+    // última falhasse, o caixa ficava sem o lançamento e a conta paga.
+    const rpc = supabase.rpc as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{
+      data: { undone?: boolean; already_open?: boolean } | null;
+      error: { message: string } | null;
+    }>;
+    const { data, error } = await rpc("undo_receivable_and_cash", {
+      p_receivable_id: receivable.id,
+    });
+    if (error) return toast.error(error.message);
+    toast.success(data?.already_open ? "Esta cobrança já estava em aberto." : "Baixa desfeita.");
+    invalidateFinance();
   }
 
   async function saveBudget(category: string) {
@@ -611,11 +592,16 @@ function CashPage() {
       return toast.error("Informe um teto válido (ex.: 1.234,56) ou deixe vazio para remover.");
     }
     const value = money(parsedBudget);
-    const current = financeConfig ?? {
-      goals: { day: null, month: null },
-      budgets: {},
-      favorites: [],
-    };
+    if (!financeConfig) {
+      return toast.error(
+        financeConfigLoading
+          ? "Aguarde as configurações carregarem antes de salvar o teto."
+          : financeConfigError
+            ? "Falha ao carregar as configurações — teto não salvo para não apagar metas/favoritos."
+            : "Configurações não carregadas — teto não salvo para não apagar metas/favoritos.",
+      );
+    }
+    const current = financeConfig;
     const budgets = { ...current.budgets };
     if (value > 0) budgets[category] = value;
     else delete budgets[category];
@@ -1354,17 +1340,21 @@ function CashPage() {
                 <p className="font-black">{fmtDate(closure.closure_date)}</p>
                 <p className="text-xs text-muted-foreground">
                   Inicial {brl(closure.initial_amount)} · Esperado {brl(closure.expected_cash)} ·
-                  Contado {brl(closure.counted_cash)}
+                  Contado {closure.counted_cash == null ? "não contado" : brl(closure.counted_cash)}
                 </p>
                 <p
                   className={cn(
                     "mt-1 font-black",
-                    Math.abs(Number(closure.difference)) < 0.01
-                      ? "text-emerald-700 dark:text-emerald-400"
-                      : "text-amber-800 dark:text-amber-300",
+                    closure.difference == null
+                      ? "text-muted-foreground"
+                      : Math.abs(Number(closure.difference)) < 0.01
+                        ? "text-emerald-700 dark:text-emerald-400"
+                        : "text-amber-800 dark:text-amber-300",
                   )}
                 >
-                  Diferença {brl(closure.difference)}
+                  {closure.difference == null
+                    ? "Diferença não apurada (fechamento automático)"
+                    : `Diferença ${brl(closure.difference)}`}
                 </p>
               </div>
             ))}

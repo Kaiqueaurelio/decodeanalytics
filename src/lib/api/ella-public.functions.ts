@@ -205,7 +205,7 @@ export const ellaPublicChat = createServerFn({ method: "POST" })
         maxRetries: 0,
         stopWhen: stepCountIs(4),
       });
-      logAiEvent({
+      await logAiEvent({
         provider: "lovable-ai-gateway",
         model: "google/gemini-2.5-flash",
         endpoint: "/assistente",
@@ -223,7 +223,7 @@ export const ellaPublicChat = createServerFn({ method: "POST" })
     } catch (err) {
       const cls = classifyAiError(err);
       console.error("ellaPublicChat error:", traceId, cls);
-      logAiEvent({
+      await logAiEvent({
         provider: "lovable-ai-gateway",
         model: "google/gemini-2.5-flash",
         endpoint: "/assistente",

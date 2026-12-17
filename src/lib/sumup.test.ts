@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   buildCheckoutPayload,
+  describeEdgeError,
+  edgeFunctionPayload,
   isSumUpPaid,
   parseSumUpWebhook,
   receivableIdFromReference,
+  SUMUP_MIN_AMOUNT,
   sumUpReference,
   validChargeAmount,
 } from "./sumup";
@@ -19,15 +22,25 @@ describe("sumup", () => {
     expect(isSumUpPaid(undefined)).toBe(false);
   });
 
-  it("referência ida e volta", () => {
-    expect(receivableIdFromReference(sumUpReference(ID))).toBe(ID);
+  it("referência única por tentativa, ida e volta", () => {
+    expect(sumUpReference(ID, "a1b2c3d4")).toBe(`decode:${ID}:a1b2c3d4`);
+    expect(receivableIdFromReference(sumUpReference(ID, "a1b2c3d4"))).toBe(ID);
+    // Duas tentativas da mesma conta não repetem a referência.
+    expect(sumUpReference(ID)).not.toBe(sumUpReference(ID));
+    expect(sumUpReference(ID)).toMatch(new RegExp(`^decode:${ID}:[0-9a-f]{8}$`));
+    // Formato antigo (sem sufixo) continua baixável pelo webhook.
+    expect(receivableIdFromReference(`decode:${ID}`)).toBe(ID);
+    expect(receivableIdFromReference(`decode:${ID}:xyz`)).toBeNull();
     expect(receivableIdFromReference("outra:coisa")).toBeNull();
     expect(receivableIdFromReference(42)).toBeNull();
   });
 
-  it("valor inválido rejeitado", () => {
+  it("valor abaixo do mínimo da SumUp rejeitado", () => {
     expect(validChargeAmount(37)).toBe(37);
     expect(validChargeAmount("12,50")).toBe(12.5);
+    expect(validChargeAmount(SUMUP_MIN_AMOUNT)).toBe(1);
+    expect(validChargeAmount(0.99)).toBeNull();
+    expect(validChargeAmount(0.5)).toBeNull();
     expect(validChargeAmount(0)).toBeNull();
     expect(validChargeAmount(-5)).toBeNull();
     expect(validChargeAmount("abc")).toBeNull();
@@ -43,9 +56,48 @@ describe("sumup", () => {
     });
   });
 
-  it("payload de cobrança mock", () => {
+  it("payload hosted checkout com return_url (webhook) e redirect_url", () => {
+    const payload = buildCheckoutPayload({
+      receivableId: ID,
+      amount: 80,
+      merchantCode: "M123",
+      attempt: "deadbeef",
+      returnUrl: "https://exemplo.supabase.co/functions/v1/sumup-webhook",
+      redirectUrl: "https://decodeanalyticsdev.vercel.app/receivables",
+    });
+    expect(payload).toMatchObject({
+      checkout_reference: `decode:${ID}:deadbeef`,
+      amount: 80,
+      currency: "BRL",
+      merchant_code: "M123",
+      hosted_checkout: { enabled: true },
+      return_url: "https://exemplo.supabase.co/functions/v1/sumup-webhook",
+      redirect_url: "https://decodeanalyticsdev.vercel.app/receivables",
+    });
+  });
+
+  it("erro da Edge Function é lido de error.context.json", async () => {
+    const context = new Response(
+      JSON.stringify({ code: "SUMUP_NOT_CONFIGURED", error: "sem chave" }),
+      { status: 503, headers: { "Content-Type": "application/json" } },
+    );
+    await expect(edgeFunctionPayload(null, { context })).resolves.toEqual({
+      code: "SUMUP_NOT_CONFIGURED",
+      error: "sem chave",
+    });
+    await expect(edgeFunctionPayload({ paymentUrl: "https://pay" }, null)).resolves.toEqual({
+      paymentUrl: "https://pay",
+    });
+    await expect(edgeFunctionPayload(null, new Error("rede"))).resolves.toEqual({});
+  });
+
+  it("mensagem de erro exibe código e status upstream", () => {
     expect(
-      buildCheckoutPayload({ receivableId: ID, amount: 80, merchantCode: "M123" }),
-    ).toMatchObject({ amount: 80, currency: "BRL", merchant_code: "M123" });
+      describeEdgeError(
+        { code: "INVALID_AMOUNT", error: "A SumUp recusou.", upstream_status: 400 },
+        "falhou",
+      ),
+    ).toBe("A SumUp recusou. (código: INVALID_AMOUNT · provedor HTTP 400)");
+    expect(describeEdgeError({}, "falhou")).toBe("falhou");
   });
 });

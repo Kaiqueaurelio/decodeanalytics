@@ -222,11 +222,13 @@ function ContractsPage() {
   const { data: company } = useQuery({
     queryKey: ["company-contract-info"],
     queryFn: async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("company_settings")
         .select("name,document,address,whatsapp")
+        .order("updated_at", { ascending: false })
         .limit(1)
         .maybeSingle();
+      if (error) throw error;
       return data;
     },
   });
@@ -525,7 +527,7 @@ function ContractsPage() {
             />
           </div>
           <Tabs value={status} onValueChange={setStatus}>
-            <TabsList className="grid w-full grid-cols-3 sm:w-auto sm:grid-cols-6">
+            <TabsList className="grid h-auto w-full grid-cols-3 sm:w-auto sm:grid-cols-7">
               <TabsTrigger value="todos">Todos</TabsTrigger>
               <TabsTrigger value="rascunho">Rascunhos</TabsTrigger>
               <TabsTrigger value="enviado">Enviados</TabsTrigger>

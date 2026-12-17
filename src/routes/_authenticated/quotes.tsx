@@ -125,7 +125,12 @@ function QuotesPage() {
         supabase.from("quotes").select("*").eq("id", id).single(),
         supabase.from("quotes").select("client_id, clients(*)").eq("id", id).single(),
         supabase.from("quote_items").select("*").eq("quote_id", id),
-        supabase.from("company_settings").select("*").limit(1).single(),
+        supabase
+          .from("company_settings")
+          .select("*")
+          .order("updated_at", { ascending: false })
+          .limit(1)
+          .single(),
       ]);
       const queryError =
         quoteResult.error ?? clientResult.error ?? itemsResult.error ?? companyResult.error;

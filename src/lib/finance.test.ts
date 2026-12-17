@@ -6,6 +6,9 @@ import {
   discountAmount,
   dueBucket,
   findPossibleDuplicate,
+  isCashSessionOpenToday,
+  normalizePaymentMethod,
+  normalizeSearchText,
   groupCashFlow,
   monthSummary,
   parseReceiptText,
@@ -242,6 +245,63 @@ describe("exportação e comprovante", () => {
         description: "Papelaria",
       }),
     ).toBeNull();
+  });
+
+  it("duplicidade normaliza pagamento e tokens (PDV x manual, sem acento)", () => {
+    expect(normalizePaymentMethod("PIX QR Code")).toBe("pix");
+    expect(normalizePaymentMethod("Pix")).toBe("pix");
+    expect(normalizePaymentMethod("Cartão de crédito")).toBe("credito");
+    expect(normalizeSearchText("Caneca Personalizada — Açaí")).toBe("caneca personalizada acai");
+    const existing = [
+      entry({
+        amount: 37,
+        description: "PDV - 1x Caneca personalizada",
+        payment_method: "PIX QR Code",
+        box: "pessoal",
+      }),
+    ];
+    // Mesmo valor/data, descrição manual sem acento e Pix "simples".
+    expect(
+      findPossibleDuplicate(existing, {
+        amount: 37,
+        entry_date: "2026-12-16",
+        description: "caneca personalizada",
+        payment_method: "Pix",
+      }),
+    ).not.toBeNull();
+    // Valor/data iguais mas descrição e forma totalmente diferentes: sem aviso.
+    expect(
+      findPossibleDuplicate(existing, {
+        amount: 37,
+        entry_date: "2026-12-16",
+        description: "Combustível posto",
+        payment_method: "Dinheiro",
+      }),
+    ).toBeNull();
+  });
+
+  it("sessão de caixa só vale aberta hoje em São Paulo", () => {
+    const now = new Date("2026-12-16T15:00:00-03:00");
+    const base = { operator: "Kaique", initialAmount: 50 };
+    expect(
+      isCashSessionOpenToday({ ...base, openedAt: "2026-12-16T08:00:00-03:00" }, "2026-12-16", now),
+    ).toBe(true);
+    // Aberta ontem à noite (ainda que "ontem" em UTC seja outro dia).
+    expect(
+      isCashSessionOpenToday({ ...base, openedAt: "2026-12-15T23:30:00-03:00" }, "2026-12-16", now),
+    ).toBe(false);
+    expect(isCashSessionOpenToday({ ...base, openedAt: "lixo" }, "2026-12-16", now)).toBe(false);
+    expect(
+      isCashSessionOpenToday({ ...base, openedAt: "2026-12-16T20:00:00-03:00" }, "2026-12-16", now),
+    ).toBe(false);
+    expect(
+      isCashSessionOpenToday(
+        { operator: " ", initialAmount: -1, openedAt: "2026-12-16T08:00:00-03:00" },
+        "2026-12-16",
+        now,
+      ),
+    ).toBe(false);
+    expect(isCashSessionOpenToday(null, "2026-12-16", now)).toBe(false);
   });
 });
 

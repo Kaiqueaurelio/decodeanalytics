@@ -125,7 +125,7 @@ function EllaTrainingPage() {
   };
   const [form, setForm] = useState(emptyForm);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
     queryKey: ["ella_knowledge"],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -317,6 +317,24 @@ function EllaTrainingPage() {
 
         {isLoading ? (
           <div className="py-10 text-center text-muted-foreground">Carregando…</div>
+        ) : isError ? (
+          <div className="space-y-3 py-10 text-center">
+            <p className="font-medium text-destructive">
+              Não foi possível carregar os treinamentos
+              {error instanceof Error ? `: ${error.message}` : ""}
+            </p>
+            <p className="text-sm text-muted-foreground">
+              A lista vazia aqui é falha de leitura, não ausência de treinamento.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isFetching}
+              onClick={() => void refetch()}
+            >
+              {isFetching ? "Carregando…" : "Tentar novamente"}
+            </Button>
+          </div>
         ) : filtered.length === 0 ? (
           <div className="py-10 text-center text-muted-foreground">
             <BookOpen className="h-8 w-8 mx-auto mb-2 opacity-50" />

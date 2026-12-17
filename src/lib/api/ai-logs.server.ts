@@ -88,7 +88,7 @@ export function classifyAiError(err: unknown): {
 export async function logAiEvent(input: AiLogInput): Promise<void> {
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    await supabaseAdmin.from("ai_provider_logs").insert({
+    const { error } = await supabaseAdmin.from("ai_provider_logs").insert({
       provider: input.provider,
       model: input.model ?? null,
       endpoint: input.endpoint,
@@ -102,6 +102,15 @@ export async function logAiEvent(input: AiLogInput): Promise<void> {
       ip: input.ip ?? null,
       extra: input.extra ?? null,
     });
+    // O insert do Supabase não lança: sem checar, falha de log sumia.
+    if (error) {
+      console.error("[ai-logs] failed to persist log", {
+        endpoint: input.endpoint,
+        trace_id: input.trace_id,
+        message: error.message,
+        code: error.code,
+      });
+    }
   } catch (e) {
     // Nunca deixar log de erro quebrar a resposta principal.
     console.error("[ai-logs] failed to persist log", e);

@@ -44,15 +44,17 @@ function BrandSettingsPage() {
   const [form, setForm] = useState<Brand>(defaults);
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: ["admin-brand-settings"],
     enabled: isAdmin,
     queryFn: async () => {
+      // Singleton: com duplicados antigos, vale a linha mais recente.
       const { data, error } = await supabase
         .from("company_settings")
         .select(
           "id,name,logo_url,whatsapp,address,brand_background,brand_primary,brand_secondary,brand_accent",
         )
+        .order("updated_at", { ascending: false })
         .limit(1)
         .maybeSingle();
       if (error) throw error;
@@ -60,7 +62,18 @@ function BrandSettingsPage() {
     },
   });
   useEffect(() => {
-    if (data) setForm({ ...defaults, ...data, logo_url: defaults.logo_url });
+    if (data)
+      setForm({
+        id: data.id,
+        name: data.name || defaults.name,
+        logo_url: defaults.logo_url,
+        whatsapp: data.whatsapp || defaults.whatsapp,
+        address: data.address || defaults.address,
+        brand_background: data.brand_background || defaults.brand_background,
+        brand_primary: data.brand_primary || defaults.brand_primary,
+        brand_secondary: data.brand_secondary || defaults.brand_secondary,
+        brand_accent: data.brand_accent || defaults.brand_accent,
+      });
   }, [data]);
   if (authLoading || isLoading)
     return (
@@ -79,6 +92,12 @@ function BrandSettingsPage() {
     setForm((current) => ({ ...current, [key]: value }));
   async function save(e: FormEvent) {
     e.preventDefault();
+    // Sem leitura confirmada, salvar poderia inserir uma segunda linha
+    // singleton (o formulário estaria só com os valores padrão).
+    if (error) {
+      setNotice("Recarregue as configurações antes de salvar — a leitura falhou.");
+      return;
+    }
     setSaving(true);
     setNotice("");
     const payload = {
@@ -91,9 +110,27 @@ function BrandSettingsPage() {
       brand_secondary: form.brand_secondary,
       brand_accent: form.brand_accent,
     };
-    const result = form.id
-      ? await supabase.from("company_settings").update(payload).eq("id", form.id)
-      : await supabase.from("company_settings").insert(payload);
+    let targetId = form.id;
+    if (!targetId) {
+      // Reconfere a existência antes de inserir: se já há linha (criada
+      // depois da leitura ou fora desta tela), atualiza ela em vez de
+      // duplicar o singleton.
+      const existing = await supabase
+        .from("company_settings")
+        .select("id")
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (existing.error) {
+        setSaving(false);
+        setNotice(`Não foi possível confirmar o registro atual: ${existing.error.message}`);
+        return;
+      }
+      targetId = existing.data?.id;
+    }
+    const result = targetId
+      ? await supabase.from("company_settings").update(payload).eq("id", targetId).select("id")
+      : await supabase.from("company_settings").insert(payload).select("id");
     setSaving(false);
     if (result.error) {
       setNotice(
@@ -101,6 +138,11 @@ function BrandSettingsPage() {
       );
       return;
     }
+    if (!result.data?.length) {
+      setNotice("Nada foi salvo: nenhuma configuração foi atualizada (sem permissão?).");
+      return;
+    }
+    setForm((current) => ({ ...current, id: result.data[0].id }));
     await qc.invalidateQueries({ queryKey: ["company_settings"] });
     await qc.invalidateQueries({ queryKey: ["admin-brand-settings"] });
     setNotice("Configurações salvas.");
@@ -115,8 +157,26 @@ function BrandSettingsPage() {
         <p className="mt-2 text-slate-300">Atualize os dados sem editar o código.</p>
       </div>
       {error && (
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl bg-amber-400/10 p-3 text-sm text-amber-100">
+          <p>
+            Não foi possível carregar as configurações salvas
+            {error instanceof Error ? `: ${error.message}` : ""}. Os valores abaixo são apenas o
+            padrão da tela — salvar está bloqueado até recarregar, para não duplicar o registro.
+          </p>
+          <button
+            type="button"
+            disabled={isFetching}
+            onClick={() => void refetch()}
+            className="rounded-lg border border-amber-200/40 px-3 py-1.5 font-semibold disabled:opacity-60"
+          >
+            {isFetching ? "Carregando…" : "Tentar novamente"}
+          </button>
+        </div>
+      )}
+      {!error && data === null && (
         <p className="mb-4 rounded-xl bg-amber-400/10 p-3 text-sm text-amber-100">
-          Configurações indisponíveis. A migração de marca pode ainda não ter sido aplicada.
+          Nenhuma configuração salva ainda: os valores abaixo são o padrão da tela, não dados
+          gravados. Ao salvar, o registro da empresa é criado com eles.
         </p>
       )}
       <form onSubmit={save} className="grid gap-6 lg:grid-cols-[1.2fr_.8fr]">
@@ -166,7 +226,7 @@ function BrandSettingsPage() {
             />
           </label>
           <button
-            disabled={saving}
+            disabled={saving || Boolean(error)}
             className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-gradient-to-r from-[#087CF0] to-[#7138F5] px-5 font-bold disabled:opacity-60"
           >
             {saving ? (

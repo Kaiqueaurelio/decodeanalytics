@@ -73,8 +73,11 @@ import { NumericKeypad, type KeypadMode } from "@/components/finance/NumericKeyp
 import { ReceiptDialog } from "@/components/finance/ReceiptDialog";
 import {
   addDaysIso,
+  boxOf,
   discountAmount,
+  findPossibleDuplicate,
   goalProgress,
+  isCashSessionOpenToday,
   money,
   paymentMethodTotals,
   quoteText,
@@ -83,12 +86,7 @@ import {
   topProducts,
   visibleEntries,
 } from "@/lib/finance";
-import {
-  insertCashEntry,
-  loadFinanceConfig,
-  saveFinanceConfig,
-  type FinanceConfig,
-} from "@/lib/finance-store";
+import { insertCashEntry, loadFinanceConfig, saveFinanceConfig } from "@/lib/finance-store";
 import { SmartImage } from "@/components/storefront/SmartImage";
 import {
   resolveProductFallbackImage,
@@ -284,19 +282,17 @@ const MACHINE_PAYMENT_OPTIONS = [
 ] as const;
 
 function today() {
-  const date = new Date();
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+  // Dia do caixa é o dia em America/Sao_Paulo, não o fuso do aparelho.
+  return spToday();
 }
 
 function todayRange() {
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  const end = new Date(start);
-  end.setDate(end.getDate() + 1);
-  return { start: start.toISOString(), end: end.toISOString(), day: today() };
+  const day = today();
+  return {
+    start: `${day}T00:00:00-03:00`,
+    end: `${addDaysIso(day, 1)}T00:00:00-03:00`,
+    day,
+  };
 }
 
 function toNumber(value: unknown) {
@@ -346,6 +342,13 @@ function PDVPage() {
   const [lastQuote, setLastQuote] = useState<{ id: string; number: number } | null>(null);
   const [convertingQuoteId, setConvertingQuoteId] = useState("");
   const [showGoals, setShowGoals] = useState(false);
+  const [savingGoals, setSavingGoals] = useState(false);
+  // Revalida a sessão a cada minuto (virada do dia com a tela aberta).
+  const [, setSessionTick] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => setSessionTick((tick) => tick + 1), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const [goalForm, setGoalForm] = useState({ day: "", month: "" });
   const [showNewClient, setShowNewClient] = useState(false);
   const [newClient, setNewClient] = useState({ name: "", whatsapp: "", notes: "" });
@@ -489,24 +492,42 @@ function PDVPage() {
     },
   });
 
-  const { data: todayEntries = [], error: todayEntriesError } = useQuery({
+  const {
+    data: todayEntries = [],
+    error: todayEntriesError,
+    isLoading: todayEntriesLoading,
+    isFetching: todayEntriesFetching,
+    refetch: refetchTodayEntries,
+  } = useQuery({
     queryKey: ["pdv_cash_entries_today"],
     queryFn: async () => {
       const range = todayRange();
-      const { data, error } = await supabase
-        .from("cash_entries")
-        .select("*")
-        .or(
-          `entry_date.eq.${range.day},and(created_at.gte.${range.start},created_at.lt.${range.end})`,
-        )
-        .order("created_at", { ascending: false })
-        .limit(1000);
-      if (error) throw error;
-      return data ?? [];
+      const rows: CashEntry[] = [];
+      const PAGE = 1000;
+      for (let from = 0; ; from += PAGE) {
+        const { data, error } = await supabase
+          .from("cash_entries")
+          .select("*")
+          .or(
+            `entry_date.eq.${range.day},and(created_at.gte.${range.start},created_at.lt.${range.end})`,
+          )
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(from, from + PAGE - 1);
+        if (error) throw error;
+        rows.push(...(data ?? []));
+        if (!data || data.length < PAGE) break;
+      }
+      return rows;
     },
   });
 
-  const { data: financeConfig } = useQuery({
+  const {
+    data: financeConfig,
+    isLoading: financeConfigLoading,
+    error: financeConfigError,
+    refetch: refetchFinanceConfig,
+  } = useQuery({
     queryKey: ["finance_config"],
     queryFn: loadFinanceConfig,
   });
@@ -655,7 +676,9 @@ function PDVPage() {
     );
   });
 
-  const visibleTodayEntries = visibleEntries(todayEntries);
+  const visibleTodayEntries = visibleEntries(todayEntries).filter(
+    (entry) => boxOf(entry) === "decode",
+  );
   const salesToday = visibleTodayEntries.filter((entry) => entry.type === "entrada");
   const expensesToday = visibleTodayEntries.filter((entry) => entry.type === "saida");
   const totalToday = salesToday.reduce((acc, entry) => acc + Number(entry.amount || 0), 0);
@@ -683,6 +706,23 @@ function PDVPage() {
     .reduce((acc, entry) => acc + Number(entry.amount || 0), 0);
   const expectedCashInDrawer =
     Number(cashSession?.initialAmount || 0) + paymentTotals.cash - cashExpensesToday;
+  // Caixa aberto = sessão aberta HOJE (America/Sao_Paulo). Sessão de
+  // outro dia/inválida não autoriza finalizar venda (nem fiado).
+  const cashSessionOpenToday = isCashSessionOpenToday(cashSession, spToday());
+  const staleSessionWarnedRef = useRef(false);
+  useEffect(() => {
+    if (!cashSession || cashSessionOpenToday) return;
+    try {
+      localStorage.removeItem(SESSION_KEY);
+    } catch {
+      // storage indisponível: o estado abaixo já fecha a sessão na tela
+    }
+    setCashSession(null);
+    if (!staleSessionWarnedRef.current) {
+      staleSessionWarnedRef.current = true;
+      toast.warning("A sessão de caixa era de outro dia e foi encerrada. Abra o caixa de hoje.");
+    }
+  }, [cashSession, cashSessionOpenToday]);
   function addToCart(product: PdvProduct) {
     if (selectedOrderId) {
       toast.error("Conclua ou limpe a cobrança da OS antes de adicionar outros itens.");
@@ -817,8 +857,8 @@ function PDVPage() {
 
   function openCash() {
     const session = {
-      operator: sessionForm.operator || "Operador",
-      initialAmount: toNumber(sessionForm.initialAmount),
+      operator: sessionForm.operator.trim() || "Operador",
+      initialAmount: Math.max(0, toNumber(sessionForm.initialAmount)),
       openedAt: new Date().toISOString(),
     };
     localStorage.setItem(SESSION_KEY, JSON.stringify(session));
@@ -832,17 +872,62 @@ function PDVPage() {
   }
 
   async function closeCashAndSaveInner() {
+    // Nunca fechar com a lista carregando ou velha: relê os lançamentos do
+    // dia e recalcula os totais da leitura fresca. Erro na leitura aborta.
+    if (todayEntriesLoading || todayEntriesFetching) {
+      return toast.error("Aguarde os lançamentos do dia carregarem antes de fechar o caixa.");
+    }
     try {
+      const fresh = await refetchTodayEntries();
+      if (fresh.error) {
+        console.error("[closeCashAndSave] refetch error", fresh.error);
+        return toast.error(
+          "Não consegui reler os lançamentos do dia. Fechamento não salvo — tente de novo.",
+        );
+      }
+      const freshEntries = visibleEntries(fresh.data ?? []).filter(
+        (entry) => boxOf(entry) === "decode",
+      );
+      const freshSales = freshEntries.filter((entry) => entry.type === "entrada");
+      const freshExpenses = freshEntries.filter((entry) => entry.type === "saida");
+      const freshTotalIn = money(
+        freshSales.reduce((acc, entry) => acc + Number(entry.amount || 0), 0),
+      );
+      const freshTotalOut = money(
+        freshExpenses.reduce((acc, entry) => acc + Number(entry.amount || 0), 0),
+      );
+      const freshPaymentTotals = paymentMethodTotals(freshSales).reduce(
+        (totals, row) => {
+          const method = row.method.toLocaleLowerCase("pt-BR");
+          if (method.includes("débito") || method.includes("debito")) totals.debit += row.total;
+          else if (method.includes("crédito") || method.includes("credito"))
+            totals.credit += row.total;
+          else if (method.includes("pix")) totals.pix += row.total;
+          else if (method.includes("dinheiro")) totals.cash += row.total;
+          else totals.other += row.total;
+          return totals;
+        },
+        { cash: 0, pix: 0, debit: 0, credit: 0, other: 0 },
+      );
+      const freshCashExpenses = freshExpenses
+        .filter((entry) =>
+          String(entry.payment_method || "")
+            .toLocaleLowerCase("pt-BR")
+            .includes("dinheiro"),
+        )
+        .reduce((acc, entry) => acc + Number(entry.amount || 0), 0);
       const counted = toNumber(sessionForm.informedCash);
-      const expectedCash = expectedCashInDrawer;
-      const diff = counted - expectedCash;
+      const expectedCash = money(
+        Number(cashSession?.initialAmount || 0) + freshPaymentTotals.cash - freshCashExpenses,
+      );
+      const diff = money(counted - expectedCash);
       const closureSignature = JSON.stringify({
         date: today(),
         openedAt: cashSession?.openedAt ?? null,
         counted,
         expectedCash,
-        totalToday,
-        expenseTotal,
+        totalToday: freshTotalIn,
+        expenseTotal: freshTotalOut,
       });
       if (pendingClosureRef.current?.signature !== closureSignature) {
         pendingClosureRef.current = { signature: closureSignature, id: crypto.randomUUID() };
@@ -856,21 +941,22 @@ function PDVPage() {
         expected_cash: expectedCash,
         counted_cash: counted,
         difference: diff,
-        total_in: totalToday,
-        total_out: expenseTotal,
+        total_in: freshTotalIn,
+        total_out: freshTotalOut,
         by_method: {
-          cash: paymentTotals.cash,
-          pix: paymentTotals.pix,
-          debit: paymentTotals.debit,
-          credit: paymentTotals.credit,
-          other: paymentTotals.other,
+          cash: freshPaymentTotals.cash,
+          pix: freshPaymentTotals.pix,
+          debit: freshPaymentTotals.debit,
+          credit: freshPaymentTotals.credit,
+          other: freshPaymentTotals.other,
         },
-        entries_count: todayEntries.length,
+        entries_count: freshEntries.length,
         notes: sessionForm.notes || null,
       };
       const { error } = await supabase.from("cash_closures").insert(payload);
       // 23505 = fechamento já gravado numa tentativa anterior (resposta
-      // perdida): segue como sucesso, sem duplicar o fechamento.
+      // perdida) ou dia já fechado (unique closure_date): segue como
+      // sucesso, sem duplicar o fechamento.
       if (error && error.code !== "23505") {
         console.error("[closeCashAndSave] insert error", error);
         toast.error(`Não consegui fechar o caixa: ${error.message}`);
@@ -883,7 +969,7 @@ function PDVPage() {
       qc.invalidateQueries({ queryKey: ["cash_closures"] });
       openClosureReceipt(
         { ...payload, closed_at: new Date().toISOString() },
-        todayEntries,
+        freshEntries,
         companyInfo,
       );
       toast.success(
@@ -939,11 +1025,14 @@ function PDVPage() {
   }
 
   async function toggleFavorite(product: PdvProduct) {
-    const current: FinanceConfig = financeConfig ?? {
-      goals: { day: null, month: null },
-      budgets: {},
-      favorites: [],
-    };
+    if (!financeConfig) {
+      return toast.error(
+        financeConfigLoading
+          ? "Aguarde as configurações carregarem antes de favoritar."
+          : "Configurações não carregadas — favorito não salvo para não apagar metas/favoritos.",
+      );
+    }
+    const current = financeConfig;
     const favorites = current.favorites.includes(product.id)
       ? current.favorites.filter((id) => id !== product.id)
       : [...current.favorites, product.id];
@@ -956,11 +1045,15 @@ function PDVPage() {
   }
 
   async function saveGoals() {
-    const current: FinanceConfig = financeConfig ?? {
-      goals: { day: null, month: null },
-      budgets: {},
-      favorites: [],
-    };
+    if (!financeConfig) {
+      return toast.error(
+        financeConfigLoading
+          ? "Aguarde as metas carregarem antes de salvar."
+          : "Metas não carregadas — nada foi salvo para não zerar a configuração.",
+      );
+    }
+    const current = financeConfig;
+    setSavingGoals(true);
     try {
       await saveFinanceConfig({
         ...current,
@@ -974,6 +1067,8 @@ function PDVPage() {
       toast.success("Metas salvas.");
     } catch (err) {
       toast.error(errorMessage(err) || "Não consegui salvar as metas.");
+    } finally {
+      setSavingGoals(false);
     }
   }
 
@@ -1188,6 +1283,14 @@ function PDVPage() {
 
   async function finalizeSaleInner() {
     if (finalizing) return;
+    // Decisão explícita (Lote C): finalizar exige caixa aberto hoje em
+    // São Paulo — inclusive fiado, mesmo sem entrar dinheiro no caixa,
+    // para a operação do dia não ficar sem sessão/responsável.
+    if (!isCashSessionOpenToday(cashSession, spToday())) {
+      return toast.error(
+        "Abra o caixa de hoje antes de finalizar a venda (vale também para fiado).",
+      );
+    }
     if (!cart.length) return toast.error("Adicione pelo menos um item.");
     if (total <= 0) return toast.error("O total da venda deve ser maior que zero.");
     if (!saleDate) return toast.error("Informe a data da venda.");
@@ -1255,6 +1358,32 @@ function PDVPage() {
           method: payment.method,
           amount: toNumber(payment.amount),
         }));
+
+    // Duplicidade: aviso SEM bloquear. Checa todos os caixas na data da
+    // venda (descrição por tokens + pagamento normalizado). Falha na
+    // checagem também não bloqueia a venda.
+    try {
+      const { data: sameDayEntries, error: dupError } = await supabase
+        .from("cash_entries")
+        .select("*")
+        .eq("entry_date", saleDate)
+        .limit(1000);
+      if (!dupError && sameDayEntries) {
+        const duplicate = findPossibleDuplicate(sameDayEntries, {
+          amount: total,
+          entry_date: saleDate,
+          description: saleDescription,
+          payment_method: mainMethod,
+        });
+        if (duplicate) {
+          toast.warning(
+            `Possível duplicidade: já existe "${duplicate.description}" de ${brl(duplicate.amount)} nesta data. A venda será finalizada mesmo assim — confira depois.`,
+          );
+        }
+      }
+    } catch {
+      // checagem é só aviso; nunca trava a finalização
+    }
 
     setFinalizing(true);
     try {
@@ -1674,18 +1803,18 @@ function PDVPage() {
           <div
             className={cn(
               "flex items-center gap-2 rounded-xl px-3 py-2 border shadow-sm transition-colors",
-              cashSession
+              cashSessionOpenToday
                 ? "bg-emerald-50 border-emerald-100 text-emerald-700"
                 : "bg-amber-50 border-amber-100 text-amber-700",
             )}
           >
             <Banknote className="h-4 w-4" />
             <span className="text-xs font-bold">
-              {cashSession ? "Caixa Aberto" : "Caixa Fechado"}
+              {cashSessionOpenToday ? "Caixa Aberto" : "Caixa Fechado"}
             </span>
           </div>
 
-          {!cashSession ? (
+          {!cashSessionOpenToday ? (
             <Button
               size="sm"
               className="h-9 rounded-xl bg-[#080c16] hover:bg-[#1a202c] font-bold text-white shadow-md transition-all active:scale-95"
@@ -1743,7 +1872,7 @@ function PDVPage() {
             Operador
           </p>
           <p className="mt-0.5 text-base font-black text-[#080c16] truncate">
-            {cashSession?.operator || "Sessão Inativa"}
+            {cashSessionOpenToday ? cashSession?.operator : "Sessão Inativa"}
           </p>
         </div>
       </div>
@@ -1761,7 +1890,13 @@ function PDVPage() {
                 <span className="uppercase tracking-wider">{row.label}</span>
                 <span className="tabular-nums text-[#080c16]">
                   {brl(row.current)}
-                  {row.goal ? ` de ${brl(row.goal)}` : " · sem meta definida"}
+                  {financeConfigLoading
+                    ? " · carregando metas…"
+                    : financeConfigError
+                      ? " · metas não carregadas"
+                      : row.goal
+                        ? ` de ${brl(row.goal)}`
+                        : " · sem meta definida"}
                 </span>
               </div>
               <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-slate-100">
@@ -1777,6 +1912,7 @@ function PDVPage() {
           variant="outline"
           size="sm"
           className="rounded-xl font-bold"
+          disabled={financeConfigLoading || !!financeConfigError}
           onClick={() => {
             setGoalForm({
               day: financeConfig?.goals.day ? String(financeConfig.goals.day) : "",
@@ -1788,6 +1924,47 @@ function PDVPage() {
           <Target className="mr-1.5 h-4 w-4" /> Metas
         </Button>
       </div>
+      {financeConfigLoading && (
+        <p role="status" className="mb-4 text-xs font-bold text-slate-500">
+          Carregando metas e favoritos…
+        </p>
+      )}
+      {!!financeConfigError && (
+        <div
+          role="alert"
+          className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-3 text-sm font-bold text-rose-700"
+        >
+          <span>
+            Não consegui carregar as metas. Isso não quer dizer que não existam metas — salvar está
+            bloqueado para não zerá-las.
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="min-h-11 rounded-xl font-black"
+            onClick={() => void refetchFinanceConfig()}
+          >
+            Tentar de novo
+          </Button>
+        </div>
+      )}
+      {!cashSessionOpenToday && (
+        <div
+          role="alert"
+          className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm font-bold text-amber-800"
+        >
+          <span>Caixa fechado: abra o caixa de hoje para finalizar vendas (inclusive fiado).</span>
+          <Button
+            type="button"
+            size="sm"
+            className="min-h-11 rounded-xl bg-[#080c16] font-black text-white"
+            onClick={() => setShowOpenCash(true)}
+          >
+            Abrir Caixa
+          </Button>
+        </div>
+      )}
       <div className="grid gap-6 lg:grid-cols-[1fr_400px]">
         {/* Lado Esquerdo: Navegação e Produtos */}
         <section className="min-w-0 space-y-6">
@@ -2041,7 +2218,7 @@ function PDVPage() {
         </section>
 
         {/* Carrinho / Receipt Sidebar */}
-        <aside className="relative">
+        <aside className="relative" data-ella-avoid>
           <div className="sticky top-6 flex flex-col gap-4">
             <div className="overflow-hidden rounded-[2rem] border-2 border-[#080c16] bg-[#080c16] p-1 shadow-2xl">
               <div className="rounded-[1.8rem] bg-white p-6 shadow-inner">
@@ -2233,7 +2410,8 @@ function PDVPage() {
                   </div>
 
                   <Button
-                    disabled={!cart.length}
+                    disabled={!cart.length || !cashSessionOpenToday}
+                    title={cashSessionOpenToday ? undefined : "Abra o caixa de hoje para finalizar"}
                     className="group relative h-14 w-full overflow-hidden rounded-2xl bg-[#080c16] text-sm font-black text-brand-yellow shadow-xl transition-all hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 disabled:grayscale"
                     onClick={() => {
                       setPayments([{ method: "PIX QR Code", amount: String(total.toFixed(2)) }]);
@@ -2259,7 +2437,7 @@ function PDVPage() {
                   </Button>
                   <Button
                     variant="outline"
-                    disabled={!lastQuote || !!convertingQuoteId}
+                    disabled={!lastQuote || !!convertingQuoteId || !cashSessionOpenToday}
                     className="h-11 rounded-2xl font-black"
                     onClick={() => {
                       if (!lastQuote) return;
@@ -2288,7 +2466,7 @@ function PDVPage() {
                       return (
                         <button
                           key={option.id}
-                          disabled={!cart.length}
+                          disabled={!cart.length || !cashSessionOpenToday}
                           onClick={() => {
                             setExactPayment(option.id);
                             setShowCheckout(true);
@@ -2853,7 +3031,8 @@ function PDVPage() {
             </Button>
             <Button
               className="bg-brand-blue hover:bg-brand-blue-light"
-              disabled={finalizing}
+              disabled={finalizing || !cashSessionOpenToday}
+              title={cashSessionOpenToday ? undefined : "Abra o caixa de hoje para finalizar"}
               onClick={finalizeSale}
             >
               {finalizing ? (
@@ -3283,10 +3462,12 @@ function PDVPage() {
             </Button>
             <Button
               className="h-11 sm:h-12 w-full sm:w-auto rounded-xl bg-[#080c16] font-black text-brand-yellow hover:bg-[#1a202c]"
-              disabled={isBusy("close-cash")}
+              disabled={isBusy("close-cash") || todayEntriesLoading || todayEntriesFetching}
               onClick={closeCashAndSave}
             >
-              Fechar e salvar
+              {todayEntriesLoading || todayEntriesFetching
+                ? "Carregando lançamentos…"
+                : "Fechar e salvar"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -3371,6 +3552,26 @@ function PDVPage() {
             <DialogTitle>Metas de venda</DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
+            {financeConfigLoading && (
+              <p role="status" className="text-sm font-bold text-slate-500">
+                Carregando metas…
+              </p>
+            )}
+            {!!financeConfigError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-bold text-rose-700"
+              >
+                Não consegui carregar as metas. Salvar está bloqueado para não zerá-las.{" "}
+                <button
+                  type="button"
+                  className="underline"
+                  onClick={() => void refetchFinanceConfig()}
+                >
+                  Tentar de novo
+                </button>
+              </div>
+            )}
             <div>
               <Label>Meta do dia (R$)</Label>
               <Input
@@ -3397,8 +3598,15 @@ function PDVPage() {
             <Button variant="outline" onClick={() => setShowGoals(false)}>
               Cancelar
             </Button>
-            <Button className="bg-[#080c16] font-black text-white" onClick={saveGoals}>
-              Salvar metas
+            <Button
+              className="bg-[#080c16] font-black text-white"
+              disabled={
+                savingGoals || financeConfigLoading || !!financeConfigError || !financeConfig
+              }
+              onClick={saveGoals}
+            >
+              {savingGoals ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              {savingGoals ? "Salvando…" : "Salvar metas"}
             </Button>
           </DialogFooter>
         </DialogContent>

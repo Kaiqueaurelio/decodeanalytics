@@ -658,31 +658,133 @@ export function parseReceiptText(text: string): ParsedReceipt {
   };
 }
 
-/** Possível duplicidade: mesmo valor e data (e descrição parecida ou mesma forma). */
+/** Texto comparável sem acento/caixa/pontuação (busca e duplicidade). */
+export function normalizeSearchText(value: string | null | undefined): string {
+  return (value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
+const DESCRIPTION_STOP_TOKENS = new Set([
+  "pdv",
+  "venda",
+  "vendas",
+  "pagamento",
+  "recebimento",
+  "os",
+  "de",
+  "da",
+  "do",
+  "das",
+  "dos",
+  "e",
+  "em",
+  "no",
+  "na",
+  "para",
+  "com",
+  "x",
+]);
+
+/** Tokens significativos da descrição: sem acento, sem "1x"/stopwords. */
+export function descriptionTokens(value: string | null | undefined): string[] {
+  return normalizeSearchText(value)
+    .split(" ")
+    .filter(
+      (token) => token.length >= 3 && !/^\d+$/.test(token) && !DESCRIPTION_STOP_TOKENS.has(token),
+    );
+}
+
+/**
+ * Forma de pagamento comparável: "PIX QR Code", "PIX maquininha" e "Pix"
+ * são o mesmo Pix; "Cartão de crédito"/"credito" idem. Misto mantém o
+ * conjunto ordenado dos métodos citados.
+ */
+export function normalizePaymentMethod(value: string | null | undefined): string {
+  const text = normalizeSearchText(value);
+  if (!text) return "";
+  const methods: string[] = [];
+  if (text.includes("pix")) methods.push("pix");
+  if (text.includes("credito")) methods.push("credito");
+  if (text.includes("debito")) methods.push("debito");
+  if (text.includes("dinheiro") || text.includes("especie")) methods.push("dinheiro");
+  if (text.includes("boleto")) methods.push("boleto");
+  if (text.includes("fiado")) methods.push("fiado");
+  return methods.length ? [...new Set(methods)].sort().join("+") : text;
+}
+
+/**
+ * Possível duplicidade: mesmo valor e data E (descrição com tokens em
+ * comum OU mesma forma de pagamento normalizada). Quem chama decide:
+ * o aviso NÃO bloqueia o lançamento (manual e PDV só alertam).
+ * `entries` deve vir de TODOS os caixas (Decode + Pessoal), sem filtro
+ * de caixa — duplicidade entre caixas também conta.
+ */
 export function findPossibleDuplicate(
   entries: FinanceEntry[],
   candidate: { amount: number; entry_date: string; description?: string; payment_method?: string },
 ): FinanceEntry | null {
-  const norm = (s: string) =>
-    s
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLowerCase()
-      .trim();
-  const candidateDesc = norm(candidate.description ?? "");
+  const candidateTokens = new Set(descriptionTokens(candidate.description));
+  const candidateMethod = normalizePaymentMethod(candidate.payment_method);
   return (
     visibleEntries(entries).find((e) => {
       if (money(e.amount) !== money(candidate.amount)) return false;
       if (e.entry_date !== candidate.entry_date) return false;
-      const desc = norm(e.description ?? "");
+      const entryTokens = descriptionTokens(e.description);
+      const shared = entryTokens.filter((token) => candidateTokens.has(token));
+      // Um token forte basta quando ele é (quase) toda a descrição de um
+      // dos lados; senão exige 2 tokens em comum para não gritar à toa.
       const similarDesc =
-        candidateDesc.length >= 4 && (desc.includes(candidateDesc) || candidateDesc.includes(desc));
-      const sameMethod =
-        !!candidate.payment_method &&
-        norm(e.payment_method ?? "") === norm(candidate.payment_method);
+        shared.length >= 2 ||
+        (shared.length === 1 &&
+          (candidateTokens.size <= 2 || entryTokens.length <= 2) &&
+          shared[0].length >= 4);
+      const entryMethod = normalizePaymentMethod(e.payment_method);
+      const sameMethod = !!candidateMethod && !!entryMethod && entryMethod === candidateMethod;
       return similarDesc || sameMethod;
     }) ?? null
   );
+}
+
+/** Data (YYYY-MM-DD) de um timestamp no fuso America/Sao_Paulo; null se inválido. */
+export function spDateOfTimestamp(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return spToday(date);
+}
+
+export interface CashSessionLike {
+  operator?: unknown;
+  initialAmount?: unknown;
+  openedAt?: unknown;
+}
+
+/**
+ * Sessão de caixa válida SÓ no dia em que foi aberta (America/Sao_Paulo):
+ * sessão de ontem, timestamp inválido/futuro, operador vazio ou troco
+ * negativo/não-numérico não autoriza finalizar venda hoje.
+ */
+export function isCashSessionOpenToday(
+  session: CashSessionLike | null | undefined,
+  today: string = spToday(),
+  now: Date = new Date(),
+): boolean {
+  if (!session) return false;
+  if (typeof session.operator !== "string" || !session.operator.trim()) return false;
+  if (typeof session.initialAmount !== "number" || !Number.isFinite(session.initialAmount))
+    return false;
+  if (session.initialAmount < 0) return false;
+  if (typeof session.openedAt !== "string") return false;
+  const opened = new Date(session.openedAt);
+  if (Number.isNaN(opened.getTime())) return false;
+  // Tolerância de relógio de 5 min; abertura "no futuro" é sessão inválida.
+  if (opened.getTime() > now.getTime() + 5 * 60_000) return false;
+  return spDateOfTimestamp(session.openedAt) === today;
 }
 
 /** Link wa.me com texto pronto; com número vai direto para o cliente. */

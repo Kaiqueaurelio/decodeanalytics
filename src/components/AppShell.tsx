@@ -32,6 +32,7 @@ import type { LucideIcon } from "lucide-react";
 import { MoreHorizontal } from "lucide-react";
 import { useAuth, ROLE_LABEL, type AppRole } from "@/lib/auth";
 import { cn } from "@/lib/utils";
+import { currentNavItem, isNavPathActive } from "@/lib/nav-active";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { NotificationsBell } from "@/components/NotificationsBell";
 import { EllaFab } from "@/components/EllaFab";
@@ -288,6 +289,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen overflow-x-hidden bg-background">
       <aside
+        data-ella-avoid
         className={cn(
           "fixed inset-y-0 left-0 z-40 flex flex-col overflow-hidden border-r border-white/10 bg-[#0B1026] text-[#CBD5E1] shadow-2xl shadow-black/20 transition-[width,transform] duration-300 ease-out",
           collapsed ? "w-72 md:w-20" : "w-72 md:w-64 lg:w-[17.5rem]",
@@ -421,8 +423,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 )}
                 <div className={cn("flex w-full flex-col gap-1", compact && "items-center")}>
                   {sectionItems.map((item) => {
-                    const active =
-                      path === item.to || (item.to !== "/dashboard" && path.startsWith(item.to));
+                    const active = isNavPathActive(path, item.to);
                     const Icon = item.icon;
                     return (
                       <Link
@@ -519,7 +520,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           collapsed ? "md:pl-20" : "md:pl-64 lg:pl-[17.5rem]",
         )}
       >
-        <header className="sticky top-0 z-30 h-[calc(4rem+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] border-b border-white/10 bg-[#0B1026]/95 text-white shadow-sm shadow-black/10 backdrop-blur-xl">
+        <header
+          data-ella-avoid
+          className="sticky top-0 z-30 h-[calc(4rem+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] border-b border-white/10 bg-[#0B1026]/95 text-white shadow-sm shadow-black/10 backdrop-blur-xl"
+        >
           <div className="flex h-full items-center justify-between px-4 md:px-6">
             <div className="flex items-center gap-3">
               <button
@@ -587,6 +591,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <EllaFab audience="staff" />
 
       <nav
+        data-ella-avoid
         aria-label="Navegação rápida"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-[#0B1026]/98 pb-[env(safe-area-inset-bottom)] shadow-2xl backdrop-blur-2xl md:hidden"
       >
@@ -596,8 +601,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             .filter((i): i is NonNullable<typeof i> => Boolean(i))
             .slice(0, 4)
             .map((item) => {
-              const active =
-                path === item.to || (item.to !== "/dashboard" && path.startsWith(item.to));
+              const active = isNavPathActive(path, item.to);
               const Icon = item.icon;
               return (
                 <li key={item.to} className="flex-1">
@@ -645,6 +649,5 @@ export function AppShell({ children }: { children: ReactNode }) {
 }
 
 function currentTitle(path: string) {
-  const item = NAV.find((i) => i.to === path || (i.to !== "/dashboard" && path.startsWith(i.to)));
-  return item?.label || "Painel";
+  return currentNavItem(path, NAV)?.label || "Painel";
 }

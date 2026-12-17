@@ -47,11 +47,9 @@ export const Route = createFileRoute("/_authenticated/subscriptions")({
 
 type StatusFilter = "todos" | "ativo" | "pendente" | "vencido";
 
-// company_settings.pix_key/company_name não constam em types.ts.
 type CompanyPixRow = {
   pix_key: string | null;
   whatsapp: string | null;
-  company_name: string | null;
 };
 
 type ContractRow = Tables<"service_contracts"> & {
@@ -95,13 +93,24 @@ export function SubscriptionsPage() {
   const [targetMonth, setTargetMonth] = useState(currentMonth);
 
   // 1. Dados da empresa (PIX e WhatsApp)
-  const { data: company } = useQuery({
+  const {
+    data: company,
+    isError: companyError,
+    error: companyErrorDetail,
+    refetch: refetchCompany,
+    isFetching: fetchingCompany,
+  } = useQuery({
     queryKey: ["company-settings-pix"],
     queryFn: async () => {
-      const { data } = await supabase
+      // Singleton ordenado; sem company_name (coluna inexistente derrubava
+      // a leitura inteira e a chave PIX nunca carregava, em silêncio).
+      const { data, error } = await supabase
         .from("company_settings")
-        .select("pix_key,whatsapp,company_name")
+        .select("pix_key,whatsapp")
+        .order("updated_at", { ascending: false })
+        .limit(1)
         .maybeSingle();
+      if (error) throw error;
       return data as unknown as CompanyPixRow | null;
     },
   });
@@ -240,6 +249,8 @@ export function SubscriptionsPage() {
 
   // Copiar chave PIX
   function copyPixKey() {
+    if (companyError)
+      return toast.error("A chave PIX não carregou. Use “Tentar novamente” no aviso acima.");
     const key = company?.pix_key?.trim();
     if (!key) return toast.error("Chave PIX não configurada em Configurações.");
     navigator.clipboard.writeText(key);
@@ -338,6 +349,26 @@ export function SubscriptionsPage() {
           </Button>
         </div>
       </header>
+
+      {companyError && (
+        <Card className="flex flex-wrap items-center gap-3 border-amber-400/30 bg-amber-400/10 p-4 text-sm">
+          <AlertTriangle className="h-5 w-5 shrink-0 text-amber-500" />
+          <p className="min-w-0 flex-1">
+            Não foi possível carregar a chave PIX da empresa
+            {companyErrorDetail instanceof Error ? `: ${companyErrorDetail.message}` : ""}. As
+            cobranças por WhatsApp sairiam sem a chave.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={fetchingCompany}
+            onClick={() => void refetchCompany()}
+          >
+            {fetchingCompany ? "Carregando…" : "Tentar novamente"}
+          </Button>
+        </Card>
+      )}
 
       {/* Cards de Métricas */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">

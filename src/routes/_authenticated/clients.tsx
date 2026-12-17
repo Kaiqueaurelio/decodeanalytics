@@ -63,14 +63,13 @@ type ClientRow = {
   city: string | null;
   notes: string | null;
   active?: boolean;
-  // clients.archived_at não consta em types.ts.
   archived_at?: string | null;
   created_at: string;
 };
 
 type StatusFilter = "todos" | "ativos" | "inativos";
 
-// Linha como vem do select (inclui archived_at, ausente em types.ts).
+// Linha como vem do select.
 type ClientQueryRow = Omit<ClientRow, "active"> & { active?: boolean };
 
 type ClientPayload = TablesInsert<"clients"> & { archived_at: string | null };
@@ -95,7 +94,14 @@ function ClientsPage() {
     loading?: boolean;
   }>({ open: false, client: null });
 
-  const { data: clients, isLoading } = useQuery({
+  const {
+    data: clients,
+    isLoading,
+    isError,
+    error,
+    refetch,
+    isFetching,
+  } = useQuery({
     queryKey: ["clients"],
     staleTime: 30_000,
     gcTime: 5 * 60_000,
@@ -103,7 +109,7 @@ function ClientsPage() {
       const { data, error } = await supabase
         .from("clients")
         .select(
-          "id,name,document,whatsapp,email,address,district,city,notes,created_at,archived_at",
+          "id,name,document,whatsapp,email,address,district,city,notes,active,created_at,archived_at",
         )
         .order("name", { ascending: true });
       if (error) {
@@ -516,6 +522,26 @@ function ClientsPage() {
         </Dialog>
       </div>
 
+      {isError && (
+        <Card className="flex flex-wrap items-center gap-3 border-destructive/40 bg-destructive/10 p-4 text-sm">
+          <AlertCircle className="h-5 w-5 shrink-0 text-destructive" />
+          <p className="min-w-0 flex-1">
+            Não foi possível carregar os clientes
+            {error instanceof Error ? `: ${error.message}` : ""}. A lista abaixo pode estar vazia
+            por falha de leitura, não por falta de cadastro.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={isFetching}
+            onClick={() => void refetch()}
+          >
+            {isFetching ? "Carregando…" : "Tentar novamente"}
+          </Button>
+        </Card>
+      )}
+
       {/* Visualização Mobile: Cards Touch-Friendly (sm:hidden) */}
       <div className="grid gap-2.5 sm:hidden">
         {filtered.map((c) => {
@@ -613,7 +639,7 @@ function ClientsPage() {
           );
         })}
 
-        {!isLoading && !filtered.length && (
+        {!isLoading && !isError && !filtered.length && (
           <Card className="p-8 text-center text-muted-foreground">
             <p className="font-medium">Nenhum cliente encontrado</p>
             <p className="text-xs mt-1 text-muted-foreground/80">
@@ -730,7 +756,7 @@ function ClientsPage() {
                   </td>
                 </tr>
               )}
-              {!isLoading && !filtered.length && (
+              {!isLoading && !isError && !filtered.length && (
                 <tr>
                   <td colSpan={6} className="p-12 text-center text-muted-foreground">
                     Nenhum cliente encontrado.

@@ -17,7 +17,13 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { brl, fmtDate } from "@/lib/format";
-import { SUMUP_NOT_CONFIGURED, SUMUP_SETUP_STEPS } from "@/lib/sumup";
+import {
+  describeEdgeError,
+  edgeFunctionPayload,
+  SUMUP_MIN_AMOUNT,
+  SUMUP_NOT_CONFIGURED,
+  SUMUP_SETUP_STEPS,
+} from "@/lib/sumup";
 import { STRIPE_NOT_CONFIGURED, STRIPE_SETUP_STEPS } from "@/lib/stripe";
 import {
   CHARGE_OPTIONS,
@@ -41,20 +47,21 @@ import {
   Wallet,
   Sparkles,
   Repeat,
+  Ban,
   Loader2,
   type LucideIcon,
 } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/receivables")({ component: Page });
 
-type Bucket = "overdue" | "today" | "week" | "month" | "future" | "paid";
+type Bucket = "overdue" | "today" | "week" | "month" | "future" | "paid" | "cancelled";
 
 // company_settings.pix_key não consta em types.ts; linha local com os campos usados.
 type CompanyPixRow = { pix_key: string | null; whatsapp: string | null };
 
 type ReceivableRow = Tables<"receivables"> & {
   clients: { name: string; whatsapp: string | null } | null;
-  orders: { number: number } | null;
+  orders: { number: number; production_status: string } | null;
   service_contracts: {
     id: string;
     number: number;
@@ -116,10 +123,21 @@ const BUCKET_META: Record<Bucket, { label: string; tone: string; icon: LucideIco
       icon: CheckCircle2,
       help: "Já pagos",
     },
+    cancelled: {
+      label: "Canceladas",
+      tone: "border-slate-300 bg-slate-100 text-slate-500 dark:bg-slate-900/60 dark:text-slate-400 dark:border-slate-700",
+      icon: Ban,
+      help: "Fora dos totais — não cobrável",
+    },
   };
 
-function bucketOf(r: Pick<ReceivableRow, "status" | "due_date">): Bucket {
+function isCancelled(r: Pick<ReceivableRow, "status" | "orders">): boolean {
+  return r.status === "cancelado" || r.orders?.production_status === "cancelado";
+}
+
+function bucketOf(r: Pick<ReceivableRow, "status" | "due_date" | "orders">): Bucket {
   if (r.status === "pago") return "paid";
+  if (isCancelled(r)) return "cancelled";
   if (!r.due_date) return "future";
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -148,6 +166,7 @@ function Page() {
       const { data, error } = await supabase
         .from("company_settings")
         .select("pix_key,whatsapp")
+        .order("updated_at", { ascending: false })
         .limit(1)
         .maybeSingle();
       if (error) throw error;
@@ -161,7 +180,7 @@ function Page() {
       const { data, error } = await supabase
         .from("receivables")
         .select(
-          "*, clients(name, whatsapp), orders(number), service_contracts(id, number, title, due_day)",
+          "*, clients(name, whatsapp), orders(number, production_status), service_contracts(id, number, title, due_day)",
         )
         .order("due_date", { ascending: true });
       if (error) throw error;
@@ -247,6 +266,7 @@ function Page() {
   }
 
   function chargeByWhatsApp(r: ReceivableRow) {
+    if (isCancelled(r)) return toast.error("Cobrança cancelada não pode ser cobrada.");
     const phone = String(r.clients?.whatsapp || "").replace(/\D/g, "");
     if (!phone) return toast.error("Cadastre o WhatsApp do cliente para enviar a cobrança.");
     const pixKey = company?.pix_key?.trim();
@@ -307,23 +327,19 @@ function Page() {
 
   async function chargeByStripe(r: ReceivableRow) {
     if (stripeBusy) return;
+    if (isCancelled(r)) return toast.error("Cobrança cancelada não pode ser cobrada.");
     setStripeBusy(r.id);
     try {
       const { data, error } = await supabase.functions.invoke("stripe-checkout", {
         body: { receivableId: r.id },
       });
-      const payload = (data ?? {}) as {
-        code?: string;
-        error?: string;
-        paymentUrl?: string;
-        sessionId?: string;
-      };
+      const payload = await edgeFunctionPayload(data, error);
       if (payload.code === STRIPE_NOT_CONFIGURED) {
         setStripeSetupOpen(true);
         return;
       }
       if (error || payload.error || !payload.paymentUrl) {
-        toast.error(payload.error || "Não foi possível criar a cobrança Stripe.");
+        toast.error(describeEdgeError(payload, "Não foi possível criar a cobrança Stripe."));
         return;
       }
       await navigator.clipboard?.writeText(payload.paymentUrl).catch(() => undefined);
@@ -336,23 +352,30 @@ function Page() {
 
   async function chargeBySumUp(r: ReceivableRow) {
     if (sumupBusy) return;
+    if (isCancelled(r)) return toast.error("Cobrança cancelada não pode ser cobrada.");
+    if (Number(r.amount) < SUMUP_MIN_AMOUNT) {
+      return toast.error(
+        `A SumUp só aceita cobrança a partir de ${brl(SUMUP_MIN_AMOUNT)}. Esta conta é de ${brl(r.amount)}.`,
+      );
+    }
     setSumupBusy(r.id);
     try {
       const { data, error } = await supabase.functions.invoke("sumup-checkout", {
-        body: { receivableId: r.id },
+        body: {
+          receivableId: r.id,
+          redirectUrl: `${window.location.origin}/receivables`,
+        },
       });
-      const payload = (data ?? {}) as {
-        code?: string;
-        error?: string;
-        paymentUrl?: string;
-        checkoutId?: string;
-      };
+      // Em erro HTTP o supabase-js zera `data`; o corpo com `code` vem em
+      // error.context — é daqui que sai o SUMUP_NOT_CONFIGURED e o código
+      // que a SumUp recusou, em vez de um erro genérico.
+      const payload = await edgeFunctionPayload(data, error);
       if (payload.code === SUMUP_NOT_CONFIGURED) {
         setSumupSetupOpen(true);
         return;
       }
       if (error || payload.error || !payload.paymentUrl) {
-        toast.error(payload.error || "Não foi possível criar a cobrança SumUp.");
+        toast.error(describeEdgeError(payload, "Não foi possível criar a cobrança SumUp."));
         return;
       }
       await navigator.clipboard?.writeText(payload.paymentUrl).catch(() => undefined);
@@ -364,6 +387,7 @@ function Page() {
   }
 
   async function markPaid(r: ReceivableRow) {
+    if (isCancelled(r)) return toast.error("Cobrança cancelada não pode ser baixada.");
     if (!confirm(`Confirmar recebimento de ${brl(r.amount)} e lançar baixa no caixa?`)) return;
 
     const settleRpc = supabase.rpc as unknown as SettleReceivableRpc;
@@ -399,6 +423,7 @@ function Page() {
       month: { rows: [], total: 0 },
       future: { rows: [], total: 0 },
       paid: { rows: [], total: 0 },
+      cancelled: { rows: [], total: 0 },
     };
     for (const r of enriched) {
       acc[r.bucket as Bucket].rows.push(r);
@@ -414,7 +439,15 @@ function Page() {
     buckets.month.total +
     buckets.future.total;
 
-  const orderedBuckets: Bucket[] = ["overdue", "today", "week", "month", "future", "paid"];
+  const orderedBuckets: Bucket[] = [
+    "overdue",
+    "today",
+    "week",
+    "month",
+    "future",
+    "paid",
+    "cancelled",
+  ];
 
   const visibleRows = enriched.filter((r) => {
     const matchBucket = active === "all" || r.bucket === active;
@@ -444,6 +477,7 @@ function Page() {
       month: [],
       future: [],
       paid: [],
+      cancelled: [],
     };
     for (const r of visibleRows) g[r.bucket as Bucket].push(r);
     return g;
@@ -585,7 +619,7 @@ function Page() {
                   return (
                     <Card
                       key={r.id}
-                      className="p-3.5 sm:p-4 hover:shadow-md transition-shadow border-border/80"
+                      className={`p-3.5 sm:p-4 hover:shadow-md transition-shadow border-border/80 ${b === "cancelled" ? "opacity-70" : ""}`}
                     >
                       <div className="flex items-start justify-between gap-2 mb-2">
                         <div className="min-w-0">
@@ -646,7 +680,7 @@ function Page() {
                         </div>
                       </div>
 
-                      {b !== "paid" && r.service_contracts?.number && (
+                      {b !== "paid" && b !== "cancelled" && r.service_contracts?.number && (
                         <Button
                           size="sm"
                           variant="outline"
@@ -656,7 +690,7 @@ function Page() {
                           Enviar cobrança via WhatsApp
                         </Button>
                       )}
-                      {b !== "paid" && (
+                      {b !== "paid" && b !== "cancelled" && (
                         <Button
                           size="sm"
                           className="w-full mt-3 min-h-11"
@@ -668,7 +702,7 @@ function Page() {
                             : "Cobrar"}
                         </Button>
                       )}
-                      {b !== "paid" && (
+                      {b !== "paid" && b !== "cancelled" && (
                         <Button
                           size="sm"
                           className="w-full mt-3 bg-emerald-600 hover:bg-emerald-700 text-white font-medium"

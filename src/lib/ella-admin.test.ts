@@ -5,6 +5,7 @@ import {
   isMutatingAction,
   parseLocalAdminCommand,
   summarizeAdminAction,
+  summarizeCashStatus,
   undoTableFor,
 } from "./ella-admin";
 
@@ -115,5 +116,39 @@ describe("comandos locais sem IA", () => {
 
   it("frase desconhecida não executa nada", () => {
     expect(parseLocalAdminCommand("me conta uma piada")).toBeNull();
+  });
+});
+
+describe("cash_status compartilhado (ferramenta + fallback)", () => {
+  it("soma entradas/saídas, saldo e by_method com sinal", () => {
+    const s = summarizeCashStatus([
+      { type: "entrada", amount: 100, payment_method: "pix", category: "Venda" },
+      { type: "entrada", amount: "37.50", payment_method: "dinheiro", category: "Venda" },
+      { type: "saida", amount: 20, payment_method: "pix", category: "Custo" },
+      { type: "saida", amount: 5, payment_method: null, category: "Taxa" },
+    ]);
+    expect(s.total_in).toBe(137.5);
+    expect(s.total_out).toBe(25);
+    expect(s.balance).toBe(112.5);
+    expect(s.entries_count).toBe(4);
+    expect(s.by_method).toEqual({ pix: 80, dinheiro: 37.5, outro: -5 });
+  });
+
+  it("lançamento interno __decode_* não entra no caixa", () => {
+    const s = summarizeCashStatus([
+      { type: "entrada", amount: 999, payment_method: "pix", category: "__decode_meta" },
+      { type: "entrada", amount: 10, payment_method: "pix", category: "Venda" },
+    ]);
+    expect(s).toMatchObject({ total_in: 10, balance: 10, entries_count: 1 });
+  });
+
+  it("dia vazio é zero honesto", () => {
+    expect(summarizeCashStatus([])).toEqual({
+      total_in: 0,
+      total_out: 0,
+      balance: 0,
+      entries_count: 0,
+      by_method: {},
+    });
   });
 });

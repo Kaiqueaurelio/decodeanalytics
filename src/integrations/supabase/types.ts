@@ -376,10 +376,10 @@ export type Database = {
           by_method: NonNullable<Json>
           closed_at: string
           closure_date: string
-          counted_cash: number
+          counted_cash: number | null
           created_at: string
           created_by: string | null
-          difference: number
+          difference: number | null
           entries_count: number
           expected_cash: number
           id: string
@@ -396,10 +396,10 @@ export type Database = {
           by_method?: NonNullable<Json>
           closed_at?: string
           closure_date?: string
-          counted_cash?: number
+          counted_cash?: number | null
           created_at?: string
           created_by?: string | null
-          difference?: number
+          difference?: number | null
           entries_count?: number
           expected_cash?: number
           id?: string
@@ -415,10 +415,10 @@ export type Database = {
           by_method?: NonNullable<Json>
           closed_at?: string
           closure_date?: string
-          counted_cash?: number
+          counted_cash?: number | null
           created_at?: string
           created_by?: string | null
-          difference?: number
+          difference?: number | null
           entries_count?: number
           expected_cash?: number
           id?: string
@@ -571,6 +571,7 @@ export type Database = {
         Row: {
           active: boolean
           address: string | null
+          archived_at: string | null
           city: string | null
           created_at: string
           created_by: string | null
@@ -587,6 +588,7 @@ export type Database = {
         Insert: {
           active?: boolean
           address?: string | null
+          archived_at?: string | null
           city?: string | null
           created_at?: string
           created_by?: string | null
@@ -602,6 +604,7 @@ export type Database = {
         Update: {
           active?: boolean
           address?: string | null
+          archived_at?: string | null
           city?: string | null
           created_at?: string
           created_by?: string | null
@@ -641,6 +644,7 @@ export type Database = {
           instagram: string | null
           logo_url: string | null
           name: string
+          pix_key: string | null
           show_prices: boolean
           updated_at: string
           whatsapp: string | null
@@ -670,6 +674,7 @@ export type Database = {
           instagram?: string | null
           logo_url?: string | null
           name?: string
+          pix_key?: string | null
           show_prices?: boolean
           updated_at?: string
           whatsapp?: string | null
@@ -698,6 +703,7 @@ export type Database = {
           instagram?: string | null
           logo_url?: string | null
           name?: string
+          pix_key?: string | null
           show_prices?: boolean
           updated_at?: string
           whatsapp?: string | null

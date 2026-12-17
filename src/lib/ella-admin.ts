@@ -271,6 +271,50 @@ export function parseLocalAdminCommand(message: string): LocalCommand {
   return null;
 }
 
+export type CashStatusEntry = {
+  type: string;
+  amount: number | string;
+  payment_method?: string | null;
+  category?: string | null;
+};
+
+export type CashStatusSummary = {
+  total_in: number;
+  total_out: number;
+  balance: number;
+  entries_count: number;
+  by_method: Record<string, number>;
+};
+
+/**
+ * Resumo do caixa do dia, compartilhado entre a ferramenta cash_status e o
+ * fallback local sem IA — uma regra só (lançamentos internos __decode_*
+ * fora, by_method com sinal). A data (America/Sao_Paulo) quem resolve é o
+ * chamador, via spToday de @/lib/finance.
+ */
+export function summarizeCashStatus(entries: readonly CashStatusEntry[]): CashStatusSummary {
+  const rows = entries.filter((entry) => !(entry.category ?? "").startsWith("__decode_"));
+  const total_in = rows
+    .filter((e) => e.type === "entrada")
+    .reduce((s, e) => s + Number(e.amount || 0), 0);
+  const total_out = rows
+    .filter((e) => e.type === "saida")
+    .reduce((s, e) => s + Number(e.amount || 0), 0);
+  const by_method: Record<string, number> = {};
+  for (const e of rows) {
+    const k = e.payment_method ?? "outro";
+    const sign = e.type === "entrada" ? 1 : -1;
+    by_method[k] = (by_method[k] ?? 0) + sign * Number(e.amount || 0);
+  }
+  return {
+    total_in,
+    total_out,
+    balance: total_in - total_out,
+    entries_count: rows.length,
+    by_method,
+  };
+}
+
 /** Desfazer disponível após executar (quando dá): apagar o registro criado. */
 export const UNDO_DELETE_TABLES: Record<string, string> = {
   create_client: "clients",

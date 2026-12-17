@@ -63,18 +63,21 @@ function table<Row>(name: string): TableBuilder<Row> {
   return (supabase as unknown as { from: (t: string) => TableBuilder<Row> }).from(name);
 }
 
-let settingsTableAvailable: boolean | null = null;
-let payablesTableAvailable: boolean | null = null;
+// Só o `true` é cacheado: um `false` pode ser migration aplicada depois
+// (ou falha transitória de rede/RLS) — cachear false prendia a tela no
+// fallback em cash_entries até recarregar a página.
+let settingsTableAvailable = false;
+let payablesTableAvailable = false;
 
 async function hasSettingsTable(): Promise<boolean> {
-  if (settingsTableAvailable != null) return settingsTableAvailable;
+  if (settingsTableAvailable) return true;
   const { error } = await table("finance_settings").select("key").limit(1);
   settingsTableAvailable = !error;
   return settingsTableAvailable;
 }
 
 async function hasPayablesTable(): Promise<boolean> {
-  if (payablesTableAvailable != null) return payablesTableAvailable;
+  if (payablesTableAvailable) return true;
   const { error } = await table("payables").select("id").limit(1);
   payablesTableAvailable = !error;
   return payablesTableAvailable;
@@ -123,38 +126,65 @@ export async function loadFinanceConfig(): Promise<FinanceConfig> {
 export async function saveFinanceConfig(config: FinanceConfig): Promise<void> {
   const clean = parseConfig(config);
   if (await hasSettingsTable()) {
-    const { data: existing } = await table<{ key: string }>("finance_settings")
+    const { data: existing, error: existingError } = await table<{ key: string }>(
+      "finance_settings",
+    )
       .select("key")
       .eq("key", CONFIG_KEY)
       .maybeSingle();
+    if (existingError) throw new Error(existingError.message);
+    // Confirma a linha gravada (.select de volta): update/insert sem linha
+    // retornada = RLS/sem permissão silencioso, nunca "salvo" fingido.
     const result = existing
-      ? await table("finance_settings").update({ value: clean }).eq("key", CONFIG_KEY)
-      : await table("finance_settings").insert({ key: CONFIG_KEY, value: clean });
+      ? await table<{ key: string }>("finance_settings")
+          .update({ value: clean })
+          .eq("key", CONFIG_KEY)
+          .select("key")
+      : await table<{ key: string }>("finance_settings")
+          .insert({ key: CONFIG_KEY, value: clean })
+          .select("key");
     if (result.error) throw new Error(result.error.message);
+    if (!result.data?.length || result.data[0].key !== CONFIG_KEY) {
+      throw new Error("A configuração não foi gravada no banco (nenhuma linha confirmada).");
+    }
     return;
   }
   const notes = JSON.stringify(clean);
-  const { data: existing } = await supabase
+  const { data: existing, error: existingError } = await supabase
     .from("cash_entries")
     .select("id")
     .eq("category", CONFIG_CATEGORY)
     .eq("description", CONFIG_KEY)
     .limit(1)
     .maybeSingle();
+  if (existingError) throw existingError;
   if (existing) {
-    const { error } = await supabase.from("cash_entries").update({ notes }).eq("id", existing.id);
+    const { data, error } = await supabase
+      .from("cash_entries")
+      .update({ notes })
+      .eq("id", existing.id)
+      .select("id");
     if (error) throw error;
+    if (!data?.length) {
+      throw new Error("A configuração não foi gravada no banco (nenhuma linha confirmada).");
+    }
     return;
   }
-  const { error } = await supabase.from("cash_entries").insert({
-    type: "entrada",
-    description: CONFIG_KEY,
-    category: CONFIG_CATEGORY,
-    amount: 0,
-    entry_date: "1970-01-01",
-    notes,
-  });
+  const { data, error } = await supabase
+    .from("cash_entries")
+    .insert({
+      type: "entrada",
+      description: CONFIG_KEY,
+      category: CONFIG_CATEGORY,
+      amount: 0,
+      entry_date: "1970-01-01",
+      notes,
+    })
+    .select("id");
   if (error) throw error;
+  if (!data?.length) {
+    throw new Error("A configuração não foi gravada no banco (nenhuma linha confirmada).");
+  }
 }
 
 // ---------- Contas a pagar ----------

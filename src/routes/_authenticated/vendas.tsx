@@ -1,13 +1,23 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { Ban, FileText, ReceiptText, Search } from "lucide-react";
+import { Ban, FileText, Loader2, ReceiptText, Search } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { FinanceAreaTabs } from "@/components/finance/AreaTabs";
 import { ReceiptDialog } from "@/components/finance/ReceiptDialog";
 import { useCompanyInfo } from "@/hooks/useCompanyInfo";
@@ -40,6 +50,12 @@ function VendasPage() {
     whatsapp?: string | null;
   } | null>(null);
   const [cancellingId, setCancellingId] = useState("");
+  const [cancelTarget, setCancelTarget] = useState<{
+    id: string;
+    number: number;
+    total: number;
+    production_status: string;
+  } | null>(null);
   const { run: runGuarded } = useActionGuard();
 
   const {
@@ -253,19 +269,46 @@ function VendasPage() {
   }
 
   async function cancelSale(order: (typeof orders)[number]) {
-    await runGuarded(`cancel-sale:${order.id}`, () => cancelSaleInner(order));
+    try {
+      const started = await runGuarded(`cancel-sale:${order.id}`, () =>
+        withCancelTimeout(cancelSaleInner(order)),
+      );
+      if (!started) {
+        toast.warning(`O cancelamento da venda nº ${order.number} já está em andamento. Aguarde.`);
+      }
+    } catch (err) {
+      // Timeout (ou erro fora do fluxo interno): sempre visível.
+      toast.error(errorMessage(err) || "Não consegui cancelar a venda.");
+      qc.invalidateQueries({ queryKey: ["vendas_orders"] });
+    }
+  }
+
+  // Timeout visível: se o banco não responder, a tela não fica presa em
+  // "Cancelando…" para sempre. A operação pode ter concluído no servidor,
+  // por isso a mensagem manda conferir antes de tentar de novo.
+  async function withCancelTimeout(work: Promise<unknown>): Promise<void> {
+    let timer: number | undefined;
+    const timeout = new Promise<never>((_resolve, reject) => {
+      timer = window.setTimeout(
+        () =>
+          reject(
+            new Error(
+              "O cancelamento demorou demais e pode ter concluído no servidor. Confira a venda antes de tentar de novo.",
+            ),
+          ),
+        25_000,
+      );
+    });
+    try {
+      await Promise.race([work, timeout]);
+    } finally {
+      window.clearTimeout(timer);
+    }
   }
 
   async function cancelSaleInner(order: (typeof orders)[number]) {
     if (order.production_status === "cancelado") {
       return toast.error("Esta venda já está cancelada.");
-    }
-    if (
-      !confirm(
-        `Cancelar a venda nº ${order.number} de ${brl(order.total)}? O lançamento sai do caixa, o fiado é cancelado e o estoque volta.`,
-      )
-    ) {
-      return;
     }
     setCancellingId(order.id);
     // Sucesso só é anunciado se TODAS as etapas confirmarem no banco.
@@ -289,12 +332,28 @@ function VendasPage() {
         throw new Error("a venda não foi cancelada no banco (já cancelada ou sem permissão)");
       }
 
-      // 2) Tira os lançamentos do caixa.
-      const { error: cashError } = await supabase
+      // 2) Tira os lançamentos do caixa, confirmando as linhas apagadas:
+      // lista antes, delete com .select de volta e compara os ids.
+      const { data: cashRows, error: cashListError } = await supabase
         .from("cash_entries")
-        .delete()
+        .select("id")
         .eq("order_id", order.id);
-      if (cashError) failures.push(`lançamentos do caixa não saíram: ${cashError.message}`);
+      if (cashListError) {
+        failures.push(`lançamentos do caixa não conferidos: ${cashListError.message}`);
+      } else if (cashRows?.length) {
+        const { data: deletedRows, error: cashError } = await supabase
+          .from("cash_entries")
+          .delete()
+          .eq("order_id", order.id)
+          .select("id");
+        if (cashError) {
+          failures.push(`lançamentos do caixa não saíram: ${cashError.message}`);
+        } else if ((deletedRows?.length ?? 0) !== cashRows.length) {
+          failures.push(
+            `caixa: ${deletedRows?.length ?? 0} de ${cashRows.length} lançamento(s) removido(s) — confira o restante`,
+          );
+        }
+      }
 
       // 3) Cancela o recebível/fiado (inclusive se já estava pago: o caixa
       //    foi estornado acima). O trigger pode já ter cancelado; confirma.
@@ -336,11 +395,19 @@ function VendasPage() {
             eq: (
               column: string,
               value: string,
-            ) => PromiseLike<{ error: { message: string } | null }>;
+            ) => {
+              select: (columns: string) => PromiseLike<{
+                data: { id: string }[] | null;
+                error: { message: string } | null;
+              }>;
+            };
           };
-          insert: (
-            values: Record<string, unknown>,
-          ) => PromiseLike<{ error: { message: string } | null }>;
+          insert: (values: Record<string, unknown>) => {
+            select: (columns: string) => PromiseLike<{
+              data: { id: string }[] | null;
+              error: { message: string } | null;
+            }>;
+          };
         };
       };
       for (const item of items.filter((row) => row.order_id === order.id)) {
@@ -356,25 +423,31 @@ function VendasPage() {
         }
         if (!stock) continue;
         const nextQuantity = Number(stock.current_quantity) + Number(item.quantity);
-        const { error: updateError } = await builder
+        const { data: updatedStock, error: updateError } = await builder
           .from("inventory_items")
           .update({ current_quantity: nextQuantity })
-          .eq("id", stock.id);
-        if (updateError) {
-          failures.push(`estoque de "${item.description}" não voltou: ${updateError.message}`);
+          .eq("id", stock.id)
+          .select("id");
+        if (updateError || !updatedStock?.length) {
+          failures.push(
+            `estoque de "${item.description}" não voltou: ${updateError?.message ?? "nenhuma linha confirmada"}`,
+          );
           continue;
         }
-        const { error: movementError } = await builder.from("inventory_movements").insert({
-          inventory_item_id: stock.id,
-          type: "entrada",
-          quantity: Number(item.quantity),
-          previous_quantity: Number(stock.current_quantity),
-          new_quantity: nextQuantity,
-          reason: `Cancelamento da venda nº ${order.number}`,
-        });
-        if (movementError) {
+        const { data: movementRows, error: movementError } = await builder
+          .from("inventory_movements")
+          .insert({
+            inventory_item_id: stock.id,
+            type: "entrada",
+            quantity: Number(item.quantity),
+            previous_quantity: Number(stock.current_quantity),
+            new_quantity: nextQuantity,
+            reason: `Cancelamento da venda nº ${order.number}`,
+          })
+          .select("id");
+        if (movementError || !movementRows?.length) {
           failures.push(
-            `movimentação de estoque de "${item.description}" não registrada: ${movementError.message}`,
+            `movimentação de estoque de "${item.description}" não registrada: ${movementError?.message ?? "nenhuma linha confirmada"}`,
           );
         }
       }
@@ -548,7 +621,10 @@ function VendasPage() {
           </dl>
           {todayClosure ? (
             <p className="mt-3 rounded-xl bg-emerald-50 p-2.5 text-xs font-bold text-emerald-700">
-              Caixa de hoje fechado · diferença {brl(todayClosure.difference)}
+              Caixa de hoje fechado ·{" "}
+              {todayClosure.difference == null
+                ? "gaveta não contada"
+                : `diferença ${brl(todayClosure.difference)}`}
             </p>
           ) : (
             <p className="mt-3 rounded-xl bg-amber-50 p-2.5 text-xs font-bold text-amber-800">
@@ -714,9 +790,14 @@ function VendasPage() {
                         variant="outline"
                         disabled={cancellingId === order.id}
                         className="text-rose-700 dark:text-rose-400 hover:bg-rose-50"
-                        onClick={() => cancelSale(order)}
+                        onClick={() => setCancelTarget(order)}
                       >
-                        <Ban className="mr-1 h-4 w-4" /> Cancelar
+                        {cancellingId === order.id ? (
+                          <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+                        ) : (
+                          <Ban className="mr-1 h-4 w-4" />
+                        )}
+                        {cancellingId === order.id ? "Cancelando…" : "Cancelar"}
                       </Button>
                     )}
                   </div>
@@ -735,6 +816,46 @@ function VendasPage() {
           </div>
         )}
       </Card>
+
+      <AlertDialog
+        open={!!cancelTarget}
+        onOpenChange={(open) => {
+          if (!open && !cancellingId) setCancelTarget(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Cancelar a venda nº {cancelTarget?.number} de{" "}
+              {cancelTarget ? brl(cancelTarget.total) : ""}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              O lançamento sai do caixa, o fiado é cancelado e o estoque volta. Essa ação não pode
+              ser desfeita pela tela.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={!!cancellingId}>Voltar</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={!!cancellingId}
+              className="bg-rose-600 text-white hover:bg-rose-700"
+              onClick={(event) => {
+                event.preventDefault();
+                const target = orders.find((order) => order.id === cancelTarget?.id);
+                if (!target) return setCancelTarget(null);
+                void cancelSale(target).finally(() => setCancelTarget(null));
+              }}
+            >
+              {cancellingId ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <Ban className="mr-2 h-4 w-4" />
+              )}
+              {cancellingId ? "Cancelando…" : "Cancelar venda"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {receipt && (
         <ReceiptDialog

@@ -606,8 +606,8 @@ export async function generateClosureReceiptPDF(opts: {
     operator?: string | null;
     initial_amount: number;
     expected_cash: number;
-    counted_cash: number;
-    difference: number;
+    counted_cash: number | null;
+    difference: number | null;
     total_in: number;
     total_out: number;
     by_method?: ClosureByMethod;
@@ -620,7 +620,8 @@ export async function generateClosureReceiptPDF(opts: {
   const logo = await loadLogo("/brand/decode-logo.png");
   const c = opts.closure;
   const m = c.by_method || {};
-  const ok = Math.abs(Number(c.difference || 0)) < 0.01;
+  const notCounted = c.difference == null;
+  const ok = !notCounted && Math.abs(Number(c.difference)) < 0.01;
   const dateFormatted = new Date(c.closure_date + "T12:00:00").toLocaleDateString("pt-BR");
   const closedAtFormatted = c.closed_at
     ? new Date(c.closed_at).toLocaleString("pt-BR")
@@ -638,7 +639,10 @@ export async function generateClosureReceiptPDF(opts: {
 
   // Status badge
   doc.setFont("helvetica", "bold");
-  if (ok) {
+  if (notCounted) {
+    doc.setTextColor(71, 85, 105);
+    doc.text("SITUAÇÃO: GAVETA NÃO CONTADA (DIFERENÇA NÃO APURADA)", 14, 65);
+  } else if (ok) {
     doc.setTextColor(5, 150, 105);
     doc.text("SITUAÇÃO: CAIXA BATE (SEM DIFERENÇAS)", 14, 65);
   } else {
@@ -691,8 +695,8 @@ export async function generateClosureReceiptPDF(opts: {
     head: [["Conferência do Dinheiro em Espécie (Gaveta)", "Valor"]],
     body: [
       ["Esperado em Dinheiro (Entradas + Troco Inicial)", brl(c.expected_cash)],
-      ["Contado na Gaveta", brl(c.counted_cash)],
-      ["Diferença de Caixa", brl(c.difference)],
+      ["Contado na Gaveta", c.counted_cash == null ? "Não contado" : brl(c.counted_cash)],
+      ["Diferença de Caixa", c.difference == null ? "Não apurada" : brl(c.difference)],
     ],
     headStyles: { fillColor: [34, 38, 70], textColor: 255 },
     styles: { fontSize: 9 },

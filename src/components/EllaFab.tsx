@@ -142,6 +142,9 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
   const [spotlightProduct, setSpotlightProduct] = useState<Spotlight | null>(null);
   const [locationNote, setLocationNote] = useState<string | null>(null);
   const [tipsMuted, setTipsMuted] = useState(false);
+  // Modal aberto (classe real .decode-modal dos conteúdos Radix): a
+  // mascote some em vez de cobrir formulário/botões do modal.
+  const [modalOpen, setModalOpen] = useState(false);
   const [expression, setExpression] = useState<MascotExpression>("normal");
   const [mascotImgFailed, setMascotImgFailed] = useState(false);
   const [placement, setPlacement] = useState<BubblePlacement>(() => ({
@@ -537,7 +540,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
         setPosition(pos);
         applyMotion();
       };
-      const saved = localStorage.getItem(storageKey);
+      const saved = audience === "staff" ? null : localStorage.getItem(storageKey);
       if (saved) {
         const parsed = JSON.parse(saved) as Position;
         if (Number.isFinite(parsed.left) && Number.isFinite(parsed.top)) {
@@ -548,8 +551,11 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
         const bounds = getMascotBounds();
         const initLeft = audience === "public" ? 16 : window.innerWidth - bounds.width - 16;
         // Nasce acima da navegação inferior/WhatsApp (nunca sobre CTA):
-        // altura do mascote + barra inferior do celular + folga.
-        const initTop = window.innerHeight - bounds.height - 84;
+        // altura do mascote + barra inferior do celular + folga. No
+        // desktop staff não tem barra inferior: canto com folga de 16px
+        // (o efeito anti-cobertura desliza se cair sobre o cupom).
+        const bottomReserve = audience === "staff" && window.innerWidth >= 768 ? 16 : 84;
+        const initTop = window.innerHeight - bounds.height - bottomReserve;
         initMotion(clampPosition(initLeft, initTop, bounds.width, bounds.height));
       }
     } catch {
@@ -1273,6 +1279,91 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     presentSuggestion,
   ]);
 
+  // Regra de modal pela classe REAL: os conteúdos Radix (Dialog,
+  // AlertDialog, Sheet, Drawer) carregam .decode-modal + data-state.
+  // Não existe classe ".modal" neste app — seletor inventado nunca casava.
+  useEffect(() => {
+    const check = () => {
+      setModalOpen(
+        Boolean(
+          document.querySelector(
+            '.decode-modal[data-state="open"], [role="alertdialog"][data-state="open"]',
+          ),
+        ),
+      );
+    };
+    check();
+    const observer = new MutationObserver(check);
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["data-state", "class"],
+    });
+    return () => observer.disconnect();
+  }, []);
+
+  // Staff sem patrulha, ancorada no canto sem cobrir: se a posição atual
+  // sobrepõe header/nav/cupom (data-ella-avoid) — layout que mudou,
+  // cupom sticky que rolou, resize — desliza para o ponto livre mais
+  // perto do canto inferior direito. Arrastando/modal aberto: não mexe.
+  useEffect(() => {
+    if (audience !== "staff") return;
+    const ensureClear = () => {
+      if (dragRef.current || throwingRef.current || !motionReadyRef.current) return;
+      if (document.querySelector('.decode-modal[data-state="open"]')) return;
+      const bounds = getMascotBounds();
+      const avoidRects = Array.from(document.querySelectorAll<HTMLElement>("[data-ella-avoid]"))
+        .map((el) => {
+          const rect = el.getBoundingClientRect();
+          return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+        })
+        .filter(
+          (rect) =>
+            rect.right > 0 &&
+            rect.bottom > 0 &&
+            rect.left < window.innerWidth &&
+            rect.top < window.innerHeight,
+        );
+      if (avoidRects.length === 0) return;
+      const current = { left: motionRef.current.x, top: motionRef.current.y };
+      if (patrolSpotIsClear(current, bounds, avoidRects)) return;
+      const margin = 16;
+      const bottomReserve = window.innerWidth < 768 ? 84 : margin;
+      const anchor = {
+        left: window.innerWidth - bounds.width - margin,
+        top: window.innerHeight - bounds.height - bottomReserve,
+      };
+      const xs = [
+        margin,
+        window.innerWidth * 0.3,
+        window.innerWidth * 0.5,
+        window.innerWidth * 0.7,
+        anchor.left,
+      ];
+      const ys = [84, window.innerHeight * 0.45, anchor.top];
+      const candidates = xs
+        .flatMap((left) => ys.map((top) => ({ left, top })))
+        .map((spot) => clampPosition(spot.left, spot.top, bounds.width, bounds.height))
+        .filter((spot) => patrolSpotIsClear(spot, bounds, avoidRects))
+        .sort(
+          (a, b) =>
+            Math.hypot(a.left - anchor.left, a.top - anchor.top) -
+            Math.hypot(b.left - anchor.left, b.top - anchor.top),
+        );
+      if (candidates.length === 0) return;
+      animateMotionTo(candidates[0].left, candidates[0].top, 520);
+    };
+    const first = window.setTimeout(ensureClear, 350);
+    const interval = window.setInterval(ensureClear, 900);
+    window.addEventListener("resize", ensureClear);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(interval);
+      window.removeEventListener("resize", ensureClear);
+    };
+  }, [audience, pathname, getMascotBounds, clampPosition, animateMotionTo]);
+
   if (pathname === destination) return null;
 
   function startDrag(event: React.PointerEvent<HTMLDivElement>) {
@@ -1787,13 +1878,13 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
         ref={shadowRef}
         aria-hidden="true"
         className={`pointer-events-none fixed left-0 top-0 ${audience === "staff" ? "z-[29]" : "z-[9998]"} h-[10px] w-[56px] rounded-full bg-black blur-[5px] will-change-transform`}
-        style={{ opacity: 0 }}
+        style={{ opacity: 0, visibility: modalOpen ? "hidden" : undefined }}
       />
 
       {/* Balão fora do container do corpo: a posição dele é escrita a
           cada frame a partir do mesmo motion (syncBubbleAnchor), então
           acompanha voo/quique/aterrissagem sem ficar para trás. */}
-      {bubble && (
+      {bubble && !modalOpen && (
         <div
           ref={bubbleWrapRef}
           className={`pointer-events-none fixed left-0 top-0 ${audience === "staff" ? "z-[31]" : "z-[10000]"} will-change-transform`}
@@ -1831,7 +1922,8 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
           // Sem transform no style do React: a posição é escrita direto
           // no DOM (applyMotion) e um re-render nunca a sobrescreve com
           // a posição inicial — era o que deslocava corpo e balão.
-          visibility: position ? "visible" : "hidden",
+          visibility: position && !modalOpen ? "visible" : "hidden",
+          pointerEvents: modalOpen ? "none" : undefined,
           cursor: isDragging ? "grabbing" : "grab",
           touchAction: "none",
           userSelect: "none",

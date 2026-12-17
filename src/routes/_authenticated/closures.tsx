@@ -89,7 +89,12 @@ function ClosuresPage() {
           qc.invalidateQueries({ queryKey: ["cash_closures"] });
         }
       })
-      .catch((err) => console.error("[auto-close]", err));
+      .catch((err) => {
+        console.error("[auto-close]", err);
+        toast.error(
+          "Não consegui fechar os dias anteriores automaticamente. Nenhum fechamento foi gravado com dado parcial.",
+        );
+      });
   }, [qc]);
 
   async function downloadPdf(c: ClosureRow) {
@@ -156,8 +161,8 @@ function ClosuresPage() {
     <h2>Conferência do dinheiro</h2>
     <table>
       <tr><td>Esperado em dinheiro</td><td class="right">${brl(c.expected_cash)}</td></tr>
-      <tr><td>Contado na gaveta</td><td class="right">${brl(c.counted_cash)}</td></tr>
-      <tr class="total"><td>Diferença</td><td class="right ${Math.abs(c.difference) < 0.01 ? "diff-ok" : "diff-bad"}">${brl(c.difference)}</td></tr>
+      <tr><td>Contado na gaveta</td><td class="right">${c.counted_cash == null ? "não contado" : brl(c.counted_cash)}</td></tr>
+      <tr class="total"><td>Diferença</td><td class="right ${c.difference != null && Math.abs(c.difference) < 0.01 ? "diff-ok" : "diff-bad"}">${c.difference == null ? "não apurada" : brl(c.difference)}</td></tr>
     </table>
     ${c.notes ? `<h2>Observações</h2><p>${escapeHtml(c.notes)}</p>` : ""}
     <p style="margin-top:32px"><button onclick="window.print()">Imprimir</button></p>
@@ -216,7 +221,8 @@ function ClosuresPage() {
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {sorted.map((c) => {
           const m = c.by_method || {};
-          const ok = Math.abs(Number(c.difference || 0)) < 0.01;
+          const notCounted = c.difference == null;
+          const ok = !notCounted && Math.abs(Number(c.difference)) < 0.01;
           const isAuto = c.operator === "Automático";
           const isEmpty = Number(c.total_in || 0) === 0 && Number(c.total_out || 0) === 0;
           return (
@@ -235,7 +241,15 @@ function ClosuresPage() {
                       Automático
                     </Badge>
                   )}
-                  {isEmpty ? (
+                  {notCounted ? (
+                    <Badge
+                      variant="outline"
+                      className="border-slate-200 bg-slate-50 text-slate-600"
+                    >
+                      <MinusCircle className="w-3 h-3 mr-1" />
+                      Gaveta não contada
+                    </Badge>
+                  ) : isEmpty ? (
                     <Badge
                       variant="outline"
                       className="border-slate-200 bg-slate-50 text-slate-600"
@@ -298,8 +312,16 @@ function ClosuresPage() {
                 <Row label="Contado" value={c.counted_cash} muted />
                 <div className="flex justify-between font-bold pt-1">
                   <span>Diferença</span>
-                  <span className={ok ? "text-emerald-700" : "text-amber-700"}>
-                    {brl(c.difference)}
+                  <span
+                    className={
+                      notCounted
+                        ? "text-muted-foreground"
+                        : ok
+                          ? "text-emerald-700"
+                          : "text-amber-700"
+                    }
+                  >
+                    {c.difference == null ? "não apurada" : brl(c.difference)}
                   </span>
                 </div>
               </div>
@@ -342,11 +364,19 @@ function ClosuresPage() {
   );
 }
 
-function Row({ label, value, muted = false }: { label: string; value: number; muted?: boolean }) {
+function Row({
+  label,
+  value,
+  muted = false,
+}: {
+  label: string;
+  value: number | null;
+  muted?: boolean;
+}) {
   return (
     <div className={`flex justify-between ${muted ? "text-muted-foreground" : ""}`}>
       <span>{label}</span>
-      <span className="font-mono">{brl(Number(value || 0))}</span>
+      <span className="font-mono">{value == null ? "não contado" : brl(Number(value))}</span>
     </div>
   );
 }

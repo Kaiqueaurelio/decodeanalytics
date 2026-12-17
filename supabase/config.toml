@@ -1,4 +1,12 @@
 project_id = "jyrrxnyrpaqfpnifbbbb"
 
+# Webhooks chamam sem JWT do Supabase: sem isto o gateway responde 401 antes
+# da função rodar e nenhuma baixa automática acontece. As funções nunca
+# confiam no payload — reconsultam o provedor com a chave do servidor
+# (Stripe também verifica a assinatura HMAC) e só baixam com pagamento
+# confirmado.
+[functions.sumup-webhook]
+verify_jwt = false
+
 [functions.stripe-webhook]
 verify_jwt = false
