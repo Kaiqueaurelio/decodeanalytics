@@ -26,6 +26,14 @@ import {
   type SpringState,
 } from "./ella-mascot/physics";
 import {
+  SUGGESTION_LIMITS,
+  canSuggest,
+  detectDevice,
+  proximityLabel,
+  suggestForDevice,
+} from "@/lib/device-suggest";
+import { waLink, brl } from "./storefront/tokens";
+import {
   ELLA_FACE_SRC,
   FLYING_QUIP,
   GRAB_QUIP,
@@ -92,6 +100,20 @@ const EDGE_GAP = 20;
 const DEFAULT_WIDTH = 88;
 const DEFAULT_HEIGHT = 144;
 const TIPS_MUTED_KEY = "ella-mascot-tips-muted-v1";
+const SUGGEST_OFF_KEY = "ella-suggest-off-v1";
+
+type Spotlight = {
+  id: string;
+  name: string;
+  category: string;
+  badge: string;
+  image: string;
+  to: string;
+  price?: number;
+  reason?: string;
+  /** Sugestão por aparelho ganha o botão de localização com consentimento. */
+  askLocation?: boolean;
+};
 
 function pickRandom<T>(items: T[], lastIndexRef?: { current: number }): T {
   if (items.length <= 1) return items[0];
@@ -117,9 +139,8 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
   const [bubble, setBubble] = useState<MascotMessage | null>(null);
   const [bubbleExiting, setBubbleExiting] = useState(false);
   const [showProducts, setShowProducts] = useState(false);
-  const [spotlightProduct, setSpotlightProduct] = useState<
-    (typeof POPULAR_MASCOT_PRODUCTS)[number] | null
-  >(null);
+  const [spotlightProduct, setSpotlightProduct] = useState<Spotlight | null>(null);
+  const [locationNote, setLocationNote] = useState<string | null>(null);
   const [tipsMuted, setTipsMuted] = useState(false);
   const [expression, setExpression] = useState<MascotExpression>("normal");
   const [mascotImgFailed, setMascotImgFailed] = useState(false);
@@ -165,6 +186,9 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
   // e auto-hide adiado até o pouso.
   const throwingRef = useRef(false);
   const interactedRef = useRef(false);
+  const suggestionsShownRef = useRef(0);
+  const lastSuggestionAtRef = useRef(0);
+  const suggestOffRef = useRef(false);
 
   const contextualTips = useMemo(() => getContextualTips(audience, pathname), [audience, pathname]);
 
@@ -1024,6 +1048,96 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     kickSprings,
   ]);
 
+  /**
+   * Ella PUXA O PRODUTO: corre para perto do centro, apresenta com
+   * pose de convite/apresentando/apontando e o card entra junto dela.
+   * Limites anti-spam em canSuggest (teto por visita, cooldown,
+   * Parar dicas e "não mostrar de novo").
+   */
+  const presentSuggestion = useCallback(
+    (product: Spotlight, headline: string): boolean => {
+      if (dragRef.current || throwingRef.current) return false;
+      if (
+        !canSuggest({
+          shownThisVisit: suggestionsShownRef.current,
+          lastShownAt: lastSuggestionAtRef.current,
+          now: Date.now(),
+          tipsMuted,
+          dismissedForever: suggestOffRef.current,
+        })
+      )
+        return false;
+      if (Date.now() - lastTipDismissedAtRef.current < 60000) return false;
+      suggestionsShownRef.current += 1;
+      lastSuggestionAtRef.current = Date.now();
+      setLocationNote(null);
+      const bounds = getMascotBounds();
+      setPose("run");
+      const nearCard = clampPosition(
+        Math.min(window.innerWidth - bounds.width - EDGE_GAP, window.innerWidth * 0.5 + 170),
+        window.innerHeight * 0.5 - bounds.height / 2,
+        bounds.width,
+        bounds.height,
+      );
+      animateMotionTo(nearCard.left, nearCard.top, 620);
+      window.setTimeout(() => {
+        const poses: MascotPose[] = ["invite", "present", "point", "call"];
+        setPose(poses[Math.floor(Math.random() * poses.length)]);
+        schedulePoseReset(5200);
+        setSpotlightProduct(product);
+        showBubbleMessage(
+          { text: headline, mood: "celebrate", pose: "invite", showActions: false },
+          9000,
+        );
+      }, 480);
+      return true;
+    },
+    [
+      tipsMuted,
+      getMascotBounds,
+      clampPosition,
+      animateMotionTo,
+      schedulePoseReset,
+      showBubbleMessage,
+    ],
+  );
+
+  // Sugestão por aparelho (LGPD-safe): detecção só no navegador do
+  // visitante, nada sai do aparelho. Uma vez por visita, com atraso.
+  useEffect(() => {
+    if (audience !== "public" || pathname === destination || tipsMuted) return;
+    try {
+      if (localStorage.getItem(SUGGEST_OFF_KEY) === "1") {
+        suggestOffRef.current = true;
+        return;
+      }
+    } catch {
+      // storage indisponível: segue sem persistir preferência
+    }
+    const timer = window.setTimeout(() => {
+      if (document.visibilityState === "hidden") return;
+      const nav = navigator as Navigator & {
+        userAgentData?: { platform?: string };
+        connection?: { effectiveType?: string };
+      };
+      const device = detectDevice({
+        userAgent: navigator.userAgent,
+        platformHint: nav.userAgentData?.platform,
+        maxTouchPoints: navigator.maxTouchPoints,
+        screenWidth: window.screen?.width,
+        language: navigator.language,
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        connectionType: nav.connection?.effectiveType,
+      });
+      const suggestion = suggestForDevice(device);
+      presentSuggestion(
+        { ...suggestion, image: "", askLocation: true },
+        `Olha, trouxe uma coisa pra você! 👀 Vi que você está no ${device.label}.`,
+      );
+    }, SUGGESTION_LIMITS.firstDelayMs);
+    return () => window.clearTimeout(timer);
+  }, [audience, pathname, destination, tipsMuted, presentSuggestion]);
+
   // Inactivity & product-hover engagement on public storefront
   useEffect(() => {
     if (audience !== "public" || pathname === destination) return;
@@ -1078,13 +1192,48 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       idleTimer = window.setTimeout(triggerIdleHelp, 18000);
     };
 
+    // Interesse por permanência: mouse/dedo parado sobre um produto
+    // por alguns segundos = ela sugere aquele produto. Só comportamento
+    // nesta página, sem rastrear identidade, com teto/cooldown.
+    let dwellTimer: number | null = null;
+    let dwellKey = "";
+    const clearDwell = () => {
+      if (dwellTimer !== null) window.clearTimeout(dwellTimer);
+      dwellTimer = null;
+      dwellKey = "";
+    };
     const handleProductHover = (event: Event) => {
       const target = event.target as HTMLElement | null;
       if (!target) return;
-      if (target.closest('a[href*="/produto/"], [data-ella-product]')) {
-        setPose((curr) => (curr === "idle" ? "present" : curr));
-        schedulePoseReset(900);
-      }
+      const card = target.closest<HTMLElement>("[data-ella-product]");
+      if (!card) return;
+      setPose((curr) => (curr === "idle" ? "present" : curr));
+      schedulePoseReset(900);
+      const name = card.dataset.ellaProductName || "";
+      if (!name || dwellKey === name) return;
+      clearDwell();
+      dwellKey = name;
+      dwellTimer = window.setTimeout(() => {
+        dwellTimer = null;
+        const price = Number(card.dataset.ellaProductPrice || 0);
+        presentSuggestion(
+          {
+            id: `dwell-${name}`,
+            name,
+            category: card.dataset.ellaProductCategory || "Produto",
+            badge: "Você estava olhando",
+            image: card.dataset.ellaProductImage || "",
+            to: card.dataset.ellaProductTo || "/produtos",
+            price: price > 0 ? price : undefined,
+            reason: "Você ficou olhando esse item — quer que eu te conte mais dele?",
+          },
+          "Talvez isso aqui seja pra você 👀",
+        );
+      }, SUGGESTION_LIMITS.dwellMs);
+    };
+    const handleProductLeave = (event: Event) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("[data-ella-product]")) clearDwell();
     };
 
     resetIdleTimer();
@@ -1093,6 +1242,8 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     window.addEventListener("scroll", resetIdleTimer, { passive: true });
     window.addEventListener("touchstart", resetIdleTimer, { passive: true });
     document.addEventListener("pointerover", handleProductHover, { passive: true });
+    document.addEventListener("pointerout", handleProductLeave, { passive: true });
+    document.addEventListener("focusin", handleProductHover, { passive: true });
 
     return () => {
       if (idleTimer !== null) window.clearTimeout(idleTimer);
@@ -1100,7 +1251,10 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       window.removeEventListener("keydown", resetIdleTimer);
       window.removeEventListener("scroll", resetIdleTimer);
       window.removeEventListener("touchstart", resetIdleTimer);
+      clearDwell();
       document.removeEventListener("pointerover", handleProductHover);
+      document.removeEventListener("pointerout", handleProductLeave);
+      document.removeEventListener("focusin", handleProductHover);
     };
   }, [
     audience,
@@ -1112,6 +1266,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     animateMotionTo,
     getMascotBounds,
     clampPosition,
+    presentSuggestion,
   ]);
 
   if (pathname === destination) return null;
@@ -1520,16 +1675,57 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
-          <img
-            src={spotlightProduct.image}
-            alt={spotlightProduct.name}
-            className="h-32 w-full rounded-xl object-cover"
-          />
+          {spotlightProduct.image ? (
+            <img
+              src={spotlightProduct.image}
+              alt={spotlightProduct.name}
+              className="h-32 w-full rounded-xl object-cover"
+            />
+          ) : null}
           <div className="mt-2.5">
             <span className="text-[10px] font-bold uppercase tracking-wider text-[#22D3EE]">
               {spotlightProduct.badge}
             </span>
             <h3 className="text-sm font-bold text-white">{spotlightProduct.name}</h3>
+            {spotlightProduct.price ? (
+              <p className="mt-0.5 text-base font-extrabold text-[#22D3EE]">
+                {brl(spotlightProduct.price)}
+              </p>
+            ) : null}
+            {spotlightProduct.reason ? (
+              <p className="mt-1 text-[11px] leading-relaxed text-slate-300">
+                {spotlightProduct.reason}
+              </p>
+            ) : null}
+            {locationNote ? (
+              <p className="mt-1 text-[11px] font-semibold text-emerald-300">{locationNote}</p>
+            ) : spotlightProduct.askLocation ? (
+              <div className="mt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    // Localização SÓ com consentimento do navegador;
+                    // distância calculada aqui, coordenada nunca guardada
+                    // nem enviada. Recusar não muda nada no site.
+                    navigator.geolocation?.getCurrentPosition(
+                      (pos) =>
+                        setLocationNote(proximityLabel(pos.coords.latitude, pos.coords.longitude)),
+                      () =>
+                        setLocationNote(
+                          "Sem problema! Atendemos on-line de Carapicuíba/SP para todo o Brasil.",
+                        ),
+                      { timeout: 8000, maximumAge: 600000 },
+                    );
+                  }}
+                  className="!min-h-0 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[10px] font-semibold text-slate-200 hover:bg-white/20"
+                >
+                  📍 Usar minha localização para sugerir
+                </button>
+                <p className="mt-1 text-[9px] leading-snug text-slate-400">
+                  Só com sua permissão, calculada no seu aparelho e nunca guardada (LGPD).
+                </p>
+              </div>
+            ) : null}
             <div className="mt-3 flex items-center gap-2">
               <Link
                 to={spotlightProduct.to as "/produtos"}
@@ -1541,6 +1737,16 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
               >
                 Ver produto
               </Link>
+              <a
+                href={waLink(
+                  `Olá! A Ella me sugeriu: ${spotlightProduct.name}${spotlightProduct.price ? ` (${brl(spotlightProduct.price)})` : ""}. Pode me passar mais detalhes?`,
+                )}
+                target="_blank"
+                rel="noreferrer"
+                className="!min-h-0 inline-flex items-center justify-center rounded-xl border border-emerald-400/40 bg-emerald-400/15 px-3 py-2 text-xs font-bold text-emerald-300 hover:bg-emerald-400/25"
+              >
+                WhatsApp
+              </a>
               <button
                 type="button"
                 onClick={() => {
@@ -1552,6 +1758,21 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
                 Agora não
               </button>
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                suggestOffRef.current = true;
+                try {
+                  localStorage.setItem(SUGGEST_OFF_KEY, "1");
+                } catch {
+                  // preferência só nesta visita
+                }
+                setSpotlightProduct(null);
+              }}
+              className="!min-h-0 mt-2 text-[10px] font-medium text-slate-400 underline-offset-2 hover:text-slate-200 hover:underline"
+            >
+              Não mostrar sugestões de novo
+            </button>
           </div>
         </div>
       )}

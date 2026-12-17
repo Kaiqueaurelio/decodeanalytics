@@ -38,7 +38,15 @@ export function ProductCard({ product }: { product: StoreProduct }) {
   const rating = product.rating ? Number(product.rating) : null;
 
   return (
-    <article className="group flex flex-col overflow-hidden rounded-[var(--store-radius-lg)] border border-[var(--store-border)] bg-white shadow-[var(--store-shadow-sm)] transition-all duration-200 hover:-translate-y-1 hover:border-[var(--store-primary-light)]/40 hover:shadow-[var(--store-shadow-md)]">
+    <article
+      data-ella-product
+      data-ella-product-name={product.name}
+      data-ella-product-category={product.category ?? "Produto"}
+      data-ella-product-price={Number(product.base_price) > 0 ? Number(product.base_price) : ""}
+      data-ella-product-image={product.image_url ?? ""}
+      data-ella-product-to={`/produto/${slug}`}
+      className="group flex flex-col overflow-hidden rounded-[var(--store-radius-lg)] border border-[var(--store-border)] bg-white shadow-[var(--store-shadow-sm)] transition-all duration-200 hover:-translate-y-1 hover:border-[var(--store-primary-light)]/40 hover:shadow-[var(--store-shadow-md)]"
+    >
       <Link
         to="/produto/$slug"
         params={{ slug }}
