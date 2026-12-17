@@ -43,7 +43,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { brl, fmtDate, parseMoneyBR } from "@/lib/format";
-import { fetchBillingCharge } from "@/lib/sumup";
+import { describeEdgeError, fetchBillingCharge } from "@/lib/sumup";
 import { ChargeFlowDialogs, type ChargeTarget } from "@/components/billing/ChargeFlow";
 
 export const Route = createFileRoute("/_authenticated/pagamentos")({ component: Page });
@@ -253,7 +253,8 @@ function Page() {
           : { action: "status", checkoutId: r.charge_checkout_id },
         session.access_token,
       );
-      if (!ok) return toast.error(payload.error || "Não foi possível conferir agora.");
+      if (!ok)
+        return toast.error(describeEdgeError(payload, "Não foi possível conferir agora."));
       if (payload.paid) {
         toast.success("Pagamento confirmado pelo provedor — baixa feita.");
       } else {
@@ -319,7 +320,7 @@ function Page() {
   async function doManualSettle(r: PaymentRow) {
     setBusyAction(true);
     try {
-      const rpc = supabase.rpc as unknown as (
+      const rpc = supabase.rpc.bind(supabase) as unknown as (
         fn: string,
         args: Record<string, unknown>,
       ) => Promise<{ error: { message: string } | null }>;

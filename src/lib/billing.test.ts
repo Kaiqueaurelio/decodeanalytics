@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { sanitizedUpstreamCode, validRedirectUrl, verifyStripeSignature } from "./billing.server";
+import {
+  sanitizedUpstreamCode,
+  settleAsAdmin,
+  validRedirectUrl,
+  verifyStripeSignature,
+} from "./billing.server";
 
 // Segredo falso e curto, só para assinar o payload de teste.
 const WHSEC = "whsec_teste";
@@ -48,5 +53,22 @@ describe("billing (servidor Vercel)", () => {
     expect(validRedirectUrl("https://user:pass@exemplo.com")).toBeNull();
     expect(validRedirectUrl("não é url")).toBeNull();
     expect(validRedirectUrl(undefined)).toBeNull();
+  });
+});
+
+describe("settleAsAdmin", () => {
+  it("chama rpc com o client como this (regressão 'rest' undefined)", async () => {
+    const fakeClient = {
+      rest: { marker: true },
+      rpc(this: { rest?: unknown }, fn: string, args: Record<string, unknown>) {
+        if (!this?.rest) throw new TypeError("Cannot read properties of undefined (reading 'rest')");
+        expect(fn).toBe("settle_receivable_and_cash");
+        expect(args.p_payment_method).toBe("sumup");
+        return Promise.resolve({ error: null });
+      },
+    };
+    await expect(
+      settleAsAdmin(fakeClient as never, "00000000-0000-0000-0000-000000000001", "sumup"),
+    ).resolves.toBeNull();
   });
 });

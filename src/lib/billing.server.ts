@@ -137,12 +137,19 @@ export async function settleAsAdmin(
   receivableId: string,
   paymentMethod: string,
 ): Promise<{ code?: string; message?: string } | null> {
-  const rpc = client.rpc as unknown as SettleRpc;
-  const { error } = await rpc("settle_receivable_and_cash", {
-    p_receivable_id: receivableId,
-    p_payment_method: paymentMethod,
-  });
-  return error;
+  // rpc precisa do bind: sem ele, o supabase-js perde o `this` e quebra
+  // com "Cannot read properties of undefined (reading 'rest')" — foi o
+  // que impediu a baixa do primeiro Pix SumUp pago (17/12/2026).
+  const rpc = client.rpc.bind(client) as unknown as SettleRpc;
+  try {
+    const { error } = await rpc("settle_receivable_and_cash", {
+      p_receivable_id: receivableId,
+      p_payment_method: paymentMethod,
+    });
+    return error;
+  } catch {
+    return { code: "SETTLE_EXCEPTION", message: "Exceção ao baixar a cobrança." };
+  }
 }
 
 /**
@@ -167,12 +174,17 @@ export async function settleAsWebhook(
       status: 500,
       body: { code: "SERVER_NOT_CONFIGURED", error: "Servidor sem Supabase configurado." },
     };
-  const rpc = client.rpc as unknown as SettleRpc;
-  const { error } = await rpc("settle_receivable_and_cash", {
-    p_receivable_id: receivableId,
-    p_payment_method: paymentMethod,
-    p_webhook_secret: secret,
-  });
+  const rpc = client.rpc.bind(client) as unknown as SettleRpc;
+  let error: { code?: string; message?: string } | null;
+  try {
+    ({ error } = await rpc("settle_receivable_and_cash", {
+      p_receivable_id: receivableId,
+      p_payment_method: paymentMethod,
+      p_webhook_secret: secret,
+    }));
+  } catch {
+    error = { code: "SETTLE_EXCEPTION", message: "Exceção ao baixar a cobrança." };
+  }
   if (error) {
     console.error(
       `[billing-webhook] settle failed method=${paymentMethod} code=${error.code ?? "unknown"}`,

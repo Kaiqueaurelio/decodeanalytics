@@ -317,7 +317,7 @@ function Page() {
     if (isCancelled(r)) return toast.error("Cobrança cancelada não pode ser baixada.");
     setSettling(true);
     try {
-      const settleRpc = supabase.rpc as unknown as SettleReceivableRpc;
+      const settleRpc = supabase.rpc.bind(supabase) as unknown as SettleReceivableRpc;
       const { data: paymentData, error: paymentError } = await settleRpc(
         "settle_receivable_and_cash",
         { p_receivable_id: r.id, p_payment_method: r.payment_method || "pix" },

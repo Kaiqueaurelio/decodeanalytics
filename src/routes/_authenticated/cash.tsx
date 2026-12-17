@@ -537,7 +537,7 @@ function CashPage() {
       return toast.error("Esta cobrança já foi baixada.");
     }
     if (!confirm(`Confirmar recebimento de ${brl(receivable.amount)} e lançar no caixa?`)) return;
-    const rpc = supabase.rpc as unknown as (
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
       fn: string,
       args: Record<string, unknown>,
     ) => Promise<{ data: { already_paid?: boolean } | null; error: { message: string } | null }>;
@@ -566,7 +566,7 @@ function CashPage() {
     // RPC atômica: apaga o lançamento, reabre a conta e ajusta o pago da OS
     // numa transação só. O caminho antigo fazia 3 escritas separadas — se a
     // última falhasse, o caixa ficava sem o lançamento e a conta paga.
-    const rpc = supabase.rpc as unknown as (
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
       fn: string,
       args: Record<string, unknown>,
     ) => Promise<{
