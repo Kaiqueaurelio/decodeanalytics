@@ -6,6 +6,7 @@ import { StoreShell } from "@/components/storefront/StoreShell";
 import { SmartImage } from "@/components/storefront/SmartImage";
 import { resolveProductFallbackImage } from "@/components/storefront/productImages";
 import { ShoppingCart, Trash2, Minus, Plus, ArrowRight, MessageCircle } from "lucide-react";
+import { CheckoutPanel } from "@/components/storefront/CheckoutPanel";
 import { useMemo } from "react";
 
 export const Route = createFileRoute("/carrinho")({
@@ -149,40 +150,8 @@ function CartPage() {
             </div>
           </div>
 
-          <aside className="space-y-4 hidden lg:block">
-            <div className="rounded-[var(--store-radius-xl)] border border-[var(--store-border)] bg-white p-6 shadow-[var(--store-shadow-sm)]">
-              <h2 className="text-lg font-extrabold text-[var(--store-primary)]">Resumo</h2>
-              <div className="mt-4 space-y-2">
-                <div className="flex justify-between text-sm text-[var(--store-text-muted)]">
-                  <span>Subtotal</span>
-                  <span>{money(total)}</span>
-                </div>
-                <div className="flex justify-between text-sm text-[var(--store-text-muted)]">
-                  <span>Entrega</span>
-                  <span>A combinar</span>
-                </div>
-              </div>
-              <div className="mt-4 border-t border-[var(--store-border)] pt-4">
-                <div className="flex justify-between text-base font-extrabold text-[var(--store-text)]">
-                  <span>Total estimado</span>
-                  <span>{money(total)}</span>
-                </div>
-              </div>
-
-              <a
-                href={waLink(message)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-[var(--store-radius-md)] bg-[var(--store-success)] text-sm font-extrabold uppercase tracking-wide text-white shadow-[var(--store-shadow-md)] transition-transform hover:-translate-y-0.5"
-              >
-                <MessageCircle className="h-5 w-5" /> Finalizar pelo WhatsApp
-              </a>
-
-              <p className="mt-3 text-center text-xs text-[var(--store-text-muted)]">
-                Você será redirecionado para o WhatsApp com o resumo do pedido.
-              </p>
-            </div>
-
+          <aside className="space-y-4" id="checkout">
+            <CheckoutPanel items={items} whatsappMessage={message} />
             <Link
               to="/produtos"
               className="flex h-11 items-center justify-center gap-2 rounded-[var(--store-radius-md)] border border-[var(--store-border)] bg-white text-sm font-bold text-[var(--store-primary)] hover:bg-[var(--store-surface-soft)]"
@@ -208,12 +177,10 @@ function CartPage() {
             </p>
           </div>
           <a
-            href={waLink(message)}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-[var(--store-radius-md)] bg-[var(--store-success)] px-5 text-sm font-extrabold uppercase tracking-wide text-white shadow-[var(--store-shadow-md)] active:scale-[0.98]"
+            href="#checkout"
+            className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-[var(--store-radius-md)] bg-[var(--store-primary)] px-5 text-sm font-extrabold uppercase tracking-wide text-white shadow-[var(--store-shadow-md)] active:scale-[0.98]"
           >
-            <MessageCircle className="h-5 w-5" /> Finalizar
+            Finalizar na loja
           </a>
         </div>
       </div>

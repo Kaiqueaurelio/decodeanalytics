@@ -53,7 +53,7 @@ function AssistantePage() {
       id: "welcome",
       role: "assistant",
       content:
-        "Olá! Aqui é o atendimento da Decode Analytics. Me conte o que você precisa — produto, serviço ou orçamento — que eu te ajudo ou encaminho para a nossa equipe.",
+        "Olá! Eu sou a Ella Ribeiro, da Decode Analytics. Me conte o que você precisa — produto, serviço ou orçamento — que eu te ajudo ou encaminho para a nossa equipe.",
     },
   ]);
   const [input, setInput] = useState("");
@@ -85,7 +85,7 @@ function AssistantePage() {
       ]);
     } catch (err) {
       console.error(err);
-      toast.error("Não consegui falar com o assistente agora.");
+      toast.error("Não consegui falar com a Ella agora. Tente de novo em instantes.");
     } finally {
       setLoading(false);
       setTimeout(() => inputRef.current?.focus(), 0);
@@ -104,9 +104,11 @@ function AssistantePage() {
           />
           <div className="min-w-0">
             <h1 className="truncate text-xl font-black tracking-tight text-[var(--store-primary)]">
-              Atendimento online
+              Ella Ribeiro
             </h1>
-            <p className="text-sm text-[var(--store-text-muted)]">Decode Analytics</p>
+            <p className="text-sm text-[var(--store-text-muted)]">
+              Atendimento online · Decode Analytics
+            </p>
             <p className="mt-0.5 text-xs text-[var(--store-text-muted)]">
               Tire dúvidas sobre produtos, serviços e orçamentos.
             </p>

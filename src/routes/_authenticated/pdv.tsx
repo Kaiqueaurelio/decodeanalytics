@@ -1882,7 +1882,9 @@ function PDVPage() {
       <div className="mb-8 grid gap-4 grid-cols-2 lg:grid-cols-4">
         <div className="relative overflow-hidden rounded-[1.5rem] bg-[#080c16] p-4 text-white shadow-xl">
           <div className="relative z-10">
-            <p className="text-[9px] font-black uppercase tracking-[0.1em] text-white/40">Saldo</p>
+            <p className="text-[9px] font-black uppercase tracking-[0.1em] text-white/40">
+              Resultado de hoje
+            </p>
             <p className="mt-0.5 text-xl font-black text-brand-yellow tabular-nums">
               {brl(dayBalance)}
             </p>
@@ -1918,8 +1920,16 @@ function PDVPage() {
       <div className="mb-6 grid gap-3 rounded-[1.5rem] border border-slate-100 bg-white p-4 shadow-sm sm:grid-cols-[1fr_1fr_auto] sm:items-center">
         {(
           [
-            { label: "Meta do dia", current: soldTodayTotal, goal: financeConfig?.goals.day },
-            { label: "Meta do mês", current: soldMonthTotal, goal: financeConfig?.goals.month },
+            {
+              label: "Meta de vendas do dia (inclui fiado)",
+              current: soldTodayTotal,
+              goal: financeConfig?.goals.day,
+            },
+            {
+              label: "Meta de vendas do mês (inclui fiado)",
+              current: soldMonthTotal,
+              goal: financeConfig?.goals.month,
+            },
           ] as const
         ).map((row) => {
           const progress = goalProgress(row.current, row.goal);
@@ -3064,6 +3074,25 @@ function PDVPage() {
               </Button>
             </Card>
           </div>
+          {!cashSessionOpenToday && (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm font-bold text-amber-800"
+            >
+              <span>
+                Caixa fechado: abra o caixa de hoje para finalizar (vale também para fiado). Seu
+                carrinho fica guardado.
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                className="min-h-11 rounded-xl bg-[#080c16] font-black text-white"
+                onClick={() => setShowOpenCash(true)}
+              >
+                Abrir Caixa
+              </Button>
+            </div>
+          )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowCheckout(false)}>
               Cancelar

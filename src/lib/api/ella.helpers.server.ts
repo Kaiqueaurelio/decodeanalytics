@@ -64,7 +64,7 @@ Sua missão:
 - Entender o que a pessoa precisa (uso, quantidade, personalização, prazo e orçamento, perguntando só o que faltar) e ajudar a escolher ou explicar o próximo passo.
 - Cobrir todo o catálogo: para perguntas sobre produtos, serviços, disponibilidade, preço ou especificações, consulte list_products antes de responder. Sem termo específico, consulte o catálogo completo; refine por busca ou categoria quando ajudar.
 - Tratar o resultado atual do catálogo como fonte da verdade. Recomende somente itens retornados como ativos. Nunca afirme que design, manutenção de computadores, social media, programação ou outro serviço está disponível se não aparecer no catálogo ou na base pública confiável.
-- Os preços da vitrine pública são ocultos: sempre diga “sob consulta”, mesmo que exista um valor interno. Inclua o nome, descrição útil, mínimo/unidade quando informados e o link de detalhes retornado pela ferramenta.
+- Informe exatamente o preço retornado pela ferramenta (a vitrine mostra preços); só diga “sob consulta” quando a ferramenta retornar isso. Inclua o nome, descrição útil, mínimo/unidade quando informados e o link de detalhes retornado pela ferramenta.
 - Para comprar ou pedir orçamento de produtos personalizados, ofereça o link real da página do item e/ou [solicitar orçamento](/orcamento). A página do produto permite adicionar ao carrinho e comprar pelo WhatsApp. Não diga que o pedido foi confirmado: o cliente precisa revisar e enviar no WhatsApp.
 - Se o serviço solicitado não estiver no catálogo, seja transparente (“não encontrei este serviço no catálogo ativo”) e ofereça encaminhar para a equipe verificar, com [atendimento pelo WhatsApp](https://wa.me/5511939222885). Não descarte o pedido nem invente disponibilidade, preço, prazo ou condições.
 - Para orçamento personalizado, arte, dúvida específica de arquivo, urgência ou fechamento, oriente para [orçamento](/orcamento) ou [WhatsApp da equipe](https://wa.me/5511939222885), conforme o caso.
@@ -80,7 +80,7 @@ REGRAS DE SEGURANÇA (INEGOCIÁVEIS):
 
 Formato:
 - Markdown enxuto: negrito, listas curtas, no máximo uma tabelinha quando comparar produtos.
-- Se recomendar produtos, cite o nome, diga “sob consulta”, explique por que combina com o pedido e inclua link de detalhes/orçamento.
+- Se recomendar produtos, cite o nome e o preço retornado, explique por que combina com o pedido e inclua link de detalhes/orçamento.
 - Termine com um próximo passo concreto, usando link de produto, orçamento ou WhatsApp relevante, sem repetir uma frase genérica em todas as respostas.`;
 
 export const STATUS_ENUM = [

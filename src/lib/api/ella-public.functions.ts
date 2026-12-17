@@ -11,6 +11,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { getRequestIP } from "@tanstack/react-start/server";
 import { PUBLIC_SYSTEM_PROMPT } from "./ella.helpers.server";
 import { classifyAiError, logAiEvent, newTraceId } from "./ai-logs.server";
+import { consumePublicRateLimit } from "@/lib/public-rate-limit";
 
 // consume_public_ai_rate_limit exists in the database but is absent from the
 // generated types; extend Database locally instead of editing types.ts.
@@ -59,20 +60,9 @@ export const ellaPublicChat = createServerFn({ method: "POST" })
       auth: { storage: undefined, persistSession: false, autoRefreshToken: false },
     });
 
-    // Use the server-only service role for the durable limiter; never expose this RPC to visitors.
-    let withinRateLimit = false;
-    try {
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const rateLimitClient =
-        supabaseAdmin as unknown as SupabaseClient<DatabaseWithPublicRateLimit>;
-      const { data, error } = await rateLimitClient.rpc("consume_public_ai_rate_limit", {
-        p_key: ipKey,
-      });
-      withinRateLimit = !error && data === true;
-    } catch {
-      withinRateLimit = false;
-    }
-    if (!withinRateLimit) {
+    // Anti-abuso em memória: a Vercel não tem service_role (por desenho),
+    // então o RPC durável sempre falhava e a Ella nunca respondia.
+    if (!consumePublicRateLimit(ipKey)) {
       return {
         response:
           "Estou recebendo muitas mensagens agora. Aguarde alguns segundos ou fale direto com a equipe pelo WhatsApp 💙",
@@ -92,7 +82,7 @@ export const ellaPublicChat = createServerFn({ method: "POST" })
     const tools = {
       list_products: tool({
         description:
-          "Consulta o catálogo público ATIVO da Decode. Use antes de afirmar disponibilidade, preço, especificações ou recomendar um produto/serviço. Sem busca, retorna o catálogo completo (até 50 itens). Preços são sob consulta no site. Inclui links reais para detalhes e orçamento.",
+          "Consulta o catálogo público ATIVO da Decode. Use antes de afirmar disponibilidade, preço, especificações ou recomendar um produto/serviço. Sem busca, retorna o catálogo completo (até 50 itens). Informe o preço retornado; só é sob consulta quando vier assim. Inclui links reais para detalhes e orçamento.",
         inputSchema: z.object({
           search: z.string().max(100).optional(),
           category: z.string().max(80).optional(),
@@ -123,12 +113,23 @@ export const ellaPublicChat = createServerFn({ method: "POST" })
           if (safeCategory) q = q.ilike("category", `%${safeCategory}%`);
           const { data, error } = await q.limit(limit ?? 50);
           if (error) return { error: "Não consegui consultar o catálogo agora." };
+          const { data: pub } = await supabase
+            .from("public_company_settings" as never)
+            .select("show_prices")
+            .maybeSingle();
+          const showPrices = (pub as { show_prices?: boolean } | null)?.show_prices === true;
           return {
             products: (data ?? []).map((product) => ({
               name: product.name,
               category: product.category,
               slug: product.slug,
-              price: "Sob consulta",
+              price:
+                showPrices && Number(product.base_price) > 0
+                  ? Number(product.base_price).toLocaleString("pt-BR", {
+                      style: "currency",
+                      currency: "BRL",
+                    })
+                  : "Sob consulta",
               unit: product.unit,
               short_description: (product.short_description ?? "").replace(
                 /R\$\s*[\d.,]+/gi,

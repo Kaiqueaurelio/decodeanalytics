@@ -6,13 +6,15 @@ import { supabase } from "@/integrations/supabase/client";
 import { StoreShell } from "@/components/storefront/StoreShell";
 import { useWaLink } from "@/hooks/useCompanyInfo";
 import { resolveProductImage } from "@/components/storefront/productImages";
+import { CheckoutPanel } from "@/components/storefront/CheckoutPanel";
+import { brl } from "@/components/storefront/tokens";
 
 export const Route = createFileRoute("/orcamento")({ component: QuotePage });
 function QuotePage() {
   const waLink = useWaLink();
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<
-    Record<string, { name: string; quantity: number; notes: string }>
+    Record<string, { name: string; quantity: number; notes: string; price: number; min: number }>
   >({});
   const {
     data = [],
@@ -23,7 +25,7 @@ function QuotePage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("services")
-        .select("id,name,category,short_description,image_url,slug")
+        .select("id,name,category,short_description,image_url,slug,base_price,min_quantity")
         .eq("active", true)
         .order("name");
       if (error) throw error;
@@ -110,8 +112,13 @@ function QuotePage() {
                               ...s,
                               [p.id]: {
                                 name: p.name,
-                                quantity: Math.max(0, (item?.quantity || 0) - 1),
+                                quantity:
+                                  (item?.quantity || 0) <= (p.min_quantity || 1)
+                                    ? 0
+                                    : (item?.quantity || 0) - 1,
                                 notes: item?.notes || "",
+                                price: Number(p.base_price || 0),
+                                min: p.min_quantity || 1,
                               },
                             }))
                           }
@@ -127,8 +134,12 @@ function QuotePage() {
                               ...s,
                               [p.id]: {
                                 name: p.name,
-                                quantity: (item?.quantity || 0) + 1,
+                                quantity: item?.quantity
+                                  ? item.quantity + 1
+                                  : Math.max(p.min_quantity || 1, 1),
                                 notes: item?.notes || "",
+                                price: Number(p.base_price || 0),
+                                min: p.min_quantity || 1,
                               },
                             }))
                           }
@@ -136,7 +147,11 @@ function QuotePage() {
                         >
                           +
                         </button>
-                        <span className="text-xs text-slate-400">un.</span>
+                        <span className="text-xs text-slate-400">
+                          un. ·{" "}
+                          {Number(p.base_price) > 0 ? brl(Number(p.base_price)) : "sob consulta"}
+                          {(p.min_quantity ?? 1) > 1 ? ` · mínimo ${p.min_quantity}` : ""}
+                        </span>
                       </div>
                       {item && item.quantity > 0 && (
                         <input
@@ -163,6 +178,21 @@ function QuotePage() {
                 {items.length} tipo(s) de produto ·{" "}
                 {items.reduce((sum, [, v]) => sum + v.quantity, 0)} unidade(s)
               </p>
+              <p className="mt-1 text-sm text-slate-300">
+                Total estimado:{" "}
+                <strong className="text-white">
+                  {brl(items.reduce((sum, [, v]) => sum + v.price * v.quantity, 0))}
+                </strong>{" "}
+                (itens sob consulta fecham pelo WhatsApp)
+              </p>
+              <div className="mt-3 text-left [&_*]:text-left">
+                <CheckoutPanel
+                  items={items
+                    .filter(([, v]) => v.price > 0)
+                    .map(([id, v]) => ({ id, name: v.name, quantity: v.quantity, price: v.price }))}
+                  whatsappMessage={message}
+                />
+              </div>
               <a
                 href={waLink(message)}
                 target="_blank"

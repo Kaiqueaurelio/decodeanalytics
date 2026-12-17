@@ -38,6 +38,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { supabase } from "@/integrations/supabase/client";
 import { brl, fmtDate, PRODUCTION_STATUS_LABEL } from "@/lib/format";
+import { boxOf, monthKeyOf, spToday } from "@/lib/finance";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({ component: Dashboard });
 
@@ -54,8 +55,8 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 function AnimatedMoney({ value }: { value: number }) {
-  const [shown, setShown] = useState(0);
-  const from = useRef(0);
+  const [shown, setShown] = useState(value);
+  const from = useRef(value);
   useEffect(() => {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduce) {
@@ -87,14 +88,13 @@ function Dashboard() {
   const [segmentFilter, setSegmentFilter] = useState<"all" | "grafica" | "tecnologia">("all");
   const [periodDays, setPeriodDays] = useState<7 | 30 | 90>(7);
 
-  const { data } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: ["dashboard"],
     queryFn: async () => {
-      const today = new Date().toLocaleDateString("en-CA");
-      const monthStart = new Date();
-      monthStart.setDate(1);
+      const today = spToday();
+      const month = monthKeyOf(today);
       const [cashResult, ordersResult, receivablesResult, updatesResult] = await Promise.all([
-        supabase.from("cash_entries").select("type,amount,entry_date,category"),
+        supabase.from("cash_entries").select("*"),
         supabase
           .from("orders")
           .select(
@@ -112,8 +112,13 @@ function Dashboard() {
       ]);
 
       if (ordersResult.error) throw ordersResult.error;
+      if (cashResult.error) throw cashResult.error;
+      if (receivablesResult.error) throw receivablesResult.error;
+      // Dashboard financeiro é o caixa Decode (igual ao PDV); o pessoal
+      // fica no Caixa, no filtro Pessoal/Geral.
       const cash = (cashResult.data ?? []).filter(
-        (entry) => !(entry.category ?? "").startsWith("__decode_"),
+        (entry) =>
+          !(entry.category ?? "").startsWith("__decode_") && boxOf(entry as never) === "decode",
       );
       const orders = ordersResult.data ?? [];
       const receivables = receivablesResult.data ?? [];
@@ -131,7 +136,7 @@ function Dashboard() {
       const unassigned = active.filter((order) => !order.assigned_to);
       const ready = active.filter((order) => order.production_status === "pronto_para_retirada");
       const monthRevenue = cash
-        .filter((entry) => entry.type === "entrada" && new Date(entry.entry_date) >= monthStart)
+        .filter((entry) => entry.type === "entrada" && monthKeyOf(entry.entry_date) === month)
         .reduce((sum, entry) => sum + Number(entry.amount), 0);
       const receivable = receivables
         .filter((entry) => entry.status === "pendente")
@@ -350,9 +355,9 @@ function Dashboard() {
       to: "/production",
     },
     {
-      label: "Faturamento no mês",
-      value: brl(data?.monthRevenue ?? 0),
-      helper: `${brl(data?.todayEntries ?? 0)} recebido hoje`,
+      label: "Recebido no mês (Decode)",
+      value: isLoading ? "Carregando…" : brl(data?.monthRevenue ?? 0),
+      helper: isLoading ? "consultando o caixa" : `${brl(data?.todayEntries ?? 0)} recebido hoje`,
       icon: TrendingUp,
       iconTone: "text-[#087CF0] bg-[#087CF0]/10",
       to: "/cash",
@@ -776,20 +781,24 @@ function Dashboard() {
           <div className="p-5">
             <div className="mb-5 rounded-2xl bg-[#0B1026] p-4 text-white">
               <div className="flex items-center justify-between text-xs text-white/70">
-                <span>Saldo do caixa</span>
+                <span>Saldo do caixa Decode</span>
                 <Wallet className="h-4 w-4" />
               </div>
               <p className="mt-2 text-2xl font-bold">
-                <AnimatedMoney value={data?.cashBalance ?? 0} />
+                {isLoading ? "Carregando…" : <AnimatedMoney value={data?.cashBalance ?? 0} />}
               </p>
               <p className="mt-1 text-[11px] text-[#22D3EE]">
-                {brl(data?.todayEntries ?? 0)} entrou hoje · {brl(data?.monthRevenue ?? 0)} no mês
+                {isLoading
+                  ? "consultando lançamentos…"
+                  : `${brl(data?.todayEntries ?? 0)} entrou hoje · ${brl(data?.monthRevenue ?? 0)} no mês`}
               </p>
             </div>
             <div className="mb-3 flex items-end justify-between">
               <div>
                 <p className="text-xs text-muted-foreground">Contas a receber</p>
-                <p className="text-xl font-bold text-foreground">{brl(data?.receivable ?? 0)}</p>
+                <p className="text-xl font-bold text-foreground">
+                  {isLoading ? "Carregando…" : brl(data?.receivable ?? 0)}
+                </p>
               </div>
               <Badge variant="secondary">Pendente</Badge>
             </div>

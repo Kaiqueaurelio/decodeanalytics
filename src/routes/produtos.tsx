@@ -17,7 +17,7 @@ import {
   normalizeStoreCategory,
 } from "@/components/storefront/tokens";
 import { resolveProductImage } from "@/components/storefront/productImages";
-import { isComputerService, isOfferedProduct } from "@/components/storefront/useStoreProducts";
+import { isComputerService } from "@/components/storefront/useStoreProducts";
 import { useDebounce } from "@/hooks/useDebounce";
 
 type Search = { cat?: string; categoria?: string; q?: string };
@@ -50,7 +50,7 @@ function ProdutosPage() {
   const debouncedText = useDebounce(text, 250);
   const cat = normalizeStoreCategory(search.cat ?? search.categoria ?? "todos");
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["store-catalog"],
     staleTime: 60_000,
     gcTime: 10 * 60_000,
@@ -64,7 +64,6 @@ function ProdutosPage() {
         .order("reviews_count", { ascending: false });
       if (error) throw error;
       return ((data ?? []) as StoreProduct[])
-        .filter(isOfferedProduct)
         .map((p) => ({
           ...p,
           image_url: resolveProductImage(p.image_url, p.category, p.slug),
@@ -136,6 +135,22 @@ function ProdutosPage() {
               <ProductCardSkeleton key={i} />
             ))}
           </ProductGrid>
+        ) : isError ? (
+          <div className="rounded-[var(--store-radius-lg)] border border-dashed border-[var(--store-border)] bg-white p-12 text-center">
+            <p className="text-base font-bold text-[var(--store-text)]">
+              Não consegui carregar o catálogo
+            </p>
+            <p className="mt-1 text-sm text-[var(--store-text-muted)]">
+              Isso não quer dizer que não existam produtos. Tente de novo.
+            </p>
+            <button
+              type="button"
+              onClick={() => void refetch()}
+              className="mt-4 inline-flex min-h-11 items-center rounded-full bg-[var(--store-primary)] px-5 text-sm font-bold text-white"
+            >
+              Tentar de novo
+            </button>
+          </div>
         ) : filtered.length ? (
           <ProductGrid>
             {filtered.map((p) => (

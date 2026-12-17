@@ -29,21 +29,22 @@ import {
   resolveProductFallbackImage,
   resolveProductImage,
 } from "@/components/storefront/productImages";
-import { isOfferedProduct } from "@/components/storefront/useStoreProducts";
 
 export const Route = createFileRoute("/produto/$slug")({
   head: ({ params }) => {
     const nome = params.slug.replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
     return {
-    meta: [
-      { title: `${nome} — Decode Analytics` },
-      {
-        name: "description",
-        content:
-          "Personalize seu produto na Decode Analytics: acabamento profissional, prazos rápidos e atendimento humano.",
-      },
-    ],
-    links: [{ rel: "canonical", href: `https://decodeanalyticsdev.vercel.app/produto/${params.slug}` }],
+      meta: [
+        { title: `${nome} — Decode Analytics` },
+        {
+          name: "description",
+          content:
+            "Personalize seu produto na Decode Analytics: acabamento profissional, prazos rápidos e atendimento humano.",
+        },
+      ],
+      links: [
+        { rel: "canonical", href: `https://decodeanalyticsdev.vercel.app/produto/${params.slug}` },
+      ],
     };
   },
   component: ProductPage,
@@ -64,7 +65,7 @@ function ProductPage() {
         .maybeSingle();
       if (byCol.error) throw byCol.error;
       const p = byCol.data as StoreProduct | null;
-      if (!p || !isOfferedProduct(p)) return null;
+      if (!p) return null;
       return {
         ...p,
         image_url: resolveProductImage(p.image_url, p.category, p.slug),
@@ -86,7 +87,7 @@ function ProductPage() {
         .neq("id", product!.id)
         .limit(4);
       if (error) throw error;
-      return ((data ?? []) as StoreProduct[]).filter(isOfferedProduct).map((p) => ({
+      return ((data ?? []) as StoreProduct[]).map((p) => ({
         ...p,
         image_url: resolveProductImage(p.image_url, p.category, p.slug),
       }));

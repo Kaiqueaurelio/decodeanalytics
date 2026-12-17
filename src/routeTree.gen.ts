@@ -55,6 +55,7 @@ import { Route as ApiBillingStripeWebhookRouteImport } from './routes/api/billin
 import { Route as ApiBillingSumupCheckoutRouteImport } from './routes/api/billing/sumup-checkout'
 import { Route as ApiBillingSumupWebhookRouteImport } from './routes/api/billing/sumup-webhook'
 import { Route as ApiPublicAiHealthRouteImport } from './routes/api/public/ai-health'
+import { Route as ApiPublicCheckoutRouteImport } from './routes/api/public/checkout'
 import { Route as ApiPublicHealthRouteImport } from './routes/api/public/health'
 
 const IndexRoute = IndexRouteImport.update({
@@ -293,6 +294,11 @@ const ApiPublicAiHealthRoute = ApiPublicAiHealthRouteImport.update({
   path: '/api/public/ai-health',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicCheckoutRoute = ApiPublicCheckoutRouteImport.update({
+  id: '/api/public/checkout',
+  path: '/api/public/checkout',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicHealthRoute = ApiPublicHealthRouteImport.update({
   id: '/api/public/health',
   path: '/api/public/health',
@@ -345,6 +351,7 @@ export interface FileRoutesByFullPath {
   '/api/billing/sumup-checkout': typeof ApiBillingSumupCheckoutRoute
   '/api/billing/sumup-webhook': typeof ApiBillingSumupWebhookRoute
   '/api/public/ai-health': typeof ApiPublicAiHealthRoute
+  '/api/public/checkout': typeof ApiPublicCheckoutRoute
   '/api/public/health': typeof ApiPublicHealthRoute
 }
 export interface FileRoutesByTo {
@@ -393,6 +400,7 @@ export interface FileRoutesByTo {
   '/api/billing/sumup-checkout': typeof ApiBillingSumupCheckoutRoute
   '/api/billing/sumup-webhook': typeof ApiBillingSumupWebhookRoute
   '/api/public/ai-health': typeof ApiPublicAiHealthRoute
+  '/api/public/checkout': typeof ApiPublicCheckoutRoute
   '/api/public/health': typeof ApiPublicHealthRoute
 }
 export interface FileRoutesById {
@@ -443,6 +451,7 @@ export interface FileRoutesById {
   '/api/billing/sumup-checkout': typeof ApiBillingSumupCheckoutRoute
   '/api/billing/sumup-webhook': typeof ApiBillingSumupWebhookRoute
   '/api/public/ai-health': typeof ApiPublicAiHealthRoute
+  '/api/public/checkout': typeof ApiPublicCheckoutRoute
   '/api/public/health': typeof ApiPublicHealthRoute
 }
 export interface FileRouteTypes {
@@ -493,6 +502,7 @@ export interface FileRouteTypes {
     | '/api/billing/sumup-checkout'
     | '/api/billing/sumup-webhook'
     | '/api/public/ai-health'
+    | '/api/public/checkout'
     | '/api/public/health'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -541,6 +551,7 @@ export interface FileRouteTypes {
     | '/api/billing/sumup-checkout'
     | '/api/billing/sumup-webhook'
     | '/api/public/ai-health'
+    | '/api/public/checkout'
     | '/api/public/health'
   id:
     | '__root__'
@@ -590,6 +601,7 @@ export interface FileRouteTypes {
     | '/api/billing/sumup-checkout'
     | '/api/billing/sumup-webhook'
     | '/api/public/ai-health'
+    | '/api/public/checkout'
     | '/api/public/health'
   fileRoutesById: FileRoutesById
 }
@@ -614,6 +626,7 @@ export interface RootRouteChildren {
   ApiBillingSumupCheckoutRoute: typeof ApiBillingSumupCheckoutRoute
   ApiBillingSumupWebhookRoute: typeof ApiBillingSumupWebhookRoute
   ApiPublicAiHealthRoute: typeof ApiPublicAiHealthRoute
+  ApiPublicCheckoutRoute: typeof ApiPublicCheckoutRoute
   ApiPublicHealthRoute: typeof ApiPublicHealthRoute
 }
 
@@ -941,6 +954,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicAiHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/checkout': {
+      id: '/api/public/checkout'
+      path: '/api/public/checkout'
+      fullPath: '/api/public/checkout'
+      preLoaderRoute: typeof ApiPublicCheckoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/health': {
       id: '/api/public/health'
       path: '/api/public/health'
@@ -1033,6 +1053,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiBillingSumupCheckoutRoute: ApiBillingSumupCheckoutRoute,
   ApiBillingSumupWebhookRoute: ApiBillingSumupWebhookRoute,
   ApiPublicAiHealthRoute: ApiPublicAiHealthRoute,
+  ApiPublicCheckoutRoute: ApiPublicCheckoutRoute,
   ApiPublicHealthRoute: ApiPublicHealthRoute,
 }
 export const routeTree = rootRouteImport

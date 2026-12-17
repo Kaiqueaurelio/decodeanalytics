@@ -9,30 +9,9 @@ const SELECT =
 
 const FETCH_PAGE_SIZE = 500;
 
-// Itens que a empresa confirmou que não oferece. Filtrados da vitrine sem
-// apagar registros do banco, para evitar perda de dados ou alterações no admin.
-export function isOfferedProduct(p: StoreProduct): boolean {
-  const text = `${p.slug ?? ""} ${p.name ?? ""} ${p.category ?? ""} ${p.short_description ?? ""}`
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[-_]+/g, " ");
-
-  if (
-    /camiseta\s*silk|silk\s*(screen|screening)?|polo\s*bordad|hot\s*stamping|holografic|banner\s*backlight/.test(
-      text,
-    )
-  ) {
-    return false;
-  }
-
-  // Chaveiros só são oferecidos quando forem impressos em 3D.
-  if (/chaveiro|keychain/.test(text) && !/3d|impressao\s*3d/.test(text)) {
-    return false;
-  }
-
-  return true;
-}
+// A vitrine mostra exatamente os itens ativos do painel (active=true).
+// Para ocultar um item, desative-o no Catálogo — sem filtro escondido no código,
+// que fazia itens ativos (ex.: Camiseta Personalizada R$ 45) sumirem da vitrine.
 
 export function isComputerService(p: StoreProduct): boolean {
   const text = `${p.slug ?? ""} ${p.name ?? ""} ${p.category ?? ""}`
@@ -47,7 +26,6 @@ export function isComputerService(p: StoreProduct): boolean {
 
 function normalizeProducts(rows: StoreProduct[]): StoreProduct[] {
   return rows
-    .filter(isOfferedProduct)
     .map((p) => ({
       ...p,
       // Preserve the product's own photo when available; otherwise use a local
