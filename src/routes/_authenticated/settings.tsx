@@ -146,16 +146,20 @@ function Page() {
       data: { id: string; pix_key?: string | null }[] | null;
       error: { message: string; code?: string } | null;
     };
-    const updateSettings = supabase.from("company_settings").update as unknown as (
-      values: Record<string, unknown>,
-    ) => {
-      eq: (
-        column: string,
-        value: string,
-      ) => { select: (columns: string) => PromiseLike<UpdateResult> };
+    // Nunca extrair .update do builder: o supabase-js usa `this`
+    // (cloneRequestState) e método solto quebra com "Cannot read
+    // properties of undefined". Chamar sempre no builder fresco.
+    type SettingsTable = {
+      update: (values: Record<string, unknown>) => {
+        eq: (
+          column: string,
+          value: string,
+        ) => { select: (columns: string) => PromiseLike<UpdateResult> };
+      };
     };
     const runUpdate = (payload: Record<string, unknown>, columns: string) =>
-      updateSettings(payload)
+      (supabase.from("company_settings") as unknown as SettingsTable)
+        .update(payload)
         .eq("id", form.id ?? "")
         .select(columns);
 
