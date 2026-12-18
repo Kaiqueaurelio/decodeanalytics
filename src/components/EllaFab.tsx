@@ -1406,7 +1406,9 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     };
   }, [audience, pathname, getMascotBounds, clampPosition, animateMotionTo]);
 
-  if (pathname === destination) return null;
+  // Checkout sem distração: no carrinho a mascote some (igual modal)
+  // pra nunca cobrir Pagar agora/Finalizar/Esvaziar no celular.
+  if (pathname === destination || (audience === "public" && pathname === "/carrinho")) return null;
 
   function startDrag(event: React.PointerEvent<HTMLDivElement>) {
     if (event.pointerType === "mouse" && event.button !== 0) return;

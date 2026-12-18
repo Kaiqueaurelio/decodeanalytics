@@ -120,7 +120,7 @@ export function CheckoutPanel({
         Pague aqui mesmo com Pix ou cartão. Entrega e arte combinamos depois do pedido.
       </p>
       {!result ? (
-        <div className="mt-4 space-y-3">
+        <div className="mt-4 space-y-3" data-ella-avoid>
           <input
             aria-label="Seu nome"
             placeholder="Seu nome"
@@ -257,6 +257,7 @@ export function CheckoutPanel({
         href={waLink(whatsappMessage)}
         target="_blank"
         rel="noopener noreferrer"
+        data-ella-avoid
         className="mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-[var(--store-radius-md)] border border-[var(--store-border)] text-sm font-bold text-[var(--store-primary)]"
       >
         <MessageCircle className="h-4 w-4" /> Prefiro finalizar pelo WhatsApp

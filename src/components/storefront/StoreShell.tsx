@@ -787,6 +787,10 @@ function MobileBottomNav() {
 
 function FloatingWhatsApp() {
   const waLink = useWaLink();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  // No carrinho existe barra fixa FINALIZAR acima da nav inferior:
+  // o WhatsApp sobe pra cima dela, nunca cobrindo o botão.
+  const onCart = pathname === "/carrinho";
   return (
     <a
       href={waLink("Olá! Gostaria de um orçamento.")}
@@ -795,7 +799,11 @@ function FloatingWhatsApp() {
       data-ella-avoid
       aria-label="Falar no WhatsApp"
       style={{ right: "calc(env(safe-area-inset-right) + 1.25rem)" }}
-      className="fixed bottom-[calc(env(safe-area-inset-bottom)+5.25rem)] z-40 grid h-14 w-14 place-items-center rounded-full bg-[var(--store-success)] text-white shadow-lg transition-transform hover:scale-110 md:bottom-[calc(env(safe-area-inset-bottom)+1.25rem)]"
+      className={`fixed z-40 grid h-14 w-14 place-items-center rounded-full bg-[var(--store-success)] text-white shadow-lg transition-transform hover:scale-110 ${
+        onCart
+          ? "bottom-[calc(env(safe-area-inset-bottom)+10rem)] md:bottom-[calc(env(safe-area-inset-bottom)+6.5rem)] lg:bottom-[calc(env(safe-area-inset-bottom)+1.25rem)]"
+          : "bottom-[calc(env(safe-area-inset-bottom)+5.25rem)] md:bottom-[calc(env(safe-area-inset-bottom)+1.25rem)]"
+      }`}
     >
       <MessageCircle className="h-7 w-7" />
     </a>

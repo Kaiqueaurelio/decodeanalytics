@@ -63,7 +63,7 @@ function CartPage() {
 
   return (
     <StoreShell>
-      <section className="mx-auto max-w-[1280px] px-3 sm:px-4 py-6 sm:py-12 pb-44 md:pb-32 lg:pb-12">
+      <section className="mx-auto max-w-[1280px] px-3 sm:px-4 py-6 sm:py-12 pb-60 md:pb-40 lg:pb-12">
         <h1 className="text-2xl font-extrabold text-[var(--store-primary)] sm:text-3xl">
           Carrinho
         </h1>
@@ -103,7 +103,7 @@ function CartPage() {
                       {showPrices ? ` · ${brl(item.price)} un` : ""}
                     </p>
                   </div>
-                  <div className="flex items-center gap-1.5 sm:gap-2">
+                  <div className="flex items-center gap-1.5 sm:gap-2" data-ella-avoid>
                     <button
                       type="button"
                       onClick={() => updateQuantity(item.id, item.quantity - 1)}
@@ -142,6 +142,7 @@ function CartPage() {
             <div className="flex justify-end">
               <button
                 type="button"
+                data-ella-avoid
                 onClick={clear}
                 className="text-xs font-semibold text-[var(--store-text-muted)] underline hover:text-[var(--store-danger)]"
               >
@@ -150,7 +151,7 @@ function CartPage() {
             </div>
           </div>
 
-          <aside className="min-w-0 space-y-4" id="checkout">
+          <aside className="min-w-0 space-y-4" id="checkout" data-ella-avoid>
             <CheckoutPanel items={items} whatsappMessage={message} />
             <Link
               to="/produtos"
@@ -164,6 +165,7 @@ function CartPage() {
 
       {/* Barra fixa de checkout no mobile/tablet */}
       <div
+        data-ella-avoid
         className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-40 border-t border-[var(--store-border)] bg-white/95 backdrop-blur md:bottom-0 lg:hidden"
         style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 0.5rem)" }}
       >
