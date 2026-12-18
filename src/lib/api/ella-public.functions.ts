@@ -9,6 +9,7 @@ import { PUBLIC_SYSTEM_PROMPT } from "./ella.helpers.server";
 import { classifyAiError, logAiEvent, newTraceId } from "./ai-logs.server";
 import { consumePublicRateLimit } from "@/lib/public-rate-limit";
 import { formatCatalogFallbackAnswer, matchCatalogProducts } from "@/lib/ella-catalog-fallback";
+import { ELLA_OUT_OF_SCOPE_RESPONSE, isDecodeScopeMessage } from "@/lib/ella-scope";
 
 // consume_public_ai_rate_limit exists in the database but is absent from the
 // generated types; extend Database locally instead of editing types.ts.
@@ -36,6 +37,10 @@ const InputSchema = z.object({
 export const ellaPublicChat = createServerFn({ method: "POST" })
   .inputValidator((v: unknown) => InputSchema.parse(v))
   .handler(async ({ data }) => {
+    // Escopo Decode: fora da empresa, recusa sem chamar o LLM.
+    if (!isDecodeScopeMessage(data.message)) {
+      return { response: ELLA_OUT_OF_SCOPE_RESPONSE };
+    }
     // Anti-abuso: limita mensagens por IP.
     let ipKey = "unknown";
     try {

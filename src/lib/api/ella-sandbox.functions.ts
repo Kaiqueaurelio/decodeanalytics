@@ -8,6 +8,7 @@ import { classifyAiError, logAiEvent, newTraceId } from "./ai-logs.server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { errorMessage } from "@/lib/utils";
+import { ELLA_OUT_OF_SCOPE_RESPONSE, isDecodeScopeMessage } from "@/lib/ella-scope";
 
 const InputSchema = z.object({
   message: z.string().min(1),
@@ -248,8 +249,10 @@ export const ellaSandboxChat = createServerFn({ method: "POST" })
           ].join("\n")
         : `A chave de IA do servidor não está configurada e não encontrei conteúdo de treinamento diretamente relacionado à pergunta. ${NVIDIA_NOT_CONFIGURED_MESSAGE}`;
 
-      const result = model
-        ? await step(
+      const result = !isDecodeScopeMessage(data.message)
+        ? { text: ELLA_OUT_OF_SCOPE_RESPONSE }
+        : model
+          ? await step(
             "generate_text",
             () =>
               generateText({

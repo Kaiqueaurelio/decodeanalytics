@@ -2479,7 +2479,7 @@ function PDVPage() {
                   <Button
                     variant="outline"
                     disabled={!cart.length || !!selectedOrderId}
-                    className="h-11 min-w-0 whitespace-normal rounded-2xl px-2 font-black"
+                    className="h-11 min-w-0 whitespace-normal rounded-2xl border-slate-300 bg-white px-2 font-black text-[#080c16] shadow-sm hover:bg-slate-100 hover:text-[#080c16] disabled:opacity-70"
                     onClick={() => setShowQuote(true)}
                   >
                     <FileText className="mr-1.5 h-4 w-4" /> Orçamento
@@ -2487,7 +2487,7 @@ function PDVPage() {
                   <Button
                     variant="outline"
                     disabled={!lastQuote || !!convertingQuoteId || !cashSessionOpenToday}
-                    className="h-11 min-w-0 whitespace-normal rounded-2xl px-2 font-black"
+                    className="h-11 min-w-0 whitespace-normal rounded-2xl border-slate-300 bg-white px-2 font-black text-[#080c16] shadow-sm hover:bg-slate-100 hover:text-[#080c16] disabled:opacity-70"
                     onClick={() => {
                       if (!lastQuote) return;
                       setConvertingQuoteId(lastQuote.id);

@@ -116,7 +116,7 @@ export function DecodeLanding() {
 
   return (
     <div className="overflow-hidden bg-[#05070D] text-[#F8FAFC]">
-      <section className="relative isolate mx-auto flex max-w-[1440px] items-center px-4 py-14 sm:px-8 lg:min-h-[680px] lg:px-16 lg:py-24">
+      <section className="relative isolate mx-auto flex max-w-[1440px] items-center px-4 pb-36 pt-14 sm:px-8 sm:pb-24 lg:min-h-[680px] lg:px-16 lg:py-24">
         <div className="grid w-full min-w-0 items-center gap-14 lg:grid-cols-[1.05fr_.95fr] lg:gap-20 [&>*]:min-w-0">
           <div className="max-w-3xl">
             <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-[#22D3EE]/30 bg-[#0B1026] px-4 py-2 text-xs font-semibold tracking-wide text-white/85">
@@ -127,7 +127,7 @@ export function DecodeLanding() {
               Design, sites e personalizados
               <span className="mt-2 block text-[#22D3EE]">para o seu negócio.</span>
             </h1>
-            <p className="mt-7 max-w-xl text-base leading-7 text-slate-300 sm:text-lg sm:leading-8">
+            <p data-ella-avoid className="mt-7 max-w-xl text-base leading-7 text-slate-300 sm:text-lg sm:leading-8">
               Camisetas e canecas personalizadas, identidade visual, social media, sites e
               manutenção de computadores — atendimento próximo em Carapicuíba/SP, com orçamento sob
               medida pelo WhatsApp.
@@ -157,7 +157,7 @@ export function DecodeLanding() {
                   type="button"
                   data-ella-avoid
                   onClick={handleInstallClick}
-                  className="inline-flex min-h-14 items-center justify-center gap-2 rounded-xl border border-[#22D3EE]/50 bg-[#22D3EE]/10 px-6 text-sm font-extrabold text-[#67E8F9] transition hover:border-[#22D3EE] hover:bg-[#22D3EE]/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#22D3EE]"
+                  className="inline-flex min-h-14 w-[calc(100%-4.75rem)] items-center justify-center gap-2 rounded-xl border border-[#22D3EE]/50 sm:w-auto bg-[#22D3EE]/10 px-6 text-sm font-extrabold text-[#67E8F9] transition hover:border-[#22D3EE] hover:bg-[#22D3EE]/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#22D3EE]"
                 >
                   <Download aria-hidden="true" className="h-4 w-4" /> Instalar aplicativo
                 </button>

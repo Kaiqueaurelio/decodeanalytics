@@ -21,6 +21,7 @@ import {
 import { classifyAiError, logAiEvent, newTraceId } from "./ai-logs.server";
 import { inferCatalogCategory, imagePathFor } from "@/lib/catalog-images";
 import { spToday } from "@/lib/finance";
+import { ELLA_OUT_OF_SCOPE_RESPONSE, isDecodeScopeMessage } from "@/lib/ella-scope";
 import {
   canUseEllaAction,
   hasAdministratorAccess,
@@ -1505,6 +1506,12 @@ export const ellaChat = createServerFn({ method: "POST" })
       throw new Error("Acesso não liberado para esta conta.");
     }
     const isAdmin = hasAdministratorAccess(roles);
+
+    // Escopo Decode: admin também só trata de tarefas da empresa
+    // (anexo segue para o LLM, pois pode ser arte/comprovante da empresa).
+    if (!data.attachments?.length && !isDecodeScopeMessage(data.message)) {
+      return { response: ELLA_OUT_OF_SCOPE_RESPONSE, toolActivity: [], pendingActions: [], trace_id: "out-of-scope" };
+    }
 
     // Comando local reconhecido (saldo, vendas de hoje, cadastro simples…)
     // é atendido direto no banco, sem depender do modelo de IA: rápido,
