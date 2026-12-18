@@ -78,8 +78,8 @@ async function loadLogo(url?: string | null): Promise<string | null> {
 function drawExecutorSignature(doc: jsPDF, signature: string | null | undefined, lineY: number, x = 122) {
   if (!signature?.startsWith("data:image/")) return;
   try {
-    const width = 58;
-    const height = 30;
+    const width = 46;
+    const height = 25;
     doc.addImage(signature, "PNG", x, lineY - height + 2, width, height, undefined, "FAST");
   } catch {
     /* imagem inválida: mantém só a linha para assinar à mão */
@@ -272,7 +272,7 @@ async function generateSimplePrinterPDF(opts: Parameters<typeof generateOrderPDF
   doc.setFont("helvetica", "normal");
   doc.text(opts.client.name, 14, 66);
   doc.text("Kaique Aurélio", 110, 66);
-  const equip = [technical.equipment, technical.brand, technical.model].filter(Boolean).join(" · ");
+  const equip = [technical.equipment === "Outro" ? "Impressora" : technical.equipment, technical.brand, technical.model].filter(Boolean).join(" · ");
   if (equip) doc.text(equip, 14, 72);
 
   autoTable(doc, {
