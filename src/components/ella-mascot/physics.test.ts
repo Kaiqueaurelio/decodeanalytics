@@ -497,6 +497,24 @@ describe("patrol pause keeps the whole body visible", () => {
     expect(patrolSpotIsClear({ left: 300, top: 12 }, mascot, whatsapp)).toBe(true);
   });
 
+  it("rejects pause spots and paths over the fixed store header (Buscar/carrinho/menu)", () => {
+    const mascot = { width: 76, height: 122 };
+    // Header mobile da loja: logo + carrinho/menu + busca, ~140px.
+    const header = [{ left: 0, top: 0, right: 414, bottom: 140 }];
+    // Canto superior direito antigo da patrulha: sobre Buscar/menu.
+    expect(patrolSpotIsClear({ left: 316, top: 22 }, mascot, header)).toBe(false);
+    expect(patrolSpotIsClear({ left: 22, top: 22 }, mascot, header)).toBe(false);
+    // Logo abaixo do header: livre.
+    expect(patrolSpotIsClear({ left: 316, top: 162 }, mascot, header)).toBe(true);
+    // Trajeto que sobe atravessando o header: rejeitado.
+    expect(
+      patrolPathIsClear({ left: 316, top: 400 }, { left: 316, top: 22 }, mascot, header),
+    ).toBe(false);
+    expect(
+      patrolPathIsClear({ left: 22, top: 400 }, { left: 316, top: 162 }, mascot, header),
+    ).toBe(true);
+  });
+
   it("rejects patrol paths that cross avoided CTAs even with clear endpoints", () => {
     const mascot = { width: 76, height: 122 };
     const bottomNav = [{ left: 0, top: 736, right: 400, bottom: 800 }];

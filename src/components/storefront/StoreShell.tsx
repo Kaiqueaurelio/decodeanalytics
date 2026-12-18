@@ -151,6 +151,7 @@ function StoreHeader() {
       : STORE_CATEGORIES;
   return (
     <header
+      data-ella-avoid
       data-compact={compact || undefined}
       className="store-sticky-header sticky z-40 border-b border-[var(--store-border)] bg-[var(--store-surface)]/95 shadow-[0_1px_0_rgba(255,255,255,0.04)] backdrop-blur transition-shadow duration-300 data-[compact]:shadow-[0_10px_30px_rgba(0,0,0,0.35)]"
     >

@@ -99,6 +99,20 @@ type DragState = {
 const EDGE_GAP = 20;
 const DEFAULT_WIDTH = 88;
 const DEFAULT_HEIGHT = 144;
+/**
+ * Fundo do header fixo (logo/Buscar/carrinho/menu): retângulo evitado de
+ * largura total perto do topo — na loja ele nasce abaixo da faixa de
+ * anúncio (~36px), então o teto não é 0. A patrulha estaciona abaixo.
+ */
+function headerBottomOf(
+  avoidRects: Array<{ left: number; top: number; right: number; bottom: number }>,
+  viewportWidth: number,
+): number {
+  return avoidRects
+    .filter((rect) => rect.top <= 64 && rect.right - rect.left >= viewportWidth * 0.8)
+    .reduce((max, rect) => Math.max(max, rect.bottom), 0);
+}
+
 const TIPS_MUTED_KEY = "ella-mascot-tips-muted-v1";
 const SUGGEST_OFF_KEY = "ella-suggest-off-v1";
 
@@ -470,14 +484,17 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     const current = { left: motionRef.current.x, top: motionRef.current.y };
     if (patrolSpotIsClear(current, bounds, avoidRects)) return;
     const margin = 22;
+    // Logo abaixo do header fixo: ponto livre que sempre existe
+    // no mobile (cantos do topo cobrem Buscar/carrinho/menu).
+    const belowHeader = headerBottomOf(avoidRects, window.innerWidth) + margin;
     const candidates: Position[] = [
       { left: margin, top: window.innerHeight - bounds.height - margin },
       {
         left: window.innerWidth - bounds.width - margin,
         top: window.innerHeight - bounds.height - margin,
       },
-      { left: margin, top: margin },
-      { left: window.innerWidth - bounds.width - margin, top: margin },
+      { left: margin, top: belowHeader },
+      { left: window.innerWidth - bounds.width - margin, top: belowHeader },
       { left: margin, top: window.innerHeight / 2 - bounds.height / 2 },
       {
         left: window.innerWidth - bounds.width - margin,
@@ -580,14 +597,17 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       const current = { left: motionRef.current.x, top: motionRef.current.y };
       if (patrolSpotIsClear(current, bounds, avoidRects)) return;
       const margin = 22;
+      // Logo abaixo do header fixo: ponto livre que sempre existe
+      // no mobile (cantos do topo cobrem Buscar/carrinho/menu).
+      const belowHeader = headerBottomOf(avoidRects, window.innerWidth) + margin;
       const candidates: Position[] = [
         { left: margin, top: window.innerHeight - bounds.height - margin },
         {
           left: window.innerWidth - bounds.width - margin,
           top: window.innerHeight - bounds.height - margin,
         },
-        { left: margin, top: margin },
-        { left: window.innerWidth - bounds.width - margin, top: margin },
+        { left: margin, top: belowHeader },
+        { left: window.innerWidth - bounds.width - margin, top: belowHeader },
         { left: margin, top: window.innerHeight / 2 - bounds.height / 2 },
         {
           left: window.innerWidth - bounds.width - margin,
@@ -881,9 +901,14 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
         const rect = el.getBoundingClientRect();
         return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
       });
+      // Topo reservado ao header fixo (logo/Buscar/carrinho/menu): os
+      // cantos superiores da patrulha ficam ABAIXO dele, nunca sobre os
+      // controles. Header marcado data-ella-avoid entra no cálculo.
+      const headerBottom = headerBottomOf(avoidRects, window.innerWidth);
+      const topSpot = headerBottom > 0 ? headerBottom + margin : margin;
       const spots: Position[] = [
-        { left: margin, top: margin },
-        { left: window.innerWidth - bounds.width - margin, top: margin },
+        { left: margin, top: topSpot },
+        { left: window.innerWidth - bounds.width - margin, top: topSpot },
         { left: margin, top: window.innerHeight - bounds.height - margin },
         {
           left: window.innerWidth - bounds.width - margin,
@@ -931,8 +956,10 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
       const pathClear = scored.filter((entry) =>
         patrolPathIsClear({ left: startLeft, top: startTop }, entry.spot, bounds, avoidRects),
       );
-      const reachable = pathClear.length > 0 ? pathClear : scored;
-      if (scored.length === 0) return;
+      // Sem caminho livre ela fica onde está: nunca atravessa por cima
+      // de header/Buscar/carrinho/menu/CTA para chegar ao destino.
+      if (pathClear.length === 0) return;
+      const reachable = pathClear;
       const farSpots = reachable.filter((entry) => entry.distance >= 140);
       const chosen =
         farSpots.length > 0
@@ -1306,12 +1333,12 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
     return () => observer.disconnect();
   }, []);
 
-  // Staff sem patrulha, ancorada no canto sem cobrir: se a posição atual
-  // sobrepõe header/nav/cupom (data-ella-avoid) — layout que mudou,
-  // cupom sticky que rolou, resize — desliza para o ponto livre mais
-  // perto do canto inferior direito. Arrastando/modal aberto: não mexe.
+  // Nunca estacionada sobre controle: se a posição atual sobrepõe
+  // header/nav/cupom/CTA (data-ella-avoid) — layout que mudou, header
+  // que expandiu ao voltar a rolagem, cupom sticky, resize — desliza
+  // para o ponto livre mais próximo. Vale staff e vitrine; arrastando,
+  // voando/patrulhando ou modal aberto: não mexe.
   useEffect(() => {
-    if (audience !== "staff") return;
     const ensureClear = () => {
       if (dragRef.current || throwingRef.current || !motionReadyRef.current) return;
       if (document.querySelector('.decode-modal[data-state="open"]')) return;
@@ -1337,6 +1364,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
         left: window.innerWidth - bounds.width - margin,
         top: window.innerHeight - bounds.height - bottomReserve,
       };
+      const headerBottom = headerBottomOf(avoidRects, window.innerWidth);
       const xs = [
         margin,
         window.innerWidth * 0.3,
@@ -1344,26 +1372,37 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
         window.innerWidth * 0.7,
         anchor.left,
       ];
-      const ys = [84, window.innerHeight * 0.45, anchor.top];
+      // Grade densa: no mobile quase todo ponto cai sobre texto/CTA
+      // evitado; sem varrer a altura ela ficava sobre o header.
+      const ys = [
+        headerBottom > 0 ? headerBottom + margin : 84,
+        ...Array.from({ length: 8 }, (_, i) => window.innerHeight * (0.2 + i * 0.09)),
+        anchor.top,
+      ];
       const candidates = xs
         .flatMap((left) => ys.map((top) => ({ left, top })))
         .map((spot) => clampPosition(spot.left, spot.top, bounds.width, bounds.height))
         .filter((spot) => patrolSpotIsClear(spot, bounds, avoidRects))
-        .sort(
-          (a, b) =>
-            Math.hypot(a.left - anchor.left, a.top - anchor.top) -
-            Math.hypot(b.left - anchor.left, b.top - anchor.top),
-        );
+        .sort((a, b) => {
+          // Staff volta pro canto; vitrine desliza o mínimo possível.
+          const target = audience === "staff" ? anchor : current;
+          return (
+            Math.hypot(a.left - target.left, a.top - target.top) -
+            Math.hypot(b.left - target.left, b.top - target.top)
+          );
+        });
       if (candidates.length === 0) return;
       animateMotionTo(candidates[0].left, candidates[0].top, 520);
     };
     const first = window.setTimeout(ensureClear, 350);
     const interval = window.setInterval(ensureClear, 900);
     window.addEventListener("resize", ensureClear);
+    window.addEventListener("scroll", ensureClear, { passive: true });
     return () => {
       window.clearTimeout(first);
       window.clearInterval(interval);
       window.removeEventListener("resize", ensureClear);
+      window.removeEventListener("scroll", ensureClear);
     };
   }, [audience, pathname, getMascotBounds, clampPosition, animateMotionTo]);
 
