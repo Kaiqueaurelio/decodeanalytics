@@ -635,6 +635,7 @@ export type Database = {
           default_order_text: string | null
           default_quote_text: string | null
           document: string | null
+          executor_signature: string | null
           hero_cta_primary: string | null
           hero_cta_secondary: string | null
           hero_subtitle: string | null
@@ -665,6 +666,7 @@ export type Database = {
           default_order_text?: string | null
           default_quote_text?: string | null
           document?: string | null
+          executor_signature?: string | null
           hero_cta_primary?: string | null
           hero_cta_secondary?: string | null
           hero_subtitle?: string | null
@@ -694,6 +696,7 @@ export type Database = {
           default_order_text?: string | null
           default_quote_text?: string | null
           document?: string | null
+          executor_signature?: string | null
           hero_cta_primary?: string | null
           hero_cta_secondary?: string | null
           hero_subtitle?: string | null

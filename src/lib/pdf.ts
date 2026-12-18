@@ -16,6 +16,7 @@ export interface PdfCompany {
   address?: string | null;
   document?: string | null;
   logo_url?: string | null;
+  executor_signature?: string | null;
 }
 
 export interface PdfItem {
@@ -67,6 +68,21 @@ async function loadLogo(url?: string | null): Promise<string | null> {
     });
   } catch {
     return null;
+  }
+}
+
+
+// Assinatura do executor (imagem salva nas Configurações, data URL).
+// Desenha sobre a linha do responsável, sem expor em página pública:
+// o PDF é gerado com a sessão da equipe a partir de company_settings.
+function drawExecutorSignature(doc: jsPDF, signature: string | null | undefined, lineY: number, x = 122) {
+  if (!signature?.startsWith("data:image/")) return;
+  try {
+    const width = 58;
+    const height = 30;
+    doc.addImage(signature, "PNG", x, lineY - height + 2, width, height, undefined, "FAST");
+  } catch {
+    /* imagem inválida: mantém só a linha para assinar à mão */
   }
 }
 
@@ -208,6 +224,117 @@ async function appendTechnicalPhotos(
   }
 }
 
+
+// OS simples de impressora: 1 página só (pedido do Kaique em 18/12/2026).
+// Cliente, executor com assinatura, serviço, total, pagamento para marcar,
+// garantia e foto pequena. Sem assinatura do cliente, ficha ou laudo.
+// Notebook/celular/computador seguem no PDF técnico completo.
+export function isSimplePrinterOrder(opts: {
+  order: { description?: string | null; service_segment?: string; technical_data?: unknown };
+  items: PdfItem[];
+}) {
+  const technical = readTechnicalData(opts.order.technical_data);
+  if (["Notebook", "Computador desktop", "PC Gamer", "Mini PC", "All-in-one", "Servidor", "Smartphone", "Tablet"].includes(technical.equipment))
+    return false;
+  const text = [
+    technical.equipment, technical.brand, technical.model, technical.complaint,
+    opts.order.description ?? "",
+    ...opts.items.map((i) => i.description),
+  ].join(" ").toLowerCase();
+  return /impressora|bematech|elgin|t[ée]rmica/.test(text);
+}
+
+async function firstPhotoDataUrl(technical: TechnicalData): Promise<string | null> {
+  const photo = technical.photos[0];
+  if (!photo) return null;
+  try {
+    const { supabase } = await import("@/integrations/supabase/client");
+    const { data, error } = await supabase.storage.from("technical-photos").download(photo.storage_path);
+    if (error || !data) return null;
+    return await new Promise<string | null>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(data);
+    });
+  } catch { return null; }
+}
+
+async function generateSimplePrinterPDF(opts: Parameters<typeof generateOrderPDF>[0]) {
+  const doc = new jsPDF();
+  const logo = await loadLogo("/brand/decode-logo.png");
+  const technical = readTechnicalData(opts.order.technical_data);
+  header(doc, opts.company, `Ordem de Serviço #${opts.order.number}`, logo);
+  doc.setFontSize(10); doc.setFont("helvetica", "normal"); doc.setTextColor(50);
+  doc.text(`Emissão: ${fmtDate(opts.order.created_at)}`, 14, 51);
+  doc.setFont("helvetica", "bold"); doc.text("Cliente", 14, 60);
+  doc.text("Executor", 110, 60);
+  doc.setFont("helvetica", "normal");
+  doc.text(opts.client.name, 14, 66);
+  doc.text("Kaique Aurélio", 110, 66);
+  const equip = [technical.equipment, technical.brand, technical.model].filter(Boolean).join(" · ");
+  if (equip) doc.text(equip, 14, 72);
+
+  autoTable(doc, {
+    startY: 78,
+    head: [["Serviço a executar", "Valor"]],
+    body: opts.items.map((i) => [i.description, brl(i.subtotal)]),
+    headStyles: { fillColor: [34, 38, 70], textColor: 255 },
+    styles: { fontSize: 10, overflow: "linebreak" },
+    columnStyles: { 0: { cellWidth: 140 }, 1: { cellWidth: 42, halign: "right" } },
+  });
+  let y = lastAutoTableFinalY(doc) + 8;
+  doc.setFont("helvetica", "bold"); doc.setFontSize(12);
+  doc.text(`Total: ${brl(opts.order.total)}`, 140, y);
+  doc.setFontSize(10); doc.setFont("helvetica", "normal");
+  const paid = Number(opts.order.paid || 0);
+  if (paid > 0) doc.text(`Pago: ${brl(paid)} · Restante: ${brl(Math.max(0, opts.order.total - paid))}`, 14, y);
+  y += 10;
+  doc.setFont("helvetica", "bold"); doc.text("Forma de pagamento", 14, y);
+  doc.setFont("helvetica", "normal");
+  const method = (opts.order.payment_method ?? "").toLowerCase();
+  ["Pix", "Dinheiro", "Cartão"].forEach((label, idx) => {
+    const x = 14 + idx * 34;
+    doc.rect(x, y + 3, 4, 4);
+    if (method.includes(label.toLowerCase().replace("ã", "a")) || (label === "Cartão" && /cart/.test(method))) {
+      doc.text("x", x + 1, y + 6.5);
+    }
+    doc.text(label, x + 6, y + 6.5);
+  });
+  y += 16;
+  const notes = [opts.order.description, opts.order.client_notes, technical.resolution, technical.completion_notes]
+    .filter((v) => v?.trim()).join("\n");
+  const warranty = technical.warranty_days > 0 ? `Garantia: ${technical.warranty_days} dias para o serviço realizado.` : "";
+  const obsText = [notes, warranty].filter(Boolean).join("\n");
+  if (obsText) {
+    autoTable(doc, {
+      startY: y,
+      head: [["Observações e garantia"]],
+      body: [[obsText]],
+      headStyles: { fillColor: [34, 38, 70], textColor: 255 },
+      styles: { fontSize: 9, cellPadding: 2, overflow: "linebreak" },
+      columnStyles: { 0: { cellWidth: 128 } },
+      margin: { left: 14, right: 64 },
+    });
+    y = lastAutoTableFinalY(doc) + 6;
+  }
+  const photo = await firstPhotoDataUrl(technical);
+  if (photo) {
+    try {
+      doc.addImage(photo, "JPEG", 148, y - 42 > 120 ? y - 42 : 150, 48, 36, undefined, "FAST");
+      doc.setFontSize(8); doc.text("Equipamento atendido", 148, (y - 42 > 120 ? y - 42 : 150) + 40);
+    } catch { /* foto ilegível não trava a OS */ }
+  }
+  const signatureY = Math.max(y + 34, 218);
+  drawExecutorSignature(doc, opts.company.executor_signature, signatureY, 24);
+  doc.setDrawColor(180); doc.line(14, signatureY, 100, signatureY);
+  doc.setFontSize(9); doc.setFont("helvetica", "normal");
+  doc.text("Assinatura do executor", 14, signatureY + 6);
+  doc.text("Kaique Aurélio", 14, signatureY + 11);
+  footer(doc, opts.company);
+  doc.save(`OS-${opts.order.number}.pdf`);
+}
+
 export async function generateOrderPDF(opts: {
   company: PdfCompany;
   order: {
@@ -232,6 +359,7 @@ export async function generateOrderPDF(opts: {
   };
   items: PdfItem[];
 }) {
+  if (isSimplePrinterOrder(opts)) return generateSimplePrinterPDF(opts);
   const doc = new jsPDF();
   const logo = await loadLogo("/brand/decode-logo.png");
   const isTechnical = opts.order.service_segment === "tecnologia";
@@ -333,12 +461,13 @@ export async function generateOrderPDF(opts: {
     y = lastAutoTableFinalY(doc) + 8;
   }
 
-  if (y + 42 > 270) {
+  if (y + 58 > 270) {
     doc.addPage();
     header(doc, opts.company, `Assinaturas — OS #${opts.order.number}`, logo);
     y = 60;
   }
-  const signatureY = Math.max(y + 10, 160);
+  const signatureY = Math.max(y + 36, 160);
+  drawExecutorSignature(doc, opts.company.executor_signature, signatureY);
   doc.setDrawColor(180);
   doc.line(14, signatureY, 90, signatureY);
   doc.line(110, signatureY, 196, signatureY);
@@ -490,12 +619,13 @@ export async function generateTechnicalCompletionPDF(opts: {
     y = lastAutoTableFinalY(doc) + 10;
   }
 
-  if (y + 48 > 270) {
+  if (y + 72 > 270) {
     continuation();
     y = 60;
   }
   const warrantyY = y + 6;
-  const signatureY = warrantyY + 30;
+  const signatureY = warrantyY + 38;
+  drawExecutorSignature(doc, opts.company.executor_signature, signatureY);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(10);
   doc.text(`Garantia informada: ${technical.warranty_days} dias`, 14, warrantyY);

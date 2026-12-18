@@ -108,6 +108,7 @@ export function TechnicalIntake({
                   "Servidor",
                   "Smartphone",
                   "Tablet",
+                  "Impressora",
                   "Outro",
                 ].map((v) => (
                   <SelectItem key={v} value={v}>

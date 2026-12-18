@@ -110,6 +110,31 @@ function Page() {
     }
   }
 
+  async function saveSignature(signature: string | null) {
+    if (!form.id) return failSave("As configurações ainda não foram carregadas.");
+    const { data: rows, error } = await supabase
+      .from("company_settings")
+      .update({ executor_signature: signature })
+      .eq("id", form.id)
+      .select("id");
+    if (error) return failSave(`Assinatura não salva: ${error.message}`);
+    if (!rows?.length) return failSave("Assinatura não salva: nenhuma configuração atualizada.");
+    setForm((f) => ({ ...f, executor_signature: signature }));
+    toast.success(signature ? "Assinatura do executor salva" : "Assinatura removida");
+    qc.invalidateQueries({ queryKey: ["company_settings"] });
+  }
+
+  function onSignatureFile(file: File | undefined) {
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type))
+      return toast.error("Envie a assinatura em PNG, JPG ou WebP (PNG sem fundo é o ideal).");
+    if (file.size > 512 * 1024) return toast.error("Assinatura muito grande: máximo 512 KB.");
+    const reader = new FileReader();
+    reader.onload = () => void saveSignature(String(reader.result));
+    reader.onerror = () => toast.error("Não foi possível ler o arquivo da assinatura.");
+    reader.readAsDataURL(file);
+  }
+
   function failSave(message: string) {
     setSaveStatus({ ok: false, message });
     return toast.error(message);
@@ -328,6 +353,39 @@ function Page() {
                 "Salvar chave PIX"
               )}
             </Button>
+          </div>
+
+          <div className="md:col-span-2 rounded-xl border p-4">
+            <Label>Assinatura do executor (OS)</Label>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Aparece sobre a linha do responsável no PDF da ordem de serviço e do comprovante.
+              Fica só no painel da equipe, não vai para a loja pública.
+            </p>
+            {form.executor_signature ? (
+              <img
+                src={form.executor_signature}
+                alt="Assinatura do executor salva"
+                className="mt-3 h-24 max-w-full rounded-lg bg-white object-contain p-2"
+              />
+            ) : (
+              <p className="mt-3 text-sm text-muted-foreground">Nenhuma assinatura salva ainda.</p>
+            )}
+            <div className="mt-3 flex flex-wrap gap-2">
+              <label className="inline-flex h-11 cursor-pointer items-center rounded-md border px-5 text-sm font-medium">
+                {form.executor_signature ? "Trocar assinatura" : "Enviar assinatura"}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="hidden"
+                  onChange={(e) => onSignatureFile(e.target.files?.[0])}
+                />
+              </label>
+              {form.executor_signature ? (
+                <Button type="button" variant="outline" className="h-11 px-5" onClick={() => void saveSignature(null)}>
+                  Remover
+                </Button>
+              ) : null}
+            </div>
           </div>
           <div className="md:col-span-2">
             <Label>Preços na loja online</Label>
