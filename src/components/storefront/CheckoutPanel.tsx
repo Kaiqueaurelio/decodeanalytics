@@ -3,6 +3,7 @@ import QRCode from "qrcode";
 import { CheckCircle2, Copy, Loader2, MessageCircle } from "lucide-react";
 import { brl } from "./tokens";
 import { useWaLink } from "@/hooks/useCompanyInfo";
+import { estimateCouponDiscount } from "@/lib/coupon";
 
 export type CheckoutItem = { id: string; name: string; quantity: number; price: number };
 
@@ -31,14 +32,20 @@ const METHODS = [
 export function CheckoutPanel({
   items,
   whatsappMessage,
+  coupon: couponProp,
+  onCouponChange,
 }: {
   items: CheckoutItem[];
   whatsappMessage: string;
+  coupon?: string;
+  onCouponChange?: (coupon: string) => void;
 }) {
   const waLink = useWaLink();
   const [name, setName] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
-  const [coupon, setCoupon] = useState("");
+  const [couponInternal, setCouponInternal] = useState("");
+  const coupon = couponProp ?? couponInternal;
+  const setCoupon = onCouponChange ?? setCouponInternal;
   const [artNote, setArtNote] = useState("");
   const [method, setMethod] = useState<string>("sumup_pix");
   const [loading, setLoading] = useState(false);
@@ -47,7 +54,7 @@ export function CheckoutPanel({
   const [qr, setQr] = useState("");
   const [paid, setPaid] = useState(false);
   const subtotal = items.reduce((s, i) => s + i.price * i.quantity, 0);
-  const estimatedDiscount = coupon.trim().toUpperCase() === "BEMVINDO10" ? subtotal * 0.1 : 0;
+  const estimatedDiscount = estimateCouponDiscount(coupon, subtotal);
 
   useEffect(() => {
     if (result?.pixCopyPaste)
@@ -151,7 +158,11 @@ export function CheckoutPanel({
             rows={2}
             className={`${inputCls} py-2`}
           />
-          <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2" role="radiogroup" aria-label="Forma de pagamento">
+          <div
+            className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2"
+            role="radiogroup"
+            aria-label="Forma de pagamento"
+          >
             {METHODS.map((m) => (
               <button
                 key={m.id}

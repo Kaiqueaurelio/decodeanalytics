@@ -7,7 +7,8 @@ import { SmartImage } from "@/components/storefront/SmartImage";
 import { resolveProductFallbackImage } from "@/components/storefront/productImages";
 import { ShoppingCart, Trash2, Minus, Plus, ArrowRight, MessageCircle } from "lucide-react";
 import { CheckoutPanel } from "@/components/storefront/CheckoutPanel";
-import { useMemo } from "react";
+import { estimateCouponDiscount } from "@/lib/coupon";
+import { useMemo, useState } from "react";
 
 export const Route = createFileRoute("/carrinho")({
   head: () => ({
@@ -27,6 +28,9 @@ function CartPage() {
   const showPrices = useShowPrices();
   const money = (v: number) => (showPrices && v > 0 ? brl(v) : "Sob consulta");
   const { items, count, total, updateQuantity, removeItem, clear } = useCart();
+  const [coupon, setCoupon] = useState("");
+  const discount = estimateCouponDiscount(coupon, total);
+  const totalWithDiscount = total - discount;
 
   const message = useMemo(() => {
     const lines = items.map((item: { name: string; quantity: number; price: number }) =>
@@ -35,9 +39,9 @@ function CartPage() {
         : `• ${item.name} — ${item.quantity}x`,
     );
     return showPrices
-      ? `Olá! Estou finalizando um pedido no site:\n\n${lines.join("\n")}\n\n*Total: ${brl(total)}*\n\nPodemos prosseguir?`
+      ? `Olá! Estou finalizando um pedido no site:\n\n${lines.join("\n")}\n\n*Total: ${brl(totalWithDiscount)}*${discount > 0 ? ` (cupom ${coupon.trim().toUpperCase()}: -${brl(discount)})` : ""}\n\nPodemos prosseguir?`
       : `Olá! Gostaria de um orçamento para:\n\n${lines.join("\n")}\n\nPodem me passar os valores?`;
-  }, [items, total, showPrices]);
+  }, [items, totalWithDiscount, discount, coupon, showPrices]);
 
   if (items.length === 0) {
     return (
@@ -152,7 +156,12 @@ function CartPage() {
           </div>
 
           <aside className="min-w-0 space-y-4" id="checkout" data-ella-avoid>
-            <CheckoutPanel items={items} whatsappMessage={message} />
+            <CheckoutPanel
+              items={items}
+              whatsappMessage={message}
+              coupon={coupon}
+              onCouponChange={setCoupon}
+            />
             <Link
               to="/produtos"
               className="flex h-11 items-center justify-center gap-2 rounded-[var(--store-radius-md)] border border-[var(--store-border)] bg-white text-sm font-bold text-[var(--store-primary)] hover:bg-[var(--store-surface-soft)]"
@@ -175,7 +184,12 @@ function CartPage() {
               Total ({count} {count === 1 ? "item" : "itens"})
             </p>
             <p className="truncate text-lg font-extrabold text-[var(--store-primary)]">
-              {money(total)}
+              {money(totalWithDiscount)}
+              {discount > 0 && showPrices ? (
+                <span className="ml-2 align-middle text-xs font-semibold text-emerald-600">
+                  cupom -{brl(discount)}
+                </span>
+              ) : null}
             </p>
           </div>
           <a

@@ -788,8 +788,9 @@ function MobileBottomNav() {
 function FloatingWhatsApp() {
   const waLink = useWaLink();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  // No carrinho existe barra fixa FINALIZAR acima da nav inferior:
-  // o WhatsApp sobe pra cima dela, nunca cobrindo o botão.
+  // No carrinho o checkout fica na coluna da direita: o WhatsApp vai
+  // para a esquerda e acima da barra fixa, nunca cobrindo botões nem
+  // opções de pagamento. No restante do site segue no canto direito.
   const onCart = pathname === "/carrinho";
   return (
     <a
@@ -798,7 +799,11 @@ function FloatingWhatsApp() {
       rel="noopener noreferrer"
       data-ella-avoid
       aria-label="Falar no WhatsApp"
-      style={{ right: "calc(env(safe-area-inset-right) + 1.25rem)" }}
+      style={
+        onCart
+          ? { left: "calc(env(safe-area-inset-left) + 1.25rem)", right: "auto" }
+          : { right: "calc(env(safe-area-inset-right) + 1.25rem)" }
+      }
       className={`fixed z-40 grid h-14 w-14 place-items-center rounded-full bg-[var(--store-success)] text-white shadow-lg transition-transform hover:scale-110 ${
         onCart
           ? "bottom-[calc(env(safe-area-inset-bottom)+10rem)] md:bottom-[calc(env(safe-area-inset-bottom)+6.5rem)] lg:bottom-[calc(env(safe-area-inset-bottom)+1.25rem)]"
