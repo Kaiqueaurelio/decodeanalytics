@@ -256,7 +256,7 @@ export function DecodeLanding() {
                       style={{ backgroundColor: color }}
                     />
                     <span
-                      className="grid h-10 w-10 place-items-center rounded-xl border border-white/15 bg-[#080C1F]/80 backdrop-blur"
+                      className="grid h-10 w-10 place-items-center rounded-xl border border-white/15 bg-[#080C1F]"
                       style={{ color }}
                     >
                       <Icon aria-hidden="true" className="h-5 w-5" />
@@ -290,6 +290,15 @@ export function DecodeLanding() {
         </div>
       </section>
 
+      <nav aria-label="Índice de serviços" className="border-t border-white/10 bg-[#05070D] px-4 sm:px-8 lg:px-16">
+        <div className="mx-auto grid max-w-[1280px] grid-cols-2 md:grid-cols-4">
+          {solutions.map(({number,title})=>(
+            <a key={number} href="#solucoes" className="group flex items-baseline gap-3 border-white/10 py-5 pr-4 transition-colors hover:text-[#22D3EE] md:border-l md:pl-5 md:first:border-l-0 md:first:pl-0">
+              <span className="font-mono text-xs font-bold text-[#22D3EE]">{number}</span>
+              <span className="text-sm font-bold text-white group-hover:text-[#22D3EE]">{title}</span>
+            </a>))}
+        </div>
+      </nav>
       <section
         aria-label="Vantagens Decode Analytics"
         className="border-y border-white/10 bg-[#0B1026] px-4 py-7 sm:px-8 lg:px-16"

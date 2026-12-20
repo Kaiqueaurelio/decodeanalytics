@@ -97,7 +97,8 @@ function ProdutosPage() {
           description="Personalize seu produto e receba o orçamento em minutos."
         />
 
-        <div className="mb-6 grid gap-3 sm:grid-cols-[1fr_auto]">
+        <div className="sticky top-16 z-30 -mx-4 mb-6 border-y border-[var(--store-border)] bg-[#F8FAFC] px-4 py-3 sm:-mx-6 sm:px-6">
+        <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
           <div className="relative">
             <SearchIcon className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--store-text-light)]" />
             <input
@@ -109,7 +110,7 @@ function ProdutosPage() {
           </div>
         </div>
 
-        <div className="mb-6 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="mt-3 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {STORE_CATEGORIES.map((c) => {
             const active = (cat ?? "todos") === c.slug;
             return (
@@ -129,6 +130,8 @@ function ProdutosPage() {
           })}
         </div>
 
+        </div>
+        {!isLoading && !isError && (<p aria-live="polite" className="mb-5 text-sm text-[var(--store-text-muted)]"><strong className="text-[var(--store-text)]">{filtered.length}</strong> {filtered.length===1?"produto encontrado":"produtos encontrados"}</p>)}
         {isLoading ? (
           <ProductGrid>
             {Array.from({ length: 8 }).map((_, i) => (

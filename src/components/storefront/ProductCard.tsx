@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Star } from "lucide-react";
+import { ArrowRight, Star } from "lucide-react";
 import { brl } from "./tokens";
 import { SmartImage } from "./SmartImage";
 import { useShowPrices } from "@/hooks/useCompanyInfo";
@@ -50,7 +50,7 @@ export function ProductCard({ product }: { product: StoreProduct }) {
       <Link
         to="/produto/$slug"
         params={{ slug }}
-        className="relative block aspect-[4/3] overflow-hidden bg-[var(--store-surface-soft)]"
+        className="relative block aspect-[5/4] overflow-hidden bg-[var(--store-surface-soft)]"
       >
         <SmartImage
           src={product.image_url}
@@ -87,6 +87,10 @@ export function ProductCard({ product }: { product: StoreProduct }) {
             {product.short_description}
           </p>
         )}
+        {product.specs?.length ? (
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {product.specs.slice(0,2).map((spec)=>(<span key={spec} className="rounded-full bg-[var(--store-surface-soft)] px-2 py-1 text-[10px] font-semibold text-[var(--store-text-muted)]">{spec}</span>))}
+          </div>) : null}
         <div className="mb-4 mt-3 flex items-end justify-between gap-2">
           <div>
             {showPrices && Number(product.base_price) > 0 ? (
@@ -94,7 +98,7 @@ export function ProductCard({ product }: { product: StoreProduct }) {
                 <p className="text-[10px] uppercase tracking-wide text-[var(--store-text-light)]">
                   A partir de
                 </p>
-                <p className="text-xl font-extrabold leading-tight text-[var(--store-primary)]">
+                <p className="text-2xl font-extrabold tracking-tight leading-tight text-[var(--store-primary)]">
                   {brl(product.base_price)}
                 </p>
               </>
@@ -115,7 +119,7 @@ export function ProductCard({ product }: { product: StoreProduct }) {
           params={{ slug }}
           className="mt-auto inline-flex h-11 items-center justify-center rounded-[var(--store-radius-md)] bg-[var(--store-primary)] text-sm font-bold text-white transition-all hover:-translate-y-0.5 hover:bg-[var(--store-primary-light)] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--store-primary)]/50 motion-reduce:transform-none" 
         >
-          Ver produto
+          Ver produto <ArrowRight aria-hidden="true" className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-1 motion-reduce:transform-none" />
         </Link>
       </div>
     </article>
