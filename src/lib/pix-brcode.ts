@@ -58,3 +58,49 @@ export function buildPixCopyPaste(input: {
     "6304";
   return payload + crc16(payload);
 }
+
+export type PixCopyPasteInfo = {
+  amount: number | null;
+  txid: string | null;
+  merchantName: string | null;
+  crcValid: boolean;
+};
+
+function parseTlv(payload: string): Map<string, string> {
+  const fields = new Map<string, string>();
+  let i = 0;
+  while (i + 4 <= payload.length) {
+    const id = payload.slice(i, i + 2);
+    const length = Number(payload.slice(i + 2, i + 4));
+    if (!/^\d{2}$/.test(id) || !Number.isInteger(length) || length < 0) break;
+    const value = payload.slice(i + 4, i + 4 + length);
+    if (value.length !== length) break;
+    fields.set(id, value);
+    i += 4 + length;
+  }
+  return fields;
+}
+
+/**
+ * Lê o copia-e-cola (BR Code/EMV) para a tela mostrar valor exato e
+ * txid/referência conferidos do próprio código — não confiar só na
+ * imagem do QR. CRC inválido = código adulterado/corrompido.
+ */
+export function parsePixCopyPaste(code: string): PixCopyPasteInfo {
+  const trimmed = code.trim();
+  const fields = parseTlv(trimmed);
+  const amountRaw = fields.get("54");
+  const amount = amountRaw ? Number(amountRaw) : null;
+  const additional = fields.get("62");
+  const txid = additional ? (parseTlv(additional).get("05") ?? null) : null;
+  const crcValid =
+    trimmed.length > 8 &&
+    trimmed.slice(-8, -4) === "6304" &&
+    trimmed.slice(-4).toUpperCase() === crc16(trimmed.slice(0, -4));
+  return {
+    amount: amount != null && Number.isFinite(amount) ? amount : null,
+    txid: txid && txid !== "***" ? txid : null,
+    merchantName: fields.get("59") ?? null,
+    crcValid,
+  };
+}

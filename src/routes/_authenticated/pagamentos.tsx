@@ -46,6 +46,12 @@ import {
 import { brl, fmtDate, parseMoneyBR } from "@/lib/format";
 import { describeEdgeError, fetchBillingCharge } from "@/lib/sumup";
 import { ChargeFlowDialogs, type ChargeTarget } from "@/components/billing/ChargeFlow";
+import { SettleMethodPicker } from "@/components/billing/SettleMethodPicker";
+import {
+  defaultManualSettleMethod,
+  manualSettleLabel,
+  type ManualSettleMethod,
+} from "@/lib/manual-settle";
 
 export const Route = createFileRoute("/_authenticated/pagamentos")({ component: Page });
 
@@ -97,6 +103,7 @@ function Page() {
   const [checking, setChecking] = useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = useState<PaymentRow | null>(null);
   const [settleTarget, setSettleTarget] = useState<PaymentRow | null>(null);
+  const [settleMethod, setSettleMethod] = useState<ManualSettleMethod>("pix");
   const [busyAction, setBusyAction] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -322,10 +329,12 @@ function Page() {
       ) => Promise<{ error: { message: string } | null }>;
       const { error } = await rpc("settle_receivable_and_cash", {
         p_receivable_id: r.id,
-        p_payment_method: r.charge_provider ?? r.payment_method ?? "pix",
+        p_payment_method: settleMethod,
       });
       if (error) return toast.error(error.message);
-      toast.success("Recebimento confirmado e baixado no caixa.");
+      toast.success(
+        `Recebimento em ${manualSettleLabel(settleMethod).toLowerCase()} confirmado e baixado no caixa.`,
+      );
       setSettleTarget(null);
       qc.invalidateQueries({ queryKey: ["pagamentos"] });
       qc.invalidateQueries({ queryKey: ["receivables"] });
@@ -481,7 +490,12 @@ function Page() {
                       size="sm"
                       variant="outline"
                       className="min-h-11"
-                      onClick={() => setSettleTarget(r)}
+                      onClick={() => {
+                        setSettleMethod(
+                          defaultManualSettleMethod(r.charge_method, r.payment_method),
+                        );
+                        setSettleTarget(r);
+                      }}
                     >
                       <Check className="mr-1.5 h-4 w-4" /> Baixa manual
                     </Button>
@@ -646,6 +660,11 @@ function Page() {
                 : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          <SettleMethodPicker
+            value={settleMethod}
+            onChange={setSettleMethod}
+            disabled={busyAction}
+          />
           <AlertDialogFooter>
             <AlertDialogCancel className="min-h-11" disabled={busyAction}>
               Voltar

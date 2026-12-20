@@ -4,6 +4,7 @@ import { CheckCircle2, Copy, Loader2, MessageCircle } from "lucide-react";
 import { brl } from "./tokens";
 import { useWaLink } from "@/hooks/useCompanyInfo";
 import { estimateCouponDiscount } from "@/lib/coupon";
+import { PixChargeInfo } from "@/components/billing/PixChargeInfo";
 
 export type CheckoutItem = { id: string; name: string; quantity: number; price: number };
 
@@ -18,6 +19,8 @@ type Result = {
   checkoutId?: string;
   paymentUrl?: string;
   pixCopyPaste?: string;
+  pixValidUntil?: string | null;
+  pixReference?: string | null;
   manualSettle?: boolean;
   error?: string;
 };
@@ -236,10 +239,17 @@ export function CheckoutPanel({
               >
                 <Copy className="h-4 w-4" /> Copiar código Pix
               </button>
+              <PixChargeInfo
+                code={result.pixCopyPaste}
+                expectedAmount={result.total}
+                validUntil={result.pixValidUntil}
+                manualSettle={result.manualSettle}
+                reference={result.pixReference ?? result.checkoutId}
+              />
               <p className="text-xs text-[var(--store-text-muted)]">
                 {result.manualSettle
                   ? "Pix direto: após pagar, avise no WhatsApp para conferirmos e darmos baixa."
-                  : "Aguardando pagamento… esta tela confirma sozinha."}
+                  : "Aguardando pagamento… esta tela confirma sozinha quando o provedor confirmar."}
               </p>
             </>
           ) : result.paymentUrl ? (

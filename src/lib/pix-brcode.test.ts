@@ -41,3 +41,33 @@ describe("buildPixCopyPaste", () => {
     ).toThrow();
   });
 });
+
+import { parsePixCopyPaste } from "./pix-brcode";
+
+describe("parsePixCopyPaste", () => {
+  it("extrai valor exato, txid e valida CRC do código gerado", () => {
+    const code = buildPixCopyPaste({
+      pixKey: "chave-exemplo@decode.example",
+      amount: 170,
+      merchantName: "Decode Analytics",
+      merchantCity: "Carapicuiba",
+      txid: "DECODE1029",
+    });
+    const info = parsePixCopyPaste(code);
+    expect(info.amount).toBe(170);
+    expect(info.txid).toBe("DECODE1029");
+    expect(info.crcValid).toBe(true);
+  });
+
+  it("detecta código adulterado pelo CRC", () => {
+    const code = buildPixCopyPaste({
+      pixKey: "chave-exemplo@decode.example",
+      amount: 170,
+      merchantName: "Decode Analytics",
+      merchantCity: "Carapicuiba",
+      txid: "DECODE1029",
+    });
+    const tampered = code.replace("170.00", "001.00");
+    expect(parsePixCopyPaste(tampered).crcValid).toBe(false);
+  });
+});

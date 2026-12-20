@@ -188,7 +188,12 @@ export const Route = createFileRoute("/api/public/checkout")({
             p_checkout_id: `pix-${order.order_number}`,
             p_pix_code: pixCopyPaste,
           });
-          return billingJson({ ...base, pixCopyPaste, manualSettle: true });
+          return billingJson({
+            ...base,
+            pixCopyPaste,
+            pixReference: `DECODE${order.order_number}`,
+            manualSettle: true,
+          });
         }
 
         if (method === "stripe") {
@@ -383,6 +388,7 @@ export const Route = createFileRoute("/api/public/checkout")({
           pixCopyPaste: artifact.copyPaste,
           pixQrImageUrl: artifact.qrImageUrl,
           pixValidUntil: artifact.validUntil,
+          pixReference: checkoutId,
         });
       },
     },

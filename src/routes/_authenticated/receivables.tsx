@@ -46,6 +46,12 @@ import {
 } from "@/lib/charge-options";
 import { errorMessage } from "@/lib/utils";
 import { ChargeFlowDialogs, type ChargeTarget } from "@/components/billing/ChargeFlow";
+import { SettleMethodPicker } from "@/components/billing/SettleMethodPicker";
+import {
+  defaultManualSettleMethod,
+  manualSettleLabel,
+  type ManualSettleMethod,
+} from "@/lib/manual-settle";
 import type { Tables } from "@/integrations/supabase/types";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { toast } from "sonner";
@@ -308,7 +314,13 @@ function Page() {
 
   const [chargeTarget, setChargeTarget] = useState<ChargeTarget | null>(null);
   const [settleTarget, setSettleTarget] = useState<ReceivableRow | null>(null);
+  const [settleMethod, setSettleMethod] = useState<ManualSettleMethod>("pix");
   const [settling, setSettling] = useState(false);
+
+  function openSettle(r: ReceivableRow) {
+    setSettleMethod(defaultManualSettleMethod(r.payment_method));
+    setSettleTarget(r);
+  }
 
   async function markPaid(r: ReceivableRow) {
     if (isCancelled(r)) return toast.error("Cobrança cancelada não pode ser baixada.");
@@ -317,13 +329,13 @@ function Page() {
       const settleRpc = supabase.rpc.bind(supabase) as unknown as SettleReceivableRpc;
       const { data: paymentData, error: paymentError } = await settleRpc(
         "settle_receivable_and_cash",
-        { p_receivable_id: r.id, p_payment_method: r.payment_method || "pix" },
+        { p_receivable_id: r.id, p_payment_method: settleMethod },
       );
       if (paymentError) return toast.error(paymentError.message);
       toast.success(
         paymentData?.already_paid
           ? "Esta cobrança já estava baixada no caixa."
-          : "Recebimento confirmado e baixado no caixa!",
+          : `Recebimento em ${manualSettleLabel(settleMethod).toLowerCase()} confirmado e baixado no caixa!`,
       );
       setSettleTarget(null);
       qc.invalidateQueries({ queryKey: ["receivables"] });
@@ -639,7 +651,7 @@ function Page() {
                         <Button
                           size="sm"
                           className="w-full mt-3 bg-emerald-600 hover:bg-emerald-700 text-white font-medium"
-                          onClick={() => setSettleTarget(r)}
+                          onClick={() => openSettle(r)}
                         >
                           <Check className="w-4 h-4 mr-1.5" />
                           Dar baixa no caixa
@@ -761,6 +773,7 @@ function Page() {
               {settleTarget ? `${brl(settleTarget.amount)}. A baixa entra no caixa agora.` : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          <SettleMethodPicker value={settleMethod} onChange={setSettleMethod} disabled={settling} />
           <AlertDialogFooter>
             <AlertDialogCancel className="min-h-11" disabled={settling}>
               Voltar

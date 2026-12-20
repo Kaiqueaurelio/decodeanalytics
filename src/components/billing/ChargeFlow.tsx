@@ -30,6 +30,7 @@ import {
 } from "@/lib/sumup";
 import { STRIPE_NOT_CONFIGURED, STRIPE_SETUP_STEPS } from "@/lib/stripe";
 import { buildPixCopyPaste } from "@/lib/pix-brcode";
+import { PixChargeInfo } from "@/components/billing/PixChargeInfo";
 import {
   CHARGE_OPTIONS,
   loadLastChargeMethod,
@@ -54,6 +55,7 @@ type GeneratedCharge = {
   url?: string;
   pixCopyPaste?: string;
   pixValidUntil?: string | null;
+  reference?: string | null;
   // Pix direto: sem provedor confirmando, a baixa é manual.
   manualSettle?: boolean;
   whatsapp: string | null;
@@ -141,14 +143,15 @@ export function ChargeFlowDialogs({
       // Pix direto também mostra QR + copia-e-cola (BR Code gerado da
       // chave), igual ao SumUp Pix; copiar é só bônus.
       try {
+        const txid = target.orderNumber
+          ? `DECODE${target.orderNumber}`
+          : `DECODE${target.receivableId.replace(/-/g, "").slice(0, 12)}`;
         const pixCopyPaste = buildPixCopyPaste({
           pixKey,
           amount: target.amount,
           merchantName: company?.name?.trim() || "Decode Analytics",
           merchantCity: "Carapicuiba",
-          txid: target.orderNumber
-            ? `DECODE${target.orderNumber}`
-            : `DECODE${target.receivableId.replace(/-/g, "").slice(0, 12)}`,
+          txid,
         });
         await showGenerated({
           methodLabel: "Pix direto",
@@ -156,6 +159,7 @@ export function ChargeFlowDialogs({
           clientName: target.clientName,
           orderNumber: target.orderNumber,
           pixCopyPaste,
+          reference: txid,
           manualSettle: true,
           whatsapp: target.whatsapp,
         });
@@ -205,6 +209,7 @@ export function ChargeFlowDialogs({
           orderNumber: target.orderNumber,
           pixCopyPaste: payload.pixCopyPaste,
           pixValidUntil: payload.pixValidUntil ?? null,
+          reference: payload.checkoutId ?? null,
           whatsapp: target.whatsapp,
         });
         return;
@@ -320,15 +325,13 @@ export function ChargeFlowDialogs({
                     onFocus={(e) => e.currentTarget.select()}
                     className="w-full rounded-md border bg-transparent p-3 text-xs break-all"
                   />
-                  {generated.pixValidUntil && (
-                    <p className="text-xs text-muted-foreground">
-                      Válido até{" "}
-                      {new Date(generated.pixValidUntil).toLocaleString("pt-BR", {
-                        timeZone: "America/Sao_Paulo",
-                      })}
-                      .
-                    </p>
-                  )}
+                  <PixChargeInfo
+                    code={generated.pixCopyPaste}
+                    expectedAmount={generated.amount}
+                    validUntil={generated.pixValidUntil}
+                    manualSettle={generated.manualSettle}
+                    reference={generated.reference}
+                  />
                 </>
               ) : (
                 <Input
