@@ -1,26 +1,47 @@
 import { useMemo } from "react";
 
-/** Neve leve: 140 flocos CSS, sem clique, some com reduced-motion. */
+/**
+ * Neve forte de Natal: 260 flocos CSS em 3 camadas (fundo pequeno/lento,
+ * meio, frente grande/rápido com leve desfoque). Só transform/opacity
+ * (GPU, sem travar mobile), sem clique e sem cobrir leitura: flocos
+ * translúcidos com contorno azulado suave, visíveis no fundo escuro e claro.
+ * No celular os flocos extras somem (restam 160) para manter a fluidez.
+ * Com reduced-motion os flocos ficam parados e visíveis.
+ */
 export function ChristmasSnow() {
   const flakes = useMemo(
     () =>
-      Array.from({ length: 140 }, (_, i) => ({
-        left: (i * 37) % 100,
-        size: 4 + ((i * 7) % 7),
-        duration: 9 + ((i * 13) % 8),
-        delay: -((i * 11) % 12),
-        drift: ((i * 17) % 40) - 20,
-        top: (i * 29) % 92,
-        opacity: 0.55 + ((i * 3) % 5) * 0.11,
-      })),
+      Array.from({ length: 260 }, (_, i) => {
+        const layer = i % 10 < 5 ? 0 : i % 10 < 8 ? 1 : 2; // 50% fundo, 30% meio, 20% frente
+        const size = layer === 0 ? 3 + ((i * 7) % 4) : layer === 1 ? 6 + ((i * 7) % 6) : 10 + ((i * 7) % 8);
+        return {
+          left: (i * 61.803) % 100,
+          size,
+          duration: layer === 0 ? 11 + ((i * 13) % 6) : layer === 1 ? 8 + ((i * 13) % 5) : 5.5 + ((i * 13) % 4),
+          delay: -(((i * 29) % 160) / 10),
+          drift: ((i * 17) % 90) - 45,
+          sway: 14 + ((i * 11) % 26),
+          top: (i * 37) % 96,
+          opacity: layer === 0 ? 0.55 + ((i * 3) % 4) * 0.1 : layer === 1 ? 0.75 + ((i * 3) % 3) * 0.1 : 0.85,
+          blur: layer === 2 ? 1.2 : 0,
+        };
+      }),
     [],
   );
   return (
     <div aria-hidden="true" className="christmas-snow pointer-events-none fixed inset-0 z-[9997] overflow-hidden">
       <style>{`
-        @keyframes decode-snow-fall { to { transform: translate3d(var(--drift), 110vh, 0); } }
-        .christmas-snow span { position:absolute; top:-4vh; border-radius:9999px; background:#fff; box-shadow:0 0 6px rgba(255,255,255,.9),0 0 2px rgba(186,230,253,.9);
+        @keyframes decode-snow-fall {
+          0% { transform: translate3d(0, -6vh, 0); }
+          25% { transform: translate3d(calc(var(--drift) * .4 + var(--sway)), 26vh, 0); }
+          50% { transform: translate3d(calc(var(--drift) * .65 - var(--sway)), 54vh, 0); }
+          75% { transform: translate3d(calc(var(--drift) * .85 + var(--sway)), 82vh, 0); }
+          100% { transform: translate3d(var(--drift), 112vh, 0); }
+        }
+        .christmas-snow span { position:absolute; top:0; border-radius:9999px; background:#fff;
+          box-shadow:0 0 8px rgba(255,255,255,.95),0 0 3px rgba(147,197,253,.95),0 1px 4px rgba(71,113,160,.45);
           animation: decode-snow-fall linear infinite; will-change: transform; }
+        @media (max-width: 640px) { .christmas-snow span:nth-child(n+162) { display:none; } }
         @media (prefers-reduced-motion: reduce) { .christmas-snow span { animation:none; top:var(--flake-top); } }
       `}</style>
       {flakes.map((f, i) => (
@@ -32,9 +53,11 @@ export function ChristmasSnow() {
               width: f.size,
               height: f.size,
               opacity: f.opacity,
+              filter: f.blur ? `blur(${f.blur}px)` : undefined,
               animationDuration: `${f.duration}s`,
               animationDelay: `${f.delay}s`,
               "--drift": `${f.drift}px`,
+              "--sway": `${f.sway}px`,
               "--flake-top": `${f.top}vh`,
             } as React.CSSProperties
           }
