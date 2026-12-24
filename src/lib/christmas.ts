@@ -5,3 +5,11 @@ export function isChristmasSeason(date = new Date()): boolean {
 export function christmasActive(setting: boolean | null | undefined, date = new Date()): boolean {
   return setting !== false && isChristmasSeason(date);
 }
+
+/** Dia atual em America/Sao_Paulo (YYYY-MM-DD), para o pop-up aparecer 1x/dia. */
+export function christmasDayKey(date = new Date()): string {
+  return date.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+}
+export function shouldShowChristmasPopup(lastShownDay: string | null, todayKey: string): boolean {
+  return lastShownDay !== todayKey;
+}

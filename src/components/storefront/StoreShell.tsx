@@ -27,6 +27,7 @@ import { useCompanyInfo, useWaLink } from "@/hooks/useCompanyInfo";
 import { useCart } from "@/lib/cart-context";
 import { EllaFab } from "@/components/EllaFab";
 import { ChristmasSnow } from "@/components/ChristmasSnow";
+import { ChristmasPopup } from "@/components/ChristmasPopup";
 import { christmasActive } from "@/lib/christmas";
 import { openCookiePreferences } from "@/components/CookieConsentBanner";
 import { referralShareUrl } from "@/lib/referral";
@@ -65,6 +66,7 @@ export function StoreShell({ children }: { children: ReactNode }) {
         Pular para o conteúdo principal
       </a>
       {natal ? <ChristmasSnow /> : null}
+      {natal ? <ChristmasPopup /> : null}
       <TopPromoBar />
       <StoreHeader />
       <CategoryNav />

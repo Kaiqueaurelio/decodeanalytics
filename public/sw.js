@@ -1,7 +1,7 @@
 /* Decode Analytics — offline básico (reels @ovinifontes + @dev.matheusreis).
  * Cacheia só a vitrine pública. Nunca cacheia área logada, PDV, financeiro,
  * API, autenticação nem respostas do Supabase. */
-const CACHE = "decode-public-v3";
+const CACHE = "decode-public-v4";
 const PRECACHE = ["/offline.html", "/manifest.webmanifest", "/brand/decode-logo.png"];
 const PRIVATE_PREFIXES = [
   "/api",

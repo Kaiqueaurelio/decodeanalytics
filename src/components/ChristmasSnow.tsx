@@ -1,10 +1,10 @@
 import { useMemo } from "react";
 
-/** Neve leve: 72 flocos CSS, sem clique, some com reduced-motion. */
+/** Neve leve: 140 flocos CSS, sem clique, some com reduced-motion. */
 export function ChristmasSnow() {
   const flakes = useMemo(
     () =>
-      Array.from({ length: 72 }, (_, i) => ({
+      Array.from({ length: 140 }, (_, i) => ({
         left: (i * 37) % 100,
         size: 4 + ((i * 7) % 7),
         duration: 9 + ((i * 13) % 8),
