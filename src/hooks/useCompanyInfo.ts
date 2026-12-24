@@ -20,6 +20,7 @@ export interface CompanyInfo {
   mapsUrl: string;
   hours: { day: string; time: string }[];
   showPrices: boolean;
+  christmasMode: boolean;
   // Landing page dynamic texts
   heroTitle: string;
   heroSubtitle: string;
@@ -64,7 +65,7 @@ export function useCompanyInfo(): CompanyInfo {
       // seguros (nunca pix_key/documento). Fallback para a tabela cobre
       // banco ainda sem a view (sessão da equipe lê direto).
       const columns = `
-          name, logo_url, whatsapp, instagram, address, show_prices,
+          name, logo_url, whatsapp, instagram, address, show_prices, christmas_mode,
           brand_background, brand_primary, brand_secondary, brand_accent,
           hero_title, hero_subtitle, hero_cta_primary, hero_cta_secondary,
           bento_kicker, bento_title, bento_description,
@@ -77,6 +78,7 @@ export function useCompanyInfo(): CompanyInfo {
         instagram?: string | null;
         address?: string | null;
         show_prices?: boolean | null;
+        christmas_mode?: boolean | null;
         brand_background?: string | null;
         brand_primary?: string | null;
         brand_secondary?: string | null;
@@ -130,6 +132,7 @@ export function useCompanyInfo(): CompanyInfo {
       : STORE_CONTACT.mapsUrl,
     hours: STORE_CONTACT.hours,
     showPrices: data?.show_prices !== false,
+    christmasMode: data?.christmas_mode !== false,
     heroTitle: data?.hero_title ?? "DESIGN, TECNOLOGIA<br />& IMPRESSÃO",
     heroSubtitle:
       data?.hero_subtitle ??

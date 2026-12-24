@@ -26,6 +26,8 @@ const SOLUTION_CATEGORIES = STORE_CATEGORIES.filter(({ slug }) =>
 import { useCompanyInfo, useWaLink } from "@/hooks/useCompanyInfo";
 import { useCart } from "@/lib/cart-context";
 import { EllaFab } from "@/components/EllaFab";
+import { ChristmasSnow } from "@/components/ChristmasSnow";
+import { christmasActive } from "@/lib/christmas";
 import { openCookiePreferences } from "@/components/CookieConsentBanner";
 import { referralShareUrl } from "@/lib/referral";
 import { useEffect, useState } from "react";
@@ -40,6 +42,8 @@ import {
 
 export function StoreShell({ children }: { children: ReactNode }) {
   const info = useCompanyInfo();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const natal = christmasActive(info.christmasMode) && pathname !== "/carrinho";
   return (
     <div
       className="storefront-dark min-h-dvh bg-[var(--store-bg)] text-slate-100"
@@ -60,6 +64,7 @@ export function StoreShell({ children }: { children: ReactNode }) {
       >
         Pular para o conteúdo principal
       </a>
+      {natal ? <ChristmasSnow /> : null}
       <TopPromoBar />
       <StoreHeader />
       <CategoryNav />

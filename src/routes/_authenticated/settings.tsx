@@ -17,6 +17,7 @@ import { PinSettings } from "@/components/PinLock";
 // `default_deadline_days` holds the raw input string while editing.
 type CompanySettingsForm = Omit<Partial<Tables<"company_settings">>, "default_deadline_days"> & {
   default_deadline_days?: number | string | null;
+  christmas_mode?: boolean | null;
 };
 
 const DEFAULT_DOCUMENT = DEFAULT_COMPANY_DOCUMENT;
@@ -156,6 +157,7 @@ function Page() {
       default_order_text: form.default_order_text,
       default_deadline_days: Number(form.default_deadline_days) || 3,
       show_prices: form.show_prices !== false,
+      christmas_mode: form.christmas_mode !== false,
       hero_title: form.hero_title,
       hero_subtitle: form.hero_subtitle,
       hero_cta_primary: form.hero_cta_primary,
@@ -402,6 +404,21 @@ function Page() {
                   Marcado: a vitrine mostra o preço cadastrado de cada item (sem preço continua “Sob
                   consulta”). Desmarcado: oculta todos os valores no site público. Vale ao clicar em
                   Salvar Alterações.
+                </span>
+              </span>
+            </label>
+          </div>
+          <div className="md:col-span-2">
+            <Label>Modo Natal</Label>
+            <label className="mt-1 flex cursor-pointer items-start gap-3 rounded-xl border p-4">
+              <input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-primary"
+                checked={form.christmas_mode !== false}
+                onChange={(e) => setForm({ ...form, christmas_mode: e.target.checked })} />
+              <span className="min-w-0 flex-1 text-sm">
+                <span className="font-medium">Neve caindo e gorro de Natal na Ella</span>
+                <span className="mt-0.5 block text-muted-foreground">
+                  Só aparece de 1 a 26 de dezembro e desliga sozinho depois. Desmarque e clique em
+                  Salvar Alterações para desligar na hora.
                 </span>
               </span>
             </label>

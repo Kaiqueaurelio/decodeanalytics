@@ -2,6 +2,9 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { MessageCircle, Sparkles, X } from "lucide-react";
 import { EllaAvatar } from "./EllaAvatar";
+import { SantaHat } from "./ChristmasSnow";
+import { christmasActive } from "@/lib/christmas";
+import { useCompanyInfo } from "@/hooks/useCompanyInfo";
 import { EllaSpeechBubble, type BubblePlacement } from "./ella-mascot/EllaSpeechBubble";
 import {
   HARD_IMPACT_PX_S,
@@ -140,6 +143,8 @@ function pickRandom<T>(items: T[], lastIndexRef?: { current: number }): T {
 }
 
 export function EllaFab({ audience = "public" }: EllaFabProps) {
+  const companyInfo = useCompanyInfo();
+  const natal = christmasActive(companyInfo.christmasMode);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const navigate = useNavigate();
   const destination = audience === "staff" ? "/ella" : "/assistente";
@@ -2055,6 +2060,9 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
                     expression === "dizzy" ? "ella-mascot-dizzy" : ""
                   } pointer-events-none relative h-full w-full object-contain object-bottom drop-shadow-[0_8px_16px_rgba(2,6,23,0.45)]`}
                 />
+                {natal ? (
+                  <SantaHat className="pointer-events-none absolute -top-3 left-1/2 w-[72%] -translate-x-[38%] -rotate-6 drop-shadow" />
+                ) : null}
               </span>
             ) : (
               <div className="grid h-full w-full place-items-end justify-center pb-2">
