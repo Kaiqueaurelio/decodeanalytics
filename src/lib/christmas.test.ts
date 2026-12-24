@@ -13,3 +13,12 @@ describe("modo Natal", () => {
     expect(christmasDayKey(new Date("2026-12-24T12:00:00Z"))).toBe("2026-12-24");
   });
 });
+
+import { CHRISTMAS_MELODY, NOTE_FREQUENCIES, christmasLoopBeats } from "./christmas-music";
+describe("musiquinha 8-bit", () => {
+  it("melodia completa com frequências válidas", () => {
+    expect(CHRISTMAS_MELODY.length).toBeGreaterThan(40);
+    expect(christmasLoopBeats()).toBeGreaterThan(50);
+    for (const [note] of CHRISTMAS_MELODY) expect(NOTE_FREQUENCIES[note]).toBeGreaterThan(400);
+  });
+});

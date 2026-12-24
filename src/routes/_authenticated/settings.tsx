@@ -415,7 +415,7 @@ function Page() {
                 checked={form.christmas_mode !== false}
                 onChange={(e) => setForm({ ...form, christmas_mode: e.target.checked })} />
               <span className="min-w-0 flex-1 text-sm">
-                <span className="font-medium">Neve caindo e gorro de Natal na Ella</span>
+                <span className="font-medium">Neve, gorro na Ella, cartão e musiquinha 8-bit</span>
                 <span className="mt-0.5 block text-muted-foreground">
                   Só aparece de 1 a 26 de dezembro e desliga sozinho depois. Desmarque e clique em
                   Salvar Alterações para desligar na hora.
