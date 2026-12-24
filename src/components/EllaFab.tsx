@@ -2061,7 +2061,7 @@ export function EllaFab({ audience = "public" }: EllaFabProps) {
                   } pointer-events-none relative h-full w-full object-contain object-bottom drop-shadow-[0_8px_16px_rgba(2,6,23,0.45)]`}
                 />
                 {natal ? (
-                  <SantaHat className="pointer-events-none absolute -top-3 left-1/2 w-[72%] -translate-x-[38%] -rotate-6 drop-shadow" />
+                  <SantaHat className="pointer-events-none absolute -top-5 left-1/2 z-20 w-[92%] -translate-x-[38%] -rotate-6 drop-shadow" />
                 ) : null}
               </span>
             ) : (

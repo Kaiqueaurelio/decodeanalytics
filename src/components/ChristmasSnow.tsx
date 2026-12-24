@@ -1,26 +1,27 @@
 import { useMemo } from "react";
 
-/** Neve leve: 36 flocos CSS, sem clique, some com reduced-motion. */
+/** Neve leve: 72 flocos CSS, sem clique, some com reduced-motion. */
 export function ChristmasSnow() {
   const flakes = useMemo(
     () =>
-      Array.from({ length: 36 }, (_, i) => ({
+      Array.from({ length: 72 }, (_, i) => ({
         left: (i * 37) % 100,
-        size: 3 + ((i * 7) % 5),
+        size: 4 + ((i * 7) % 7),
         duration: 9 + ((i * 13) % 8),
         delay: -((i * 11) % 12),
         drift: ((i * 17) % 40) - 20,
-        opacity: 0.35 + ((i * 3) % 5) * 0.12,
+        top: (i * 29) % 92,
+        opacity: 0.55 + ((i * 3) % 5) * 0.11,
       })),
     [],
   );
   return (
-    <div aria-hidden="true" className="christmas-snow pointer-events-none fixed inset-0 z-[60] overflow-hidden">
+    <div aria-hidden="true" className="christmas-snow pointer-events-none fixed inset-0 z-[9997] overflow-hidden">
       <style>{`
         @keyframes decode-snow-fall { to { transform: translate3d(var(--drift), 110vh, 0); } }
-        .christmas-snow span { position:absolute; top:-4vh; border-radius:9999px; background:#fff;
+        .christmas-snow span { position:absolute; top:-4vh; border-radius:9999px; background:#fff; box-shadow:0 0 6px rgba(255,255,255,.9),0 0 2px rgba(186,230,253,.9);
           animation: decode-snow-fall linear infinite; will-change: transform; }
-        @media (prefers-reduced-motion: reduce) { .christmas-snow { display:none; } }
+        @media (prefers-reduced-motion: reduce) { .christmas-snow span { animation:none; top:var(--flake-top); } }
       `}</style>
       {flakes.map((f, i) => (
         <span
@@ -34,6 +35,7 @@ export function ChristmasSnow() {
               animationDuration: `${f.duration}s`,
               animationDelay: `${f.delay}s`,
               "--drift": `${f.drift}px`,
+              "--flake-top": `${f.top}vh`,
             } as React.CSSProperties
           }
         />
